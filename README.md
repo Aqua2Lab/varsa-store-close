@@ -39,3 +39,9 @@ This keeps the existing web app URL (`manager-tools/config.js` `WEB_APP_URL`).
 The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, and `Schedule_Settings`. A person shows in the dropdowns only when Status is Active and Role is cashier or manager. Optional script property `MANAGER_PIN` gates the full schedule the same way it gates Store Close and Cashier Activity. The employee phone link does not use the PIN.
 
 Open hours and shift times are edited in `manager-tools/config.js`. The base pay rate starts at $10.00 and is saved on `Schedule_Settings`. More detail is in `manager-tools/README.md`. Check the date math with `node manager-tools/schedule.test.js`.
+
+## Employee portal
+
+Phase 1 of the unified portal is in `portal/`. It is a static app for GitHub Pages. On this repo that address is https://aqua2lab.github.io/varsa-store-close/portal/ . A host such as https://portal.varsagroupllc.com can serve the same `portal/` files. Add `?demo=1` to try every role without the live sheet.
+
+Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
