@@ -11,9 +11,65 @@ assert.strictEqual(S.mondayOf('2026-11-01'), '2026-10-26');
 assert.strictEqual(S.shiftHours('06:00', '14:00'), 8);
 assert.strictEqual(S.shiftHours('22:00', '06:00'), 8);
 assert.strictEqual(S.shiftHours('05:00', '13:00'), 8);
+assert.strictEqual(S.shiftHours('12:00', '17:00'), 5);
+assert.strictEqual(S.shiftHours('16:00', '00:00'), 8);
 assert.strictEqual(S.shiftHours('13:00', '00:00'), 11);
+assert.strictEqual(S.shiftHours('16:00', '24:00'), 8);
+assert.strictEqual(S.minutesBetween('16:00', '24:00'), S.minutesBetween('16:00', '00:00'));
 assert.strictEqual(S.shiftHours('08:00', '08:00'), 0);
 assert.strictEqual(S.shiftHours('', '10:00'), 0);
+
+var fs = require('fs');
+var vm = require('vm');
+var configContext = vm.createContext({});
+vm.runInContext(fs.readFileSync(require('path').join(__dirname, 'config.js'), 'utf8') + '\nthis.SHIFT_TEMPLATES = SHIFT_TEMPLATES;\nthis.STORE_HOURS = STORE_HOURS;\n', configContext);
+global.SHIFT_TEMPLATES = configContext.SHIFT_TEMPLATES;
+assert.strictEqual(configContext.STORE_HOURS['Thomasville OutRun'].hoursPerDay, 19);
+assert.strictEqual(configContext.STORE_HOURS['Thomasville Chevron'].hoursPerDay, 24);
+assert.strictEqual(configContext.SHIFT_TEMPLATES['Thomasville Chevron'].map(function (t) { return t.name; }).join('|'), '6 AM-2 PM|2 PM-10 PM|10 PM-6 AM');
+assert.strictEqual(configContext.SHIFT_TEMPLATES['Thomasville OutRun'].map(function (t) { return t.name + ' ' + t.start + '-' + t.end; }).join('|'), '5 AM-1 PM 05:00-13:00|12 PM-5 PM 12:00-17:00|4 PM-12 AM 16:00-00:00');
+var outRunHours = 0;
+configContext.SHIFT_TEMPLATES['Thomasville OutRun'].forEach(function (t) { outRunHours += S.shiftHours(t.start, t.end); });
+assert.strictEqual(outRunHours, 21);
+
+var mid = S.normalizeShift('Thomasville OutRun', { shift_name: '  MID ', start: '', end: '' });
+assert.strictEqual(mid.shift_name, '12 PM-5 PM');
+assert.strictEqual(mid.mapped, true);
+assert.strictEqual(S.shiftHours(mid.start, mid.end), 5);
+var evening = S.normalizeShift('Thomasville OutRun', { shift_name: 'Evening', start: '16:00', end: '00:00' });
+assert.strictEqual(evening.shift_name, '4 PM-12 AM');
+assert.strictEqual(evening.mapped, true);
+assert.strictEqual(S.shiftHours(evening.start, evening.end), 8);
+var eveningOther = S.normalizeShift('Thomasville OutRun', { shift_name: 'Evening', start: '17:00', end: '00:00' });
+assert.strictEqual(eveningOther.mapped, false);
+assert.strictEqual(eveningOther.legacy, true);
+assert.strictEqual(eveningOther.start, '17:00');
+assert.strictEqual(S.shiftHours(eveningOther.start, eveningOther.end), 7);
+var closing = S.normalizeShift('Thomasville OutRun', { shift_name: '1 PM-12 AM', start: '13:00', end: '00:00' });
+assert.strictEqual(closing.shift_name, '1 PM-12 AM');
+assert.strictEqual(closing.legacy, true);
+assert.strictEqual(closing.mapped, false);
+assert.strictEqual(S.shiftHours(closing.start, closing.end), 11);
+var closingBlank = S.normalizeShift('Thomasville OutRun', { shift_name: '1pm - 12am', start: '', end: '' });
+assert.strictEqual(closingBlank.legacy, true);
+assert.strictEqual(closingBlank.start, '13:00');
+assert.strictEqual(closingBlank.end, '00:00');
+var current = S.normalizeShift('Thomasville OutRun', { shift_name: '4 PM-12 AM', start: '16:00', end: '00:00' });
+assert.strictEqual(current.mapped, false);
+assert.strictEqual(current.legacy, false);
+assert.strictEqual(current.end, '00:00');
+var chevronMid = S.normalizeShift('Thomasville Chevron', { shift_name: 'Mid', start: '12:00', end: '17:00' });
+assert.strictEqual(chevronMid.mapped, false);
+assert.strictEqual(chevronMid.shift_name, 'Mid');
+var empty = S.normalizeShift('Thomasville OutRun', null);
+assert.strictEqual(empty.shift_name, '');
+assert.strictEqual(empty.oncall, false);
+assert.strictEqual(S.displayShiftName('Thomasville OutRun', 'Evening', '16:00', '00:00'), '4 PM-12 AM');
+assert.strictEqual(S.displayShiftName('Thomasville OutRun', '1 PM-12 AM', '13:00', '00:00'), '1 PM-12 AM');
+assert.strictEqual(S.displayShiftName('Thomasville OutRun', 'Mid', '12:00', '17:00'), '12 PM-5 PM');
+assert.strictEqual(S.displayShiftName('Thomasville Chevron', '6 AM-2 PM', '06:00', '14:00'), '6 AM-2 PM');
+assert.strictEqual(S.displayShiftName('Thomasville OutRun', null, '', ''), '');
+assert.strictEqual(S.normalizeShift('Thomasville OutRun', { shift_name: 'On-call 2', start: '18:00', end: '20:00' }).oncall, true);
 
 var days = S.rangeDays('2026-11-23', '2026-11-29');
 assert.strictEqual(days.length, 7);
@@ -23,7 +79,8 @@ days.forEach(function (dt) {
   shifts.push({ date: dt, store: 'Thomasville Chevron', shift_name: '2 PM-10 PM', start: '14:00', end: '22:00', employee: 'B' });
   shifts.push({ date: dt, store: 'Thomasville Chevron', shift_name: '10 PM-6 AM', start: '22:00', end: '06:00', employee: 'C' });
   shifts.push({ date: dt, store: 'Thomasville OutRun', shift_name: '5 AM-1 PM', start: '05:00', end: '13:00', employee: 'D' });
-  shifts.push({ date: dt, store: 'Thomasville OutRun', shift_name: '1 PM-12 AM', start: '13:00', end: '00:00', employee: 'E' });
+  shifts.push({ date: dt, store: 'Thomasville OutRun', shift_name: '12 PM-5 PM', start: '12:00', end: '17:00', employee: 'E' });
+  shifts.push({ date: dt, store: 'Thomasville OutRun', shift_name: '4 PM-12 AM', start: '16:00', end: '00:00', employee: 'F' });
   shifts.push({ date: dt, store: 'Thomasville OutRun', shift_name: 'On-call 1', start: '18:00', end: '20:00', employee: 'Q' });
 });
 var manager = days.filter(function (d) { var x = S.parseISO(d).getDay(); return x >= 1 && x <= 5; }).map(function (d) {
@@ -37,11 +94,35 @@ var sum = S.summarize({
 assert.strictEqual(sum.stores['Thomasville Chevron'].schedMin / 60, 168);
 assert.strictEqual(sum.stores['Thomasville Chevron'].budgetMin / 60, 168);
 assert.strictEqual(Math.round(sum.stores['Thomasville Chevron'].budgetMin / 60 * 10), 1680);
-assert.strictEqual(sum.stores['Thomasville OutRun'].schedMin / 60, 147);
+assert.strictEqual(sum.stores['Thomasville OutRun'].schedMin / 60, 161);
+assert.strictEqual(sum.stores['Thomasville OutRun'].shiftMin / 60, 147);
+assert.strictEqual(sum.stores['Thomasville OutRun'].onMin / 60, 14);
+assert.strictEqual(sum.stores['Thomasville OutRun'].days[0].shiftMin / 60, 21);
+assert.strictEqual(sum.stores['Thomasville OutRun'].days[0].budgetMin / 60, 19);
 assert.strictEqual(sum.stores['Thomasville OutRun'].budgetMin / 60, 133);
 assert.strictEqual(Math.round(133 * 10), 1330);
 assert.strictEqual(sum.managerMin / 60, 40);
 assert.ok(sum.stores['Thomasville OutRun'].schedMin > sum.stores['Thomasville OutRun'].budgetMin);
+var legacyDay = S.summarize({
+  dates: [days[0]], shifts: [
+    { date: days[0], store: 'Thomasville OutRun', shift_name: '1 PM-12 AM', start: '13:00', end: '00:00', employee: 'E' },
+    { date: days[0], store: 'Thomasville OutRun', shift_name: 'Mid', start: '12:00', end: '17:00', employee: 'D' },
+    { date: days[0], store: 'Thomasville Chevron', shift_name: '6 AM-2 PM', start: '06:00', end: '14:00', employee: 'D' }
+  ],
+  manager: [], rate: 10, mode: 'plan', stores: ['Thomasville Chevron', 'Thomasville OutRun'],
+  hoursPerDay: { 'Thomasville Chevron': 24, 'Thomasville OutRun': 19 }
+});
+assert.strictEqual(legacyDay.stores['Thomasville OutRun'].schedMin / 60, 16);
+assert.strictEqual(legacyDay.stores['Thomasville OutRun'].budgetMin / 60, 19);
+var bothShifts = [
+  { date: days[0], store: 'Thomasville OutRun', shift_name: '1 PM-12 AM', start: '13:00', end: '00:00', employee: 'E' },
+  { date: days[0], store: 'Thomasville OutRun', shift_name: 'Mid', start: '12:00', end: '17:00', employee: 'D' },
+  { date: days[0], store: 'Thomasville Chevron', shift_name: '6 AM-2 PM', start: '06:00', end: '14:00', employee: 'D' },
+  { date: days[0], store: 'Thomasville OutRun', shift_name: 'On-call 1', start: '18:00', end: '21:00', employee: 'D' }
+];
+var both = S.peopleHours(bothShifts, [], [days[0]]);
+assert.strictEqual((both.D.shiftMin + both.D.onMin) / 60, 16);
+assert.strictEqual(both.E.shiftMin / 60, 11);
 
 var a = S.intervalMs('2026-11-26', '06:00', '14:00');
 var b = S.intervalMs('2026-11-26', '05:00', '13:00');
@@ -54,6 +135,8 @@ assert.ok(Math.abs(rest.rests[0].gap - 2) < 0.01);
 
 var people = S.peopleHours(shifts, manager, days);
 assert.strictEqual((people.A.shiftMin + people.A.onMin) / 60, 56);
+assert.strictEqual((people.E.shiftMin + people.E.onMin) / 60, 35);
+assert.strictEqual((people.F.shiftMin + people.F.onMin) / 60, 56);
 assert.strictEqual(people.Q.onMin / 60, 14);
 assert.strictEqual(people['Jonathan Cowan'].mgrMin / 60, 40);
 assert.strictEqual(S.sourceDateFor('2026-12-07', S.monthIndex(2026, 10)), '2026-11-02');

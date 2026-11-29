@@ -62,8 +62,9 @@
     <ol class="steps">
       <li>Choose the year, the month, and the week. Use Previous and Next to move as far ahead or back as you need.</li>
       <li>On the week, pick a cashier for every shift. On-call 1 and On-call 2 are extra people. Leave them blank when you do not need them.</li>
-      <li>Under the grids, set the manager’s From and To times. That time is salary and stays out of the labor budget.</li>
-      <li>Read the budget at the top. Amber means the store is over the hours you budgeted.</li>
+      <li>Under the grids, the weekly hours list updates as you change a cashier or an on-call time, before you save. Gray is 35 to 40 hours. Amber is over 40. Manager hours are salary and sit in their own column.</li>
+      <li>Under that list, set the manager’s From and To times. That time is salary and stays out of the labor budget.</li>
+      <li>Read the budget at the top. Amber means the store is over the hours you budgeted. OutRun’s budget is the 19 open hours, not the 21 hours of the three shifts.</li>
       <li>Press Save this week. Then use “Use this week for more dates” or “Copy a month” when you want the same pattern again.</li>
       <li>Month, Year, and Scheduled list show what is already saved.</li>
     </ol>
@@ -73,7 +74,7 @@
 <p id="pageMsg" class="rule"></p>
 <div id="viewRoot"><p class="muted">Loading…</p></div>
 <section class="card" id="flagsCard"></section>
-<section class="card" id="hoursCard"></section>
+<section class="card hidden" id="hoursCard"></section>
 <p class="foot">Varsa Group LLC · Manager Tools · The Employees tab on the Varsa Cashier Tracker sheet is the employee list. Status must be Active.</p>
 </div>
 <div class="toast" id="toast"></div>
