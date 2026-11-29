@@ -740,7 +740,11 @@ function writeRate_(n) {
 }
 function normRole_(v) {
   var s = String(v || '').trim().toLowerCase();
-  if (s === 'manager' || s === 'store manager' || s === 'mgr') return 'manager';
+  if (!s) return '';
+  var keys = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+  for (var i = 0; i < keys.length; i++) {
+    if (s.indexOf(keys[i]) !== -1) return 'manager';
+  }
   if (s === 'cashier') return 'cashier';
   return '';
 }

@@ -40,6 +40,17 @@ assert.strictEqual(mgrH, 2);
 assert.strictEqual(S.isManagerShiftName('Thomasville OutRun', '5 PM-7 PM'), true);
 assert.strictEqual(S.isManagerShiftName('Thomasville OutRun', '7 PM-12 AM'), false);
 assert.strictEqual(S.isManagerShiftName('Thomasville Chevron', '6 AM-2 PM'), false);
+assert.strictEqual(S.canonicalRole('Sr Manager'), 'manager');
+assert.strictEqual(S.canonicalRole('Store Manager'), 'manager');
+assert.strictEqual(S.canonicalRole('Service Delivery Leader'), 'manager');
+assert.strictEqual(S.canonicalRole('mgr'), 'manager');
+assert.strictEqual(S.canonicalRole('CEO'), 'manager');
+assert.strictEqual(S.canonicalRole('Director of Operations'), 'manager');
+assert.strictEqual(S.canonicalRole('Owner'), 'manager');
+assert.strictEqual(S.canonicalRole('cashier'), 'cashier');
+assert.strictEqual(S.canonicalRole('Cashier'), 'cashier');
+assert.strictEqual(S.canonicalRole('supervisor'), '');
+assert.strictEqual(S.canonicalRole(''), '');
 
 var mid = S.normalizeShift('Thomasville OutRun', { shift_name: '  MID ', start: '', end: '' });
 assert.strictEqual(mid.shift_name, '12 PM-5 PM');

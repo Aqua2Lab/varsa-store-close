@@ -20,10 +20,10 @@ There was no employee list in this repo (no Employees tab, no onboarding or dire
 | Jonathan Cowan | manager | Both stores | | Active |
 | A cashier | cashier | Thomasville Chevron | | Active |
 
-- **Role** is `cashier` or `manager`.
+- **Role** is `cashier`, or any leadership title. A title that contains `manager`, `mgr`, `leader`, `owner`, `ceo`, or `director` is a manager. That includes `Store Manager`, `Sr Manager`, and `Service Delivery Leader`. Those people are in the manager lists, including OutRun 5 PM–7 PM.
 - **Status** must be `Active` (any capitalization, extra spaces ignored). Anything else is inactive.
 - Dropdowns list only Active cashiers (shift grid) or Active managers (manager section). On-call lines list every Active employee and show the home store.
-- A shift already saved for someone who is now inactive still shows, with an inactive flag. New picks have to be Active people from the list. Names are never typed.
+- A shift already saved for someone who is now inactive still shows. On a cashier shift that name is marked inactive. On OutRun 5 PM–7 PM a saved name still shows as the selected person, including before the sheet script is redeployed and can classify leadership titles. New picks have to be Active people from the list. Names are never typed.
 
 Other tabs the script creates:
 

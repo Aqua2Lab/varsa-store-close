@@ -48,6 +48,18 @@
   }
   function shiftHours(start, end) { return minutesBetween(start, end) / 60; }
   function isOnCallName(name) { return /^On-call\s+\d+$/i.test(name || ''); }
+  function canonicalRole(role) {
+    var s = String(role == null ? '' : role).trim().toLowerCase();
+    if (!s) return '';
+    var keys = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+    var i;
+    for (i = 0; i < keys.length; i++) if (s.indexOf(keys[i]) !== -1) return 'manager';
+    if (s === 'cashier') return 'cashier';
+    return '';
+  }
+  function normalizeEmployee(e) {
+    return { name: e && e.name ? String(e.name).trim() : '', role: canonicalRole(e && e.role), home_store: (e && (e.home_store || e.homeStore)) || '' };
+  }
   function templateList(store) {
     var map = null;
     if (typeof SHIFT_TEMPLATES !== 'undefined') map = SHIFT_TEMPLATES;
@@ -251,7 +263,7 @@
     findConflicts: findConflicts, weeksTouching: weeksTouching, monthIndex: monthIndex, sourceDateFor: sourceDateFor,
     isOnCallName: isOnCallName, fmtH: fmtH, fmtMoney: fmtMoney, intervalMs: intervalMs,
     normalizeShift: normalizeShift, displayShiftName: displayShiftName, templateList: templateList,
-    isManagerShiftName: isManagerShiftName
+    isManagerShiftName: isManagerShiftName, canonicalRole: canonicalRole
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VARSA_SCHED;
 
@@ -295,12 +307,14 @@
   }
   function roleOf(name) {
     var list = state.employees || [];
-    for (var i = 0; i < list.length; i++) if (list[i].name === name) return list[i].role;
+    for (var i = 0; i < list.length; i++) if (list[i].name === name) return canonicalRole(list[i].role);
     return '';
   }
   function demoEmployees() {
     return [
-      { name: 'Jonathan Cowan', role: 'manager', home_store: 'Both stores' },
+      { name: 'Jonathan Cowan', role: 'Store Manager', home_store: 'Both stores' },
+      { name: 'Sanchari Shah', role: 'Sr Manager', home_store: 'Both stores' },
+      { name: 'Varun Shah', role: 'Service Delivery Leader', home_store: 'Both stores' },
       { name: 'Avery Brooks', role: 'cashier', home_store: 'Thomasville Chevron' },
       { name: 'Riley Nguyen', role: 'cashier', home_store: 'Thomasville Chevron' },
       { name: 'Morgan Ellis', role: 'cashier', home_store: 'Thomasville Chevron' },
@@ -308,7 +322,7 @@
       { name: 'Casey Patel', role: 'cashier', home_store: 'Thomasville OutRun' },
       { name: 'Drew Singh', role: 'cashier', home_store: 'Thomasville OutRun' },
       { name: 'Quinn Adams', role: 'cashier', home_store: 'Thomasville OutRun' }
-    ];
+    ].map(normalizeEmployee);
   }
   function say(msg, warn) {
     var t = document.getElementById('toast');
@@ -401,7 +415,7 @@
     return jsonp({ action: 'employees' }).then(function (res) {
       if (!res || !Array.isArray(res.employees)) throw new Error('not-schedule');
       state.backend = true;
-      state.employees = res.employees;
+      state.employees = (res.employees || []).map(normalizeEmployee).filter(function (e) { return e.name && e.role; });
       if (typeof res.base_pay_rate === 'number') { state.rate = res.base_pay_rate; state.savedRate = res.base_pay_rate; }
     });
   }
@@ -609,7 +623,7 @@
   }
 
   function defaultManagerName() {
-    var list = (state.employees || []).filter(function (e) { return e.role === 'manager'; });
+    var list = (state.employees || []).filter(function (e) { return canonicalRole(e.role) === 'manager'; });
     for (var i = 0; i < list.length; i++) if (list[i].name === 'Jonathan Cowan') return list[i].name;
     return '';
   }
@@ -618,14 +632,15 @@
     var seen = false;
     list.forEach(function (e) {
       if (e.name === selected) seen = true;
-      var label = e.name + ' · ' + (withRole ? (e.role === 'manager' ? 'Manager · ' : 'Cashier · ') : '') + shortStore(e.home_store);
+      var role = canonicalRole(e.role);
+      var label = e.name + ' · ' + (withRole ? (role === 'manager' ? 'Manager · ' : 'Cashier · ') : '') + shortStore(e.home_store);
       html += '<option value="' + h(e.name) + '"' + (e.name === selected ? ' selected' : '') + '>' + h(label) + '</option>';
     });
-    if (selected && !seen) html += '<option value="' + h(selected) + '" selected>' + h(selected + ' · inactive') + '</option>';
+    if (selected && !seen) html += '<option value="' + h(selected) + '" selected>' + h(selected) + '</option>';
     return html + '</select>';
   }
-  function cashiers() { return (state.employees || []).filter(function (e) { return e.role === 'cashier'; }); }
-  function managers() { return (state.employees || []).filter(function (e) { return e.role === 'manager'; }); }
+  function cashiers() { return (state.employees || []).filter(function (e) { return canonicalRole(e.role) === 'cashier'; }); }
+  function managers() { return (state.employees || []).filter(function (e) { return canonicalRole(e.role) === 'manager'; }); }
   function everyone() { return (state.employees || []).slice(); }
 
   function analyzeWeek() {
@@ -648,7 +663,7 @@
       }
       if (s.employee) {
         var role = roleOf(s.employee);
-        if (!role) flags.push(s.employee + ' is inactive and still assigned on ' + shortStore(s.store) + ' · ' + pretty(s.date) + ' · ' + s.shift_name + '.');
+        if (!role && !isManagerShiftName(s.store, s.shift_name)) flags.push(s.employee + ' is inactive and still assigned on ' + shortStore(s.store) + ' · ' + pretty(s.date) + ' · ' + s.shift_name + '.');
         else if (!s.oncall && isManagerShiftName(s.store, s.shift_name) && role !== 'manager') flags.push(s.employee + ' is not a manager. Only a manager can work ' + s.shift_name + ' on ' + pretty(s.date) + '.');
         else if (!s.oncall && !isManagerShiftName(s.store, s.shift_name) && role !== 'cashier') flags.push(s.employee + ' is not a cashier. Choose a cashier for ' + s.shift_name + ' on ' + pretty(s.date) + '.');
       }
@@ -870,7 +885,7 @@
       var td = el.closest ? el.closest('td') : null;
       if (td) {
         td.classList.toggle('open', !s.oncall && !s.employee);
-        td.classList.toggle('inactive', !!(s.employee && !roleOf(s.employee)));
+        td.classList.toggle('inactive', !!(s.employee && !roleOf(s.employee) && !isManagerShiftName(s.store, s.shift_name) && !s.oncall));
       }
     });
     document.querySelectorAll('[data-pv]').forEach(function (el) {
@@ -931,7 +946,8 @@
       days.forEach(function (dt) {
         var key = slotKey(store, dt, line.name);
         var s = state.draft.slots[key] || { employee: '', notes: '', start: '', end: '', oncall: line.oncall };
-        var cls = !line.oncall && !s.employee ? 'open' : (s.employee && !roleOf(s.employee) ? 'inactive' : '');
+        var unknown = s.employee && !roleOf(s.employee) && !line.manager && !line.oncall;
+        var cls = !line.oncall && !s.employee ? 'open' : (unknown ? 'inactive' : '');
         html += '<td class="' + cls + '"><div class="slot">';
         html += '<div class="pv" data-pv="' + h(key) + '"></div>';
         var list = line.oncall ? everyone() : (line.manager ? managers() : cashiers());

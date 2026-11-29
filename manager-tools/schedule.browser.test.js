@@ -105,10 +105,17 @@ async function main() {
   assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|5 PM-7 PM"]').count(), 7);
   assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|7 PM-12 AM"]').count(), 7);
   assert.strictEqual(await page.locator('#store-Thomasville-OutRun select[data-shift-role="manager"]').count(), 7);
-  var mgrValues = await page.locator('select[data-shift-role="manager"]').nth(0).locator('option').evaluateAll(function (els) { return els.map(function (el) { return el.value; }); });
-  assert.deepStrictEqual(mgrValues.filter(Boolean), ['Jonathan Cowan']);
+  var mgrOptions = await page.locator('select[data-shift-role="manager"]').nth(0).locator('option').evaluateAll(function (els) {
+    return els.map(function (el) { return { value: el.value, text: el.textContent }; });
+  });
+  var mgrValues = mgrOptions.map(function (o) { return o.value; }).filter(Boolean).sort();
+  assert.deepStrictEqual(mgrValues, ['Jonathan Cowan', 'Sanchari Shah', 'Varun Shah']);
+  assert.ok(mgrOptions.some(function (o) { return o.value === 'Sanchari Shah' && o.text.indexOf('Manager') >= 0; }));
+  assert.ok(mgrOptions.some(function (o) { return o.value === 'Varun Shah' && o.text.indexOf('Manager') >= 0; }));
   var cashierValues = await shiftSelect(page, 'Thomasville OutRun', '5 AM-1 PM', 0).locator('option').evaluateAll(function (els) { return els.map(function (el) { return el.value; }); });
   assert.ok(cashierValues.indexOf('Jonathan Cowan') < 0, 'cashiers only on 5 AM-1 PM');
+  assert.ok(cashierValues.indexOf('Sanchari Shah') < 0);
+  assert.ok(cashierValues.indexOf('Varun Shah') < 0);
   assert.ok(cashierValues.indexOf('Casey Patel') >= 0);
   assert.ok(mgrValues.indexOf('Casey Patel') < 0);
   assert.ok((await page.locator('#store-Thomasville-OutRun .mgr-badge').innerText()).indexOf('Manager shift') >= 0);
@@ -252,6 +259,14 @@ async function main() {
     add('Evening', '16:00', '00:00', 'Quinn Adams');
     add('', '10:00', '12:00', 'Riley Nguyen');
     add('Not A Shift', '09:00', '10:00', 'Casey Patel');
+    var sunday = window.VARSA_SCHED.addDays(day, 6);
+    function setManager(dt, employee) {
+      (raw.shifts[dt] || []).forEach(function (s) {
+        if (s.store === 'Thomasville OutRun' && s.shift_name === '5 PM-7 PM') s.employee = employee;
+      });
+    }
+    setManager(day, 'Sanchari Shah');
+    setManager(sunday, 'Alex Rivera');
     localStorage.setItem('vm_sched_demo_v5', JSON.stringify(raw));
   }, monday);
   await page.reload();
@@ -267,6 +282,16 @@ async function main() {
   assert.strictEqual(await workMin(page, 'Riley Nguyen'), 58 * 60);
   assert.strictEqual(await workMin(page, 'Drew Singh'), 43 * 60);
   assert.strictEqual(await workMin(page, 'Jonathan Cowan'), 0);
+  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 0).inputValue(), 'Sanchari Shah');
+  var sanchariText = await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 0).locator('option:checked').innerText();
+  assert.ok(sanchariText.indexOf('Sanchari Shah') >= 0, sanchariText);
+  assert.ok(sanchariText.indexOf('Manager') >= 0, sanchariText);
+  assert.ok(sanchariText.toLowerCase().indexOf('inactive') < 0, sanchariText);
+  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 6).inputValue(), 'Alex Rivera');
+  var savedText = await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 6).locator('option:checked').innerText();
+  assert.strictEqual(savedText, 'Alex Rivera');
+  var savedClass = await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 6).evaluate(function (el) { return el.closest('td').className; });
+  assert.ok(savedClass.indexOf('inactive') < 0, savedClass);
   assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 156);
   assert.ok(/Budget\s+133\.0\s+h/.test(await budgetText(page, 'Thomasville OutRun')));
   var legacyTags = await page.locator('#store-Thomasville-OutRun tr').evaluateAll(function (rows) {
