@@ -88,11 +88,27 @@ table.hours-table tr.hrs-near { box-shadow: inset 4px 0 0 #d1d5db; }
 .hrs-flag { color: #92400e; font-weight: 700; margin-left: 6px; }
 .hrs-near-flag { color: #1F2A44; font-weight: 700; margin-left: 6px; }
 .hrs-mgr { color: #5c6b82; }
-.tblwrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+body.sched-body .tblwrap { overflow-x: auto; overflow-y: visible; max-height: none; -webkit-overflow-scrolling: touch; }
 table.gridweek { border-collapse: collapse; min-width: 920px; width: 100%; }
 table.gridweek th, table.gridweek td { border-bottom: 1px solid #e5e7eb; padding: 8px; vertical-align: top; text-align: left; }
 table.gridweek th { font-size: .82rem; background: #f8fafc; }
 table.gridweek .shiftname { position: sticky; left: 0; background: #fff; z-index: 1; min-width: 118px; box-shadow: 1px 0 0 #e5e7eb; }
+tr.mgr-shift th.shiftname,
+tr.mgr-shift td { background: #eef1f6; color: #1F2A44; }
+tr.mgr-shift th.shiftname { box-shadow: inset 4px 0 0 #f59e0b; }
+tr.mgr-shift td.open { background: #fffbeb; }
+.mgr-badge {
+  display: block;
+  width: fit-content;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fffbeb;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+  font-weight: 700;
+  font-size: .72rem;
+}
 .slot select, .slot input, .mgrgrid select, .mgrgrid input {
   width: 100%;
   margin-top: 4px;

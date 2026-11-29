@@ -949,7 +949,11 @@ function scheduleSave_(d) {
     if (!shiftName) return;
     var name = clip_(s.employee, 80);
     var oncall = /^on-call\s+\d+$/i.test(shiftName);
-    if (!allow(name, oncall ? '' : 'cashier')) return;
+    var managerShift = store.indexOf('OutRun') !== -1 && shiftName === '5 PM-7 PM';
+    if (managerShift && name) {
+      if (active[name] && active[name] !== 'manager') { bad[name] = true; return; }
+      if (!active[name] && !existing[name]) { bad[name] = true; return; }
+    } else if (!allow(name, oncall ? '' : 'cashier')) return;
     var start = normTime_(s.start), end = normTime_(s.end);
     if (oncall && !name && !start && !end && !clip_(s.notes, 500)) return;
     shiftRows.push([text_(mondayOfIso_(date)), text_(date), text_(store), text_(shiftName), text_(start), text_(end), text_(name), text_(clip_(s.notes, 500))]);

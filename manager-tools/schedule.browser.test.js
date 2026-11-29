@@ -96,13 +96,24 @@ async function main() {
   await page.waitForSelector('#weekHours tr[data-employee="Jordan Hale"]');
 
   var headers = await shiftHeaders(page, 'store-Thomasville-OutRun');
-  ['5 AM-1 PM', '12 PM-5 PM', '4 PM-12 AM'].forEach(function (name) {
+  ['5 AM-1 PM', '12 PM-5 PM', '5 PM-7 PM', '7 PM-12 AM'].forEach(function (name) {
     assert.ok(headers.some(function (h) { return h.indexOf(name) === 0; }), 'missing OutRun shift ' + name + ' in ' + headers.join(' || '));
   });
   assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '5 AM-1 PM', 0).count(), 1);
   assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|5 AM-1 PM"]').count(), 7);
   assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|12 PM-5 PM"]').count(), 7);
-  assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|4 PM-12 AM"]').count(), 7);
+  assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|5 PM-7 PM"]').count(), 7);
+  assert.strictEqual(await page.locator('select[data-f="employee"][data-k^="Thomasville OutRun|"][data-k$="|7 PM-12 AM"]').count(), 7);
+  assert.strictEqual(await page.locator('#store-Thomasville-OutRun select[data-shift-role="manager"]').count(), 7);
+  var mgrValues = await page.locator('select[data-shift-role="manager"]').nth(0).locator('option').evaluateAll(function (els) { return els.map(function (el) { return el.value; }); });
+  assert.deepStrictEqual(mgrValues.filter(Boolean), ['Jonathan Cowan']);
+  var cashierValues = await shiftSelect(page, 'Thomasville OutRun', '5 AM-1 PM', 0).locator('option').evaluateAll(function (els) { return els.map(function (el) { return el.value; }); });
+  assert.ok(cashierValues.indexOf('Jonathan Cowan') < 0, 'cashiers only on 5 AM-1 PM');
+  assert.ok(cashierValues.indexOf('Casey Patel') >= 0);
+  assert.ok(mgrValues.indexOf('Casey Patel') < 0);
+  assert.ok((await page.locator('#store-Thomasville-OutRun .mgr-badge').innerText()).indexOf('Manager shift') >= 0);
+  var badgeColor = await page.locator('#store-Thomasville-OutRun .mgr-badge').evaluate(function (el) { return getComputedStyle(el).color; });
+  assert.strictEqual(badgeColor, 'rgb(146, 64, 14)');
   var chevron = await shiftHeaders(page, 'store-Thomasville-Chevron');
   ['6 AM-2 PM', '2 PM-10 PM', '10 PM-6 AM'].forEach(function (name) {
     assert.ok(chevron.some(function (h) { return h.indexOf(name) === 0; }), 'Chevron shift changed: ' + name);
@@ -122,7 +133,8 @@ async function main() {
   }
   assert.deepStrictEqual(tagsFor('5 AM-1 PM'), ['8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours']);
   assert.deepStrictEqual(tagsFor('12 PM-5 PM'), ['5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours']);
-  assert.deepStrictEqual(tagsFor('4 PM-12 AM'), ['8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours', '8.0 hours']);
+  assert.deepStrictEqual(tagsFor('5 PM-7 PM'), ['2.0 hours', '2.0 hours', '2.0 hours', '2.0 hours', '2.0 hours', '2.0 hours', '2.0 hours']);
+  assert.deepStrictEqual(tagsFor('7 PM-12 AM'), ['5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours', '5.0 hours']);
 
   var order = await page.locator('#viewRoot h2').allInnerTexts();
   var outAt = order.findIndex(function (t) { return t.indexOf('Thomasville OutRun') >= 0; });
@@ -132,15 +144,16 @@ async function main() {
 
   assert.strictEqual(await workMin(page, 'Jordan Hale'), 48 * 60);
   assert.strictEqual(await workMin(page, 'Casey Patel'), 35 * 60);
-  assert.strictEqual(await workMin(page, 'Drew Singh'), 56 * 60);
   assert.strictEqual(await workMin(page, 'Quinn Adams'), 14 * 60);
   assert.strictEqual(await workMin(page, 'Avery Brooks'), 64 * 60);
   assert.strictEqual(await workMin(page, 'Riley Nguyen'), 48 * 60);
   assert.strictEqual(await workMin(page, 'Morgan Ellis'), 52 * 60);
   assert.strictEqual(await workMin(page, 'Sam Rivera'), 8 * 60);
   assert.strictEqual(await workMin(page, 'Jonathan Cowan'), 0);
-  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 44 * 60);
-  assert.ok((await rowClass(page, 'Drew Singh')).indexOf('hrs-over') >= 0);
+  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 58 * 60);
+  assert.strictEqual(await workMin(page, 'Drew Singh'), 35 * 60);
+  assert.ok((await rowClass(page, 'Drew Singh')).indexOf('hrs-near') >= 0);
+  assert.ok((await rowClass(page, 'Drew Singh')).indexOf('hrs-over') < 0);
   assert.ok((await rowClass(page, 'Casey Patel')).indexOf('hrs-near') >= 0);
   assert.ok((await rowClass(page, 'Jonathan Cowan')).indexOf('hrs-over') < 0);
   assert.ok((await page.locator('#weekHours tr[data-employee="Jonathan Cowan"]').innerText()).indexOf('salary') >= 0);
@@ -148,7 +161,7 @@ async function main() {
 
   var outBudget = await budgetText(page, 'Thomasville OutRun');
   var chevBudget = await budgetText(page, 'Thomasville Chevron');
-  assert.strictEqual(scheduledHours(outBudget), 161);
+  assert.strictEqual(scheduledHours(outBudget), 140);
   assert.ok(/Budget\s+133\.0\s+h/.test(outBudget), outBudget);
   assert.strictEqual(scheduledHours(chevBudget), 164);
   assert.ok(/Budget\s+168\.0\s+h/.test(chevBudget), chevBudget);
@@ -164,22 +177,29 @@ async function main() {
   assert.ok((await rowClass(page, 'Jordan Hale')).indexOf('hrs-near') >= 0);
   assert.ok((await rowClass(page, 'Casey Patel')).indexOf('hrs-over') >= 0);
   assert.ok((await unsaved.innerText()).indexOf('unsaved') >= 0);
-  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 161);
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 140);
+  await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 0).selectOption('');
+  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 56 * 60);
+  assert.strictEqual(await workMin(page, 'Jonathan Cowan'), 0);
+  assert.ok((await rowClass(page, 'Jonathan Cowan')).indexOf('hrs-over') < 0);
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 140);
+  await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 0).selectOption('Jonathan Cowan');
+  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 58 * 60);
 
   await page.locator('input[data-f="end"][data-k^="Thomasville OutRun|"][data-k$="|On-call 1"]').nth(0).fill('21:00');
   assert.strictEqual(await workMin(page, 'Quinn Adams'), 15 * 60);
-  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 162);
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 141);
 
   await shiftSelect(page, 'Thomasville Chevron', '6 AM-2 PM', 0).selectOption('Casey Patel');
   assert.strictEqual(await workMin(page, 'Avery Brooks'), 56 * 60);
   assert.strictEqual(await workMin(page, 'Casey Patel'), 51 * 60);
   assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville Chevron')), 164);
-  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 162);
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 141);
 
   var outBeforeMgr = scheduledHours(await budgetText(page, 'Thomasville OutRun'));
   var chevBeforeMgr = scheduledHours(await budgetText(page, 'Thomasville Chevron'));
   await page.locator('input[data-kind="shift"][data-f="end"]').nth(0).fill('18:00');
-  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 46 * 60);
+  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 60 * 60);
   assert.strictEqual(await workMin(page, 'Jonathan Cowan'), 0);
   assert.ok((await rowClass(page, 'Jonathan Cowan')).indexOf('hrs-over') < 0);
   assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), outBeforeMgr);
@@ -193,7 +213,7 @@ async function main() {
   assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '5 AM-1 PM', 0).inputValue(), 'Casey Patel');
   assert.strictEqual(await page.locator('input[data-f="end"][data-k^="Thomasville OutRun|"][data-k$="|On-call 1"]').nth(0).inputValue(), '21:00');
   assert.strictEqual(await shiftSelect(page, 'Thomasville Chevron', '6 AM-2 PM', 0).inputValue(), 'Casey Patel');
-  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 46 * 60);
+  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 60 * 60);
   assert.strictEqual(await workMin(page, 'Casey Patel'), 51 * 60);
 
   await shiftSelect(page, 'Thomasville OutRun', '12 PM-5 PM', 0).selectOption('');
@@ -202,38 +222,42 @@ async function main() {
   await page.waitForSelector('#weekHours tr[data-employee="Jordan Hale"]');
   assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '5 AM-1 PM', 0).inputValue(), 'Jordan Hale');
   assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '12 PM-5 PM', 0).inputValue(), 'Casey Patel');
-  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '4 PM-12 AM', 0).inputValue(), 'Drew Singh');
+  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '5 PM-7 PM', 0).inputValue(), 'Jonathan Cowan');
+  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '7 PM-12 AM', 0).inputValue(), 'Drew Singh');
   assert.strictEqual(await shiftSelect(page, 'Thomasville Chevron', '6 AM-2 PM', 0).inputValue(), 'Avery Brooks');
   assert.strictEqual(await workMin(page, 'Jordan Hale'), 56 * 60);
   assert.strictEqual(await workMin(page, 'Casey Patel'), 35 * 60);
-  assert.strictEqual(await workMin(page, 'Drew Singh'), 56 * 60);
-  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 147);
+  assert.strictEqual(await workMin(page, 'Drew Singh'), 35 * 60);
+  assert.strictEqual(await mgrMin(page, 'Jonathan Cowan'), 54 * 60);
+  assert.strictEqual(await workMin(page, 'Jonathan Cowan'), 0);
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 126);
   assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville Chevron')), 168);
   assert.ok((await unsaved.innerText()).indexOf('unsaved') >= 0);
   await page.locator('button[data-act="save"]').click();
   await page.waitForSelector('#toast.show');
   await page.reload();
   await page.waitForSelector('#weekHours tr[data-employee="Drew Singh"]');
-  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '4 PM-12 AM', 6).inputValue(), 'Drew Singh');
-  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 147);
+  assert.strictEqual(await shiftSelect(page, 'Thomasville OutRun', '7 PM-12 AM', 6).inputValue(), 'Drew Singh');
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 126);
 
   var monday = await page.locator('#weekHoursCard').getAttribute('data-week');
   await page.evaluate(function (day) {
-    var raw = JSON.parse(localStorage.getItem('vm_sched_demo_v4'));
+    var raw = JSON.parse(localStorage.getItem('vm_sched_demo_v5'));
     function add(shiftName, start, end, employee) {
       raw.shifts[day].push({ week_start: day, date: day, store: 'Thomasville OutRun', shift_name: shiftName, start: start, end: end, employee: employee, notes: '' });
     }
     add('1 PM-12 AM', '13:00', '00:00', 'Jordan Hale');
+    add('4 PM-12 AM', '16:00', '00:00', 'Drew Singh');
     add('Mid', '12:00', '17:00', 'Casey Patel');
     add('Evening', '16:00', '00:00', 'Quinn Adams');
     add('', '10:00', '12:00', 'Riley Nguyen');
     add('Not A Shift', '09:00', '10:00', 'Casey Patel');
-    localStorage.setItem('vm_sched_demo_v4', JSON.stringify(raw));
+    localStorage.setItem('vm_sched_demo_v5', JSON.stringify(raw));
   }, monday);
   await page.reload();
   await page.waitForSelector('#weekHours tr[data-employee="Jordan Hale"]');
   var legacyHeaders = await shiftHeaders(page, 'store-Thomasville-OutRun');
-  ['5 AM-1 PM', '12 PM-5 PM', '4 PM-12 AM', '1 PM-12 AM', 'Evening', 'Saved shift', 'Not A Shift'].forEach(function (name) {
+  ['5 AM-1 PM', '12 PM-5 PM', '5 PM-7 PM', '7 PM-12 AM', '4 PM-12 AM', '1 PM-12 AM', 'Evening', 'Saved shift', 'Not A Shift'].forEach(function (name) {
     assert.ok(legacyHeaders.some(function (h) { return h.indexOf(name) === 0; }), 'legacy row missing: ' + name);
   });
   assert.ok(!legacyHeaders.some(function (h) { return h.indexOf('Mid') === 0; }), 'Mid should map onto 12 PM-5 PM when that person is already there');
@@ -241,7 +265,9 @@ async function main() {
   assert.strictEqual(await workMin(page, 'Quinn Adams'), 8 * 60);
   assert.strictEqual(await workMin(page, 'Casey Patel'), 36 * 60);
   assert.strictEqual(await workMin(page, 'Riley Nguyen'), 58 * 60);
-  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 169);
+  assert.strictEqual(await workMin(page, 'Drew Singh'), 43 * 60);
+  assert.strictEqual(await workMin(page, 'Jonathan Cowan'), 0);
+  assert.strictEqual(scheduledHours(await budgetText(page, 'Thomasville OutRun')), 156);
   assert.ok(/Budget\s+133\.0\s+h/.test(await budgetText(page, 'Thomasville OutRun')));
   var legacyTags = await page.locator('#store-Thomasville-OutRun tr').evaluateAll(function (rows) {
     return rows.map(function (row) {
@@ -250,6 +276,8 @@ async function main() {
   });
   var closingRow = legacyTags.filter(function (row) { return row.name === '1 PM-12 AM'; })[0];
   assert.ok(closingRow.tags.indexOf('11.0 hours') >= 0, closingRow.tags.join(','));
+  var oldEvening = legacyTags.filter(function (row) { return row.name === '4 PM-12 AM'; })[0];
+  assert.ok(oldEvening.tags.indexOf('8.0 hours') >= 0, oldEvening.tags.join(','));
 
   await page.locator('.viewtabs button[data-view="month"]').click();
   await page.waitForSelector('.cal');
@@ -284,7 +312,15 @@ async function main() {
   await quinn.waitForSelector('#viewRoot');
   var quinnText = await quinn.locator('#viewRoot').innerText();
   assert.ok(quinnText.indexOf('8.0 hours') >= 0, quinnText);
-  assert.ok(quinnText.indexOf('4 PM-12 AM') >= 0 || quinnText.indexOf('Evening') >= 0, quinnText);
+  assert.ok(quinnText.indexOf('Evening') >= 0, quinnText);
+  var drew = await context.newPage();
+  watch(drew, errors);
+  await drew.goto(base + 'schedule_view.html?demo=1&name=' + encodeURIComponent('Drew Singh') + '&week=' + monday);
+  await drew.waitForSelector('#viewRoot');
+  var drewText = await drew.locator('#viewRoot').innerText();
+  assert.ok(drewText.indexOf('43.0 hours') >= 0, drewText);
+  assert.ok(drewText.indexOf('4 PM-12 AM') >= 0, drewText);
+  assert.ok(drewText.indexOf('7 PM-12 AM') >= 0, drewText);
 
   assert.deepStrictEqual(errors, []);
   await browser.close();
