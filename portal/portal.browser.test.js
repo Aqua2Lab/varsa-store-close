@@ -77,6 +77,11 @@ async function main() {
   await page.waitForSelector('#login-password');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
+  await page.waitForSelector('.user-name');
+  assert.ok((await page.locator('.user-name').innerText()).indexOf('Miracle McRae') >= 0);
+  assert.deepStrictEqual(await page.locator('nav.nav button').allInnerTexts(), ['Pick Shifts', 'My Schedule', 'My Hours']);
+  assert.strictEqual(await page.locator('[data-view="pick"]').getAttribute('aria-pressed'), 'true');
+  await page.click('[data-view="hours"]');
   await page.waitForSelector('#hours-banner');
   var banner = await page.locator('#hours-banner').innerText();
   assert.strictEqual(banner, 'Review your hours every Monday by 8:00 AM (payroll cutoff — no amendments after).');
@@ -84,9 +89,9 @@ async function main() {
   assert.strictEqual(await page.locator('#export-csv').count(), 0);
 
   await page.click('[data-demo-role="manager"]');
-  await page.waitForSelector('h1');
-  assert.ok((await page.locator('h1').innerText()).indexOf('Jonathan Cowan') >= 0);
-  assert.strictEqual(await page.locator('[data-view="admin"]').count(), 0);
+  await page.waitForSelector('.user-name');
+  assert.ok((await page.locator('.user-name').innerText()).indexOf('Jonathan Cowan') >= 0);
+  assert.strictEqual(await page.locator('[data-view="approve"]').count(), 0);
   await page.click('[data-view="team"]');
   await page.waitForSelector('#export-csv');
   await page.waitForSelector('#team-hours tr[data-employee="Miracle McRae"]');
@@ -94,45 +99,45 @@ async function main() {
   await page.waitForSelector('a[href="../manager-tools/schedule.html"]');
 
   await page.click('[data-demo-role="admin"]');
-  await page.click('[data-view="admin"]');
-  await page.waitForSelector('#week-setup');
-  assert.ok((await page.locator('h1').innerText()).indexOf('Varun Shah') >= 0);
+  await page.waitForSelector('#accepting-picks');
+  assert.ok((await page.locator('.user-name').innerText()).indexOf('Varun Shah') >= 0);
+  assert.strictEqual(await page.locator('#accepting-picks').getAttribute('data-open'), 'true');
+  assert.ok((await page.locator('[data-view="approve"]').innerText()).indexOf('Approve Picks (5)') >= 0);
+  assert.ok(await page.locator('.btn.approve').first().isVisible());
+  assert.ok(await page.locator('.btn.decline').first().isVisible());
+  assert.ok(await page.locator('#reset-menu').isVisible());
+  var logout = await page.locator('#logout').evaluate(function (el) {
+    var s = getComputedStyle(el);
+    return { bg: s.backgroundColor, color: s.color };
+  });
+  assert.strictEqual(logout.bg, 'rgb(255, 255, 255)', logout.bg);
+  assert.ok(logout.color.indexOf('31, 42, 68') >= 0, logout.color);
+  await page.evaluate(function () { window.scrollTo(0, 0); });
+  await page.screenshot({ path: path.join(shots, 'admin-approve-picks.png') });
   await page.click('[data-view="departments"]');
   await page.waitForSelector('text=HR');
   assert.ok((await page.locator('body').innerText()).indexOf('Finance') >= 0);
+  await page.click('[data-view="approve"]');
 
   await page.selectOption('#demo-person', 'allisonwatkins2394@gmail.com');
-  await page.waitForSelector('h1');
-  assert.ok((await page.locator('h1').innerText()).indexOf('Allison Watkins') >= 0);
-  assert.strictEqual(await page.locator('[data-view="admin"]').count(), 0);
+  await page.waitForSelector('.user-name');
+  assert.ok((await page.locator('.user-name').innerText()).indexOf('Allison Watkins') >= 0);
+  assert.strictEqual(await page.locator('[data-view="approve"]').count(), 0);
   await page.click('[data-view="pick"]');
   await page.waitForSelector('#hours-bar');
   assert.strictEqual(await page.locator('#hours-bar').getAttribute('data-hours'), '16.0');
+  assert.ok((await page.locator('#hours-bar').innerText()).indexOf('Selected: 16h / 40h max') >= 0);
 
   var managerOnly = page.locator('[data-date="2026-12-07"][data-slot-name="5 PM-7 PM"]');
   var mgrGuard = await managerOnly.locator('.guard').innerText();
-  assert.ok(mgrGuard.indexOf('Manager-only shift') >= 0, mgrGuard);
+  assert.ok(mgrGuard.indexOf("Cashiers can't pick this shift") >= 0, mgrGuard);
   assert.ok((await managerOnly.locator('.guard').getAttribute('data-guard-codes')).indexOf('manager_only') >= 0);
   assert.strictEqual(await managerOnly.locator('button:disabled').count(), 1);
 
   var early = page.locator('[data-date="2026-12-09"][data-slot-name="6 AM-2 PM"][data-store="Thomasville Chevron"]');
   var restGuard = await early.locator('.guard').innerText();
-  assert.ok(restGuard.indexOf('Minimum 8-hour rest') >= 0, restGuard);
-  assert.ok(restGuard.indexOf('next day') >= 0, restGuard);
+  assert.ok(restGuard.indexOf('Need 8 hours of rest between shifts') >= 0, restGuard);
   assert.ok((await early.locator('.guard').getAttribute('data-guard-codes')).indexOf('rest_gap') >= 0);
-
-  await page.locator('[data-date="2026-12-09"][data-slot-name="2 PM-10 PM"] [data-stage="primary"]').click();
-  assert.strictEqual(await page.locator('#hours-bar').getAttribute('data-hours'), '24.0');
-  await page.locator('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"] [data-join-waitlist]').click();
-  assert.ok((await page.locator('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"]').innerText()).indexOf('Selected for waitlist') >= 0);
-  assert.ok((await page.locator('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"]').innerText()).indexOf('Backup #1 Latrice Boykin') >= 0);
-
-  await page.evaluate(function () { window.scrollTo(0, 0); });
-  await page.screenshot({ path: path.join(shots, 'cashier-shift-picker.png') });
-  await page.click('[data-pick-filter="attention"]');
-  await page.waitForSelector('[data-pick-filter="attention"][aria-pressed="true"]');
-  await page.screenshot({ path: path.join(shots, 'guardrail-waitlist.png'), fullPage: true });
-
   var guardColor = await page.locator('.guard').first().evaluate(function (el) {
     var s = getComputedStyle(el);
     return s.color + '|' + s.backgroundColor;
@@ -140,13 +145,23 @@ async function main() {
   assert.ok(guardColor.indexOf('rgb(255, 0, 0)') < 0, guardColor);
   assert.ok(guardColor.indexOf('rgb(220, 38, 38)') < 0, guardColor);
 
-  await page.click('#submit-picks');
-  await page.waitForSelector('#flash');
-  assert.ok((await page.locator('#flash').innerText()).indexOf('Submitted') >= 0);
+  await page.locator('[data-date="2026-12-09"][data-slot-name="2 PM-10 PM"] [data-pick]').click();
+  await page.waitForFunction(function () {
+    var bar = document.querySelector('#hours-bar');
+    return bar && bar.getAttribute('data-hours') === '24.0';
+  });
+  assert.ok((await page.locator('#hours-bar').innerText()).indexOf('Selected: 24h / 40h max') >= 0);
+  assert.ok((await page.locator('[data-date="2026-12-09"][data-slot-name="2 PM-10 PM"]').innerText()).indexOf('You Picked (Pending)') >= 0);
+
+  await page.locator('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"] [data-join-waitlist]').click();
+  await page.waitForFunction(function () {
+    var card = document.querySelector('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"]');
+    return card && card.innerText.indexOf('Backup #1 Latrice Boykin') >= 0 && card.innerText.indexOf('Backup #3') >= 0;
+  });
 
   await page.click('[data-demo-role="manager"]');
   await page.click('[data-view="review"]');
-  var proposal = page.locator('[data-request-card]', { hasText: '2 PM-10 PM' });
+  var proposal = page.locator('[data-request-card][data-slot-name="2 PM-10 PM"]');
   await proposal.locator('[data-propose-email]').selectOption('triceboykin85@gmail.com');
   await proposal.locator('[data-propose-note]').fill('Cover from Latrice');
   await proposal.locator('[data-propose]').click();
@@ -154,8 +169,33 @@ async function main() {
   assert.ok((await page.locator('#flash').innerText()).indexOf('Proposal saved') >= 0);
 
   await page.click('[data-demo-role="admin"]');
-  await page.click('[data-view="admin"]');
+  await page.waitForSelector('#approvals');
+  var approveCard = page.locator('[data-request-card][data-slot-name="2 PM-10 PM"]');
+  await approveCard.locator('[data-approve]').click();
+  await page.waitForSelector('#flash');
+  assert.ok((await page.locator('#flash').innerText()).indexOf('live Staff Schedule') >= 0);
+  var employees = await page.locator('#week-overview').getAttribute('data-employees');
+  assert.ok(employees.indexOf('Latrice Boykin') >= 0, employees);
+  assert.ok(employees.indexOf('Miracle McRae') >= 0, employees);
+  assert.ok(employees.indexOf('Jonathan Cowan') >= 0, employees);
+  var published = await demoDb(page);
+  var live = (published.published && published.published['2026-12-07']) || [];
+  assert.ok(live.some(function (s) { return s.employee === 'Latrice Boykin' && s.shift_name === '2 PM-10 PM'; }));
+
+  await page.locator('[data-promote]').click();
+  await page.waitForSelector('#flash');
+  assert.ok((await page.locator('#flash').innerText()).indexOf('Backup #1') >= 0);
+
+  var decline = page.locator('[data-request-card]', { hasText: 'Thu Dec 10' });
+  await decline.locator('[data-decline]').click();
+  await page.waitForSelector('#flash');
+  assert.ok((await page.locator('#flash').innerText()).indexOf('Declined') >= 0);
+
+  await page.locator('#week-overview').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(shots, 'week-overview.png') });
+
   await page.click('#week-next');
+  await page.click('#edit-shifts-toggle');
   await page.waitForSelector('#add-slot');
   assert.ok((await page.locator('#week-label').innerText()).indexOf('Dec 14') >= 0);
   await page.fill('#new-name', 'Extra cover');
@@ -175,29 +215,32 @@ async function main() {
   await page.click('#week-prev');
   await page.waitForSelector('#week-label');
   assert.ok((await page.locator('#week-label').innerText()).indexOf('Dec 7') >= 0);
-  await page.click('[data-status="review"]');
-  await page.waitForSelector('#flash');
-  await page.screenshot({ path: path.join(shots, 'admin-week-approval.png'), fullPage: true });
 
-  var approveCard = page.locator('[data-request-card]', { hasText: '2 PM-10 PM' });
-  await approveCard.locator('[data-approve]').click();
+  await page.click('#reset-menu');
+  await page.click('#reset-week');
+  await page.waitForSelector('#confirm-reset-week');
+  await page.check('#clear-pending');
+  await page.click('#confirm-reset-week-go');
   await page.waitForSelector('#flash');
-  var approvedText = await page.locator('[data-request-card]', { hasText: '2 PM-10 PM' }).innerText();
-  assert.ok(approvedText.indexOf('Latrice Boykin') >= 0, approvedText);
-  assert.ok(approvedText.toLowerCase().indexOf('approved') >= 0, approvedText);
+  assert.ok((await page.locator('#flash').innerText()).indexOf('Week reset') >= 0);
+  var resetDb = await demoDb(page);
+  var resetWeek = resetDb.weeks.filter(function (w) { return w.weekStart === '2026-12-07'; })[0];
+  assert.strictEqual(resetWeek.status, 'open');
+  var stillPending = resetDb.requests.filter(function (r) {
+    return r.weekStart === '2026-12-07' && (r.status === 'submitted' || r.status === 'proposed');
+  });
+  assert.strictEqual(stillPending.length, 0);
+  assert.ok(resetDb.requests.some(function (r) { return r.weekStart === '2026-12-07' && r.status === 'approved'; }));
+  assert.ok((resetDb.published['2026-12-07'] || []).some(function (s) { return s.employee === 'Miracle McRae'; }));
 
-  await page.locator('[data-promote]').click();
+  await page.click('#reset-password');
+  await page.waitForSelector('#reset-password-email');
+  await page.selectOption('#reset-password-email', 'mccalln8@gmail.com');
+  await page.click('#confirm-reset-password-go');
   await page.waitForSelector('#flash');
-  assert.ok((await page.locator('#flash').innerText()).indexOf('Backup #1') >= 0);
-
-  await page.click('#lock-roster');
-  await page.waitForSelector('#publish-summary');
-  var summary = await page.locator('#publish-summary').innerText();
-  assert.ok(summary.indexOf('Locked') >= 0, summary);
-  var employees = await page.locator('#publish-summary').getAttribute('data-employees');
-  assert.ok(employees.indexOf('Latrice Boykin') >= 0, employees);
-  assert.ok(employees.indexOf('Miracle McRae') >= 0, employees);
-  assert.ok(employees.indexOf('Jonathan Cowan') >= 0, employees);
+  assert.ok((await page.locator('#flash').innerText()).indexOf('Password cleared') >= 0);
+  var users = (await demoDb(page)).users;
+  assert.ok(!users.some(function (u) { return u.email === 'mccalln8@gmail.com'; }));
 
   var mobile = await browser.newContext({ viewport: { width: 390, height: 844 } });
   var phone = await mobile.newPage();
@@ -206,12 +249,13 @@ async function main() {
   await phone.goto(url);
   await phone.waitForSelector('[data-demo-role="cashier"]');
   await phone.click('[data-demo-role="cashier"]');
-  await phone.click('[data-view="pick"]');
   await phone.waitForSelector('#hours-bar');
+  assert.strictEqual(await phone.locator('[data-view="pick"]').getAttribute('aria-pressed'), 'true');
   var width = await phone.evaluate(function () {
     return { scroll: document.documentElement.scrollWidth, inner: window.innerWidth };
   });
   assert.ok(width.scroll <= width.inner + 1, JSON.stringify(width));
+  await phone.screenshot({ path: path.join(shots, 'cashier-pick-shifts-mobile.png') });
 
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual(phoneErrors, []);
