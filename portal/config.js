@@ -2,7 +2,7 @@
    Deploy portal/PortalApi.gs as its own Apps Script web app (Execute as me, Anyone).
    Do not paste it over manager-tools/Code.gs. Paste the new /exec URL below. */
 var PORTAL_CONFIG = {
-  WEB_APP_URL: '',
+  WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbyihcFHsULc_tukkCOwnFpOVKkRZkGEuJTBSUV2pADbyD_GwhixcxfvpHK66V_viJHLEA/exec',
   EMPLOYEE_SHEET_ID: '10hCNWA-4w5rOBXqOB8X9iZ__ZqaL3_mhm8lfF8SIYqQ',
   ATTENDANCE_SHEET_ID: '1a3qZ7t5muaqRE9oOYxQT9QDYRMM29mZtDWd-6PWJXHs',
   CASHIER_TOOLS_SHEET_ID: '1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuLJ3U',
