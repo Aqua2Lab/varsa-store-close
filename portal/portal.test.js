@@ -237,7 +237,11 @@ assert.strictEqual(P.patchWeek(w1, { slots: [] }, 'cashier', now).ok, false);
 assert.strictEqual(P.patchWeek(w1, { slots: [] }, 'manager', now).ok, false);
 var opened = P.patchWeek(w1, { status: 'open' }, 'admin', now);
 assert.strictEqual(opened.week.status, 'open');
-assert.strictEqual(P.patchWeek(opened.week, { slots: opened.week.slots.slice(0, 3) }, 'admin', now).ok, false);
+assert.strictEqual(P.buildWeek('2026-12-07').status, 'open');
+var trimmed = P.patchWeek(opened.week, { slots: opened.week.slots.slice(0, 3) }, 'admin', now);
+assert.strictEqual(trimmed.ok, true, trimmed.error);
+assert.strictEqual(trimmed.week.slots.length, 3);
+assert.strictEqual(opened.week.slots.length, before);
 var past = P.buildWeek('2026-11-16');
 assert.strictEqual(P.patchWeek(past, { status: 'open' }, 'admin', now).ok, false);
 var drafted = P.buildWeek('2026-12-21');
@@ -284,12 +288,84 @@ assert.ok(P.weeklyTotals(punches)[0].hours > 23);
 assert.ok(P.csvFromPunches(punches).indexOf('Miracle McRae') >= 0);
 assert.ok(P.HOURS_BANNER.indexOf('Review your hours every Monday by 8:00 AM') === 0);
 
+assert.strictEqual(P.upcomingWeekStart('2026-12-02T15:00'), '2026-12-07');
+assert.strictEqual(P.upcomingWeekStart('2026-12-07T08:00'), '2026-12-07');
+assert.strictEqual(P.upcomingWeekStart('2026-12-08T08:00'), '2026-12-14');
+var fullMonday = [shift({ id: 'full', date: '2026-12-07', name: '6 AM-2 PM', start: '06:00', end: '14:00' })];
+assert.strictEqual(P.friendlyReason('day_cap', shift({ id: 'late', date: '2026-12-07', name: '2 PM-10 PM', start: '14:00', end: '22:00' }), fullMonday), 'Already working 8h on Mon');
+assert.strictEqual(P.friendlyReason('manager_only', mgrShift, []), "Managers only. Cashiers can't pick this shift.");
+assert.strictEqual(P.friendlyReason('rest_gap', shift({ date: '2026-12-09', start: '08:00', end: '12:00' }), []), 'Need 8 hours of rest between shifts.');
+
+var closedWeek = P.buildWeek('2026-12-07');
+closedWeek.status = 'closed';
+assert.strictEqual(P.bookingAllows(closedWeek, now), false);
+var closedTry = P.submitPicks(closedWeek.slots, [], cashier, [{ slotId: findSlot(closedWeek, '2026-12-07', '6 AM-2 PM', 'Chevron').id, mode: 'primary' }], closedWeek, now);
+assert.strictEqual(closedTry.ok, false);
+assert.ok(closedTry.error.indexOf('closed') >= 0);
+var pickedLive = P.submitPicks(week.slots, [], a, [{ slotId: slot.id, mode: 'primary' }], week, now);
+var cancelled = P.cancelPick(pickedLive.requests, a, slot.id, week, now);
+assert.strictEqual(cancelled.ok, true, cancelled.error);
+assert.strictEqual(P.activePrimary(cancelled.requests, slot.id), null);
+
+var future = P.buildWeek('2026-12-21');
+future.status = 'locked';
+var resetReqs = [
+  { id: 'req-55', weekStart: '2026-12-21', slotId: 's1', email: a.email, name: a.name, role: 'cashier', kind: 'primary', position: 0, status: 'submitted', submittedAt: now, updatedAt: now },
+  { id: 'req-56', weekStart: '2026-12-21', slotId: 's2', email: b.email, name: b.name, role: 'cashier', kind: 'primary', position: 0, status: 'approved', submittedAt: now, updatedAt: now }
+];
+var reset = P.resetWeek(future, resetReqs, admin, { clearPending: true }, now);
+assert.strictEqual(reset.ok, true, reset.error);
+assert.strictEqual(reset.week.status, 'open');
+assert.strictEqual(reset.cleared, 1);
+assert.strictEqual(reset.requests[0].status, 'dropped');
+assert.strictEqual(reset.requests[1].status, 'approved');
+assert.strictEqual(future.status, 'locked');
+assert.strictEqual(P.resetWeek(P.buildWeek('2026-11-16'), [], admin, {}, now).ok, false);
+var reopened = P.patchWeek(future, { status: 'open' }, 'admin', now);
+assert.strictEqual(reopened.ok, true, reopened.error);
+assert.strictEqual(reopened.week.status, 'open');
+
+var openLive = P.weekShiftsForSync(week, approved.concat(waiting));
+assert.strictEqual(openLive.length, 1);
+assert.strictEqual(openLive[0].employee, 'A Cashier');
+var declinedLive = P.decideRequest(week.slots, approved, admin, approved[0].id, 'reject', 'no thanks', now);
+assert.strictEqual(declinedLive.ok, true, declinedLive.error);
+assert.strictEqual(P.weekShiftsForSync(week, declinedLive.requests).length, 0);
+
+var pwUsers = [{ email: 'miraclemcrae001@gmail.com', hash: 'abc' }, { email: 'a@example.com', hash: 'def' }];
+var clearedPw = P.resetEmployeePassword(pwUsers, admin, 'MiracleMcRae001@gmail.com');
+assert.strictEqual(clearedPw.ok, true);
+assert.strictEqual(clearedPw.users.length, 1);
+assert.strictEqual(clearedPw.users[0].email, 'a@example.com');
+assert.strictEqual(pwUsers.length, 2);
+assert.strictEqual(P.resetEmployeePassword(pwUsers, cashier, 'a@example.com').ok, false);
+
+var gs = fs.readFileSync(path.join(__dirname, 'PortalApi.gs'), 'utf8');
+assert.ok(gs.indexOf("action === 'resetWeek'") >= 0);
+assert.ok(gs.indexOf("action === 'resetPassword'") >= 0);
+assert.ok(gs.indexOf("action === 'cancel'") >= 0);
+assert.strictEqual(/if \(saved\.week\.status === 'locked'\) shifts = syncSchedule_/.test(gs), false);
+assert.ok(gs.indexOf('syncDecision_') >= 0);
+var cfg = fs.readFileSync(path.join(__dirname, 'config.js'), 'utf8');
+assert.ok(cfg.indexOf('AKfycbyihcFHsULc_tukkCOwnFpOVKkRZkGEuJTBSUV2pADbyD_GwhixcxfvpHK66V_viJHLEA') >= 0);
+
 var css = fs.readFileSync(path.join(__dirname, 'portal.css'), 'utf8');
 var js = fs.readFileSync(path.join(__dirname, 'portal.js'), 'utf8');
 var html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 var bundle = css + js + html;
 assert.strictEqual(/sunshine/i.test(bundle), false);
-assert.strictEqual(/#(?:dc2626|ef4444|b91c1c|ff0000|c0392b|e11d48|f87171|fecaca|fee2e2|fef2f2)\b/i.test(bundle), false);
 assert.strictEqual(/color\s*:\s*red|background(?:-color)?\s*:\s*red/i.test(bundle), false);
+var flatCss = css.replace(/\s+/g, '');
+assert.ok(/--danger:#b42318/.test(flatCss));
+assert.ok(/\.btn\.decline\{[^}]*var\(--danger\)/.test(flatCss));
+assert.ok(/\.logout\{[^}]*background:#fff/.test(css.replace(/\s+/g, '')));
+assert.strictEqual(/class="ghost"/.test(js), false);
+assert.ok(js.indexOf('id="logout"') >= 0);
+assert.ok(js.indexOf('Pick Shifts') >= 0);
+assert.ok(js.indexOf('Approve Picks') >= 0);
+assert.ok(js.indexOf('Accepting Picks') >= 0);
+assert.ok(js.indexOf('Reset Week') >= 0);
+assert.ok(js.indexOf('Reset Employee Password') >= 0);
+assert.strictEqual(/\.guard\{[^}]*#(?:dc2626|ef4444|ff0000|b42318)/i.test(css.replace(/\s+/g, '')), false);
 
 console.log('portal.test.js ok');

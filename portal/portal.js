@@ -1,4 +1,6 @@
-/* Varsa Group unified employee portal.
+/* Varsa Group employee portal.
+   Cashiers pick shifts. Admins approve or decline in one tap.
+   An approval is written to Schedule_Shifts immediately.
    Pure rules are on VARSA_PORTAL so node tests and PortalApi.gs stay aligned.
    Overnight shifts are dated by the clock-in day. */
 (function (root) {
@@ -23,13 +25,15 @@
     draft: 'Draft (Editable)',
     open: 'Open for Selection',
     review: 'Under Review',
-    locked: 'Locked & Published'
+    locked: 'Locked & Published',
+    closed: 'Closed'
   };
   var TRANSITIONS = {
-    draft: ['open', 'review'],
-    open: ['draft', 'review', 'locked'],
-    review: ['open', 'locked'],
-    locked: ['review']
+    draft: ['open', 'closed', 'review'],
+    open: ['closed', 'draft', 'review', 'locked'],
+    review: ['open', 'closed', 'locked'],
+    locked: ['open', 'closed', 'review'],
+    closed: ['open', 'draft', 'review', 'locked']
   };
   var PERMS = {
     cashier: { 'hours.self': 1, pick: 1, 'schedule.self': 1 },
@@ -209,6 +213,28 @@
     }
     return { ok: violations.length === 0, violations: violations };
   }
+  function shortHours(n) {
+    var s = fmtH(n);
+    return s.slice(-2) === '.0' ? s.slice(0, -2) : s;
+  }
+  function weekdayName(iso) {
+    return DOW[parseISO(String(iso || '').slice(0, 10)).getDay()] || 'that day';
+  }
+  function friendlyReason(code, slot, held) {
+    var day = slot ? weekdayName(slot.date) : 'that day';
+    if (code === 'day_cap') {
+      var already = slot ? sumDayHours(held || [], slot.date) : 0;
+      if (already >= MAX_DAY_HOURS - 1e-9) return 'Already working ' + shortHours(already) + 'h on ' + day;
+      var total = already + (slot ? shiftHours(slot.start, slot.end) : 0);
+      return day + ' would be ' + shortHours(total) + 'h. Max is 8 hours a day.';
+    }
+    if (code === 'week_cap') return 'That would be over 40 hours this week.';
+    if (code === 'overlap') return 'Overlaps a shift you already have.';
+    if (code === 'rest_gap') return 'Need 8 hours of rest between shifts.';
+    if (code === 'manager_only') return 'Managers only. Cashiers can\'t pick this shift.';
+    if (code === 'not_eligible') return 'Cashiers can\'t pick this shift.';
+    return 'This shift is not available.';
+  }
   function indexBy(list, key) {
     var map = {};
     (list || []).forEach(function (item) { if (item && item[key] != null) map[item[key]] = item; });
@@ -278,6 +304,13 @@
     if (!week || !today) return false;
     return addDays(week.weekStart, 6) < today;
   }
+  function upcomingWeekStart(nowLocal) {
+    var today = String(nowLocal || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return FIRST_WEEK;
+    var monday = mondayOf(today);
+    if (parseISO(today).getDay() === 1) return monday;
+    return addDays(monday, 7);
+  }
   function fail(message, requests, extra) {
     var o = { ok: false, error: message, violations: [], requests: requests };
     if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
@@ -286,8 +319,7 @@
   function submitPicks(allSlots, requests, person, picks, week, nowLocal) {
     if (!person || !can(person.role, 'pick')) return fail('Your role cannot pick shifts.', requests);
     if (!week) return fail('Choose a week.', requests);
-    if (week.status === 'locked') return fail('This week is locked. Picks cannot be changed.', requests);
-    if (week.status !== 'open') return fail('This week is not open for selection.', requests);
+    if (week.status !== 'open') return fail('Picks are closed this week.', requests);
     if (!bookingAllows(week, nowLocal)) return fail('The booking window is closed.', requests);
     if (!picks || !picks.length) return fail('Select at least one shift.', requests);
     var byId = indexBy(allSlots, 'id');
@@ -355,6 +387,18 @@
     req.status = 'dropped';
     req.updatedAt = stamp(nowLocal, 0);
     return { ok: true, requests: next };
+  }
+  function cancelPick(requests, person, slotId, week, nowLocal) {
+    if (!person) return fail('Sign in to cancel a pick.', requests);
+    if (!week || week.status !== 'open' || !bookingAllows(week, nowLocal)) return fail('You can cancel a pick only while picks are open.', requests);
+    var next = clone(requests || []);
+    var req = ownActive(next, person.email, slotId);
+    if (!req) return fail('That is not your pick.', requests);
+    var removedLive = req.status === 'approved' && req.kind === 'primary';
+    req.status = 'dropped';
+    req.updatedAt = stamp(nowLocal, 0);
+    if (req.kind === 'backup') renumberBackups(next, slotId);
+    return { ok: true, requests: next, weekStart: week.weekStart, removedLive: removedLive };
   }
   function removePrimary(requests, actor, slotId, nowLocal) {
     if (!actor || !can(actor.role, 'review.remove')) return fail('Only a manager or admin can remove a primary.', requests);
@@ -473,7 +517,7 @@
   function buildWeek(weekStart) {
     var monday = mondayOf(weekStart);
     var booking = defaultBooking(monday);
-    return { weekStart: monday, status: 'draft', bookingOpen: booking.bookingOpen, bookingClose: booking.bookingClose, slots: buildDefaultSlots(monday) };
+    return { weekStart: monday, status: 'open', bookingOpen: booking.bookingOpen, bookingClose: booking.bookingClose, slots: buildDefaultSlots(monday) };
   }
   function normalizeSlots(weekStart, slots) {
     var end = addDays(weekStart, 6), out = [], seen = {}, i;
@@ -505,7 +549,6 @@
     if (patch.bookingClose) next.bookingClose = normLocal(patch.bookingClose);
     if (next.bookingOpen && next.bookingClose && next.bookingOpen > next.bookingClose) return { ok: false, error: 'The booking window must close after it opens.' };
     if (patch.slots) {
-      if (week.status !== 'draft') return { ok: false, error: 'Shift slots can be edited only while the week is Draft.' };
       var norm = normalizeSlots(week.weekStart, patch.slots);
       if (!norm.ok) return norm;
       next.slots = norm.slots;
@@ -516,6 +559,37 @@
       next.status = patch.status;
     }
     return { ok: true, week: next };
+  }
+  function resetWeek(week, requests, actor, opts, nowLocal) {
+    if (!actor || actor.role !== 'admin') return fail('Only an admin can reset a week.', requests);
+    if (!week) return fail('Choose a week.', requests);
+    if (weekIsPast(week, nowLocal)) return fail('Past weeks stay unchanged.', requests);
+    var next = clone(week);
+    next.status = 'open';
+    var reqs = clone(requests || []);
+    var cleared = 0;
+    if (opts && opts.clearPending) {
+      reqs.forEach(function (r) {
+        if (!r || r.weekStart !== week.weekStart) return;
+        if (r.status === 'submitted' || r.status === 'proposed') {
+          r.status = 'dropped';
+          r.updatedAt = stamp(nowLocal, cleared);
+          cleared++;
+        }
+      });
+    }
+    return { ok: true, week: next, requests: reqs, cleared: cleared };
+  }
+  function resetEmployeePassword(users, actor, email) {
+    if (!actor || actor.role !== 'admin') return { ok: false, error: 'Only an admin can reset a password.', users: users || [] };
+    var key = emailKey(email);
+    var found = false;
+    var next = (users || []).filter(function (u) {
+      if (u && emailKey(u.email) === key) { found = true; return false; }
+      return true;
+    });
+    if (!found) return { ok: false, error: 'That employee does not have a portal password yet.', users: users || [] };
+    return { ok: true, users: next, email: email };
   }
   function weekShiftsForSync(week, requests) {
     var rows = [];
@@ -655,6 +729,7 @@
       punch('porshia_robinson10@yahoo.com', 'Porshia Robinson', '2026-12-02', chev, '2:00 PM', '', '', 'Missing logout')
     ];
     db.published[past.weekStart] = weekShiftsForSync(past, []);
+    db.published[current.weekStart] = weekShiftsForSync(current, db.requests);
     return db;
   }
 
@@ -669,10 +744,12 @@
     intervalOf: intervalOf, shiftLabel: shiftLabel, fmtH: fmtH, fmtTime: fmtTime, prettyDate: prettyDate,
     sumDayHours: sumDayHours, sumWeekHours: sumWeekHours, validateAssignment: validateAssignment,
     heldShifts: heldShifts, activePrimary: activePrimary, activeBackups: activeBackups,
-    submitPicks: submitPicks, dropPrimary: dropPrimary, removePrimary: removePrimary,
+    submitPicks: submitPicks, dropPrimary: dropPrimary, cancelPick: cancelPick, removePrimary: removePrimary,
     promoteBackup: promoteBackup, proposeEdit: proposeEdit, decideRequest: decideRequest,
     buildWeek: buildWeek, buildDefaultSlots: buildDefaultSlots, patchWeek: patchWeek,
+    resetWeek: resetWeek, resetEmployeePassword: resetEmployeePassword,
     weekShiftsForSync: weekShiftsForSync, bookingAllows: bookingAllows, defaultBooking: defaultBooking,
+    friendlyReason: friendlyReason, upcomingWeekStart: upcomingWeekStart, shortHours: shortHours,
     punchesForWeek: punchesForWeek, weeklyTotals: weeklyTotals, csvFromPunches: csvFromPunches,
     seedDemoDb: seedDemoDb, rosterPeople: rosterPeople, clone: clone, emailKey: emailKey
   };
@@ -682,16 +759,22 @@
   var P = root.VARSA_PORTAL;
   var DEMO_KEY = 'varsa.portal.demo.v1';
   var SESSION_KEY = 'varsa.portal.session.v1';
+  var FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var state = {
-    demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'hours',
-    weekStart: FIRST_WEEK, hoursWeek: '', staged: {}, pickFilter: 'all',
-    login: { email: '', step: 'email', error: '', name: '' }, flash: null, busy: false
+    demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'pick',
+    weekStart: FIRST_WEEK, hoursWeek: '', storeFilter: 'all',
+    login: { email: '', step: 'email', error: '', name: '' },
+    flash: null, resetOpen: false, dialog: '', overviewOpen: true
   };
 
   function h(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function qs(name) {
     var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
     return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  function localToday() {
+    var d = new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
   function personByEmail(db, email) {
     var key = emailKey(email), i, people = (db && db.people) || [];
@@ -709,8 +792,9 @@
     return out;
   }
   function weekByStart(start) {
+    var monday = P.mondayOf(start);
     var weeks = (state.db && state.db.weeks) || [], i;
-    for (i = 0; i < weeks.length; i++) if (weeks[i].weekStart === start) return weeks[i];
+    for (i = 0; i < weeks.length; i++) if (weeks[i].weekStart === monday) return weeks[i];
     return null;
   }
   function ensureWeek(start) {
@@ -785,68 +869,88 @@
       published: res.published || {}
     };
     if (!state.hoursWeek) state.hoursWeek = P.mondayOf(String(state.now).slice(0, 10));
+    if (!allowedView(state.view)) state.view = defaultView(state.user.role);
     saveSession();
+  }
+  function publishDemo(weekStart) {
+    if (!state.db || !weekStart) return [];
+    var week = weekByStart(weekStart);
+    if (!week) return [];
+    state.db.published = state.db.published || {};
+    var shifts = P.weekShiftsForSync(week, state.db.requests);
+    state.db.published[week.weekStart] = shifts;
+    return shifts;
+  }
+  function remember(res, weekStart) {
+    if (!res || !res.ok || !state.db) return res;
+    if (res.requests) state.db.requests = res.requests;
+    if (res.week) {
+      var found = false;
+      state.db.weeks = (state.db.weeks || []).map(function (w) {
+        if (w.weekStart === res.week.weekStart) { found = true; return res.week; }
+        return w;
+      });
+      if (!found) state.db.weeks.push(res.week);
+    }
+    var start = weekStart || (res.week && res.week.weekStart) || '';
+    if (start) res.shifts = publishDemo(start);
+    saveDemo();
+    return res;
   }
   function demoResult(action, payload) {
     var db = state.db;
     var now = state.now;
+    payload = payload || {};
     if (action === 'lookup') {
       var person = personByEmail(db, payload.email);
       if (!person) return { ok: true, found: false };
       return { ok: true, found: true, hasPassword: !!userByEmail(db, person.email), name: person.name };
     }
     if (action === 'hours') {
-      var email = state.user && state.user.role === 'cashier' ? state.user.email : (payload.email || '');
-      if (state.user && state.user.role === 'cashier') email = state.user.email;
       var list = P.punchesForWeek(db.punches, payload.weekStart || state.hoursWeek, state.user && state.user.role === 'cashier' ? state.user.email : '');
       return { ok: true, punches: list };
     }
     if (action === 'submit') {
-      var week = weekByStart(payload.weekStart);
-      var res = P.submitPicks(allSlots(), db.requests, state.user, payload.picks, week, now);
-      if (res.ok) { db.requests = res.requests; saveDemo(); }
-      return res;
+      return remember(P.submitPicks(allSlots(), db.requests, state.user, payload.picks, weekByStart(payload.weekStart), now), payload.weekStart);
     }
     if (action === 'drop') {
-      var dropped = P.dropPrimary(db.requests, state.user, payload.slotId, weekByStart(payload.weekStart), now);
-      if (dropped.ok) { db.requests = dropped.requests; saveDemo(); }
-      return dropped;
+      return remember(P.dropPrimary(db.requests, state.user, payload.slotId, weekByStart(payload.weekStart), now), payload.weekStart);
+    }
+    if (action === 'cancel') {
+      return remember(P.cancelPick(db.requests, state.user, payload.slotId, weekByStart(payload.weekStart), now), payload.weekStart);
     }
     if (action === 'remove') {
-      var removed = P.removePrimary(db.requests, state.user, payload.slotId, now);
-      if (removed.ok) { db.requests = removed.requests; saveDemo(); }
-      return removed;
+      return remember(P.removePrimary(db.requests, state.user, payload.slotId, now), String(payload.slotId || '').split('|')[0]);
     }
     if (action === 'promote') {
-      var promoted = P.promoteBackup(allSlots(), db.requests, state.user, payload.slotId, now);
-      if (promoted.ok) { db.requests = promoted.requests; saveDemo(); }
-      return promoted;
+      return remember(P.promoteBackup(allSlots(), db.requests, state.user, payload.slotId, now), String(payload.slotId || '').split('|')[0]);
     }
     if (action === 'propose') {
-      var proposedPerson = personByEmail(db, payload.email);
-      var proposed = P.proposeEdit(allSlots(), db.requests, state.user, payload.requestId, proposedPerson, payload.note, now);
-      if (proposed.ok) { db.requests = proposed.requests; saveDemo(); }
-      return proposed;
+      return remember(P.proposeEdit(allSlots(), db.requests, state.user, payload.requestId, personByEmail(db, payload.email), payload.note, now), payload.weekStart || state.weekStart);
     }
     if (action === 'approve' || action === 'reject') {
       var decided = P.decideRequest(allSlots(), db.requests, state.user, payload.requestId, action === 'approve' ? 'approve' : 'reject', payload.note || '', now);
-      if (decided.ok) { db.requests = decided.requests; saveDemo(); }
-      return decided;
+      return remember(decided, payload.weekStart || state.weekStart);
     }
     if (action === 'saveWeek' || action === 'setStatus') {
       var target = weekByStart(payload.weekStart) || ensureWeek(payload.weekStart);
-      var patch = action === 'setStatus' ? { status: payload.status, bookingOpen: payload.bookingOpen, bookingClose: payload.bookingClose } : payload.patch;
-      var saved = P.patchWeek(target, patch || {}, state.user.role, now);
+      var patch = action === 'setStatus' ? { status: payload.status, bookingOpen: payload.bookingOpen, bookingClose: payload.bookingClose } : (payload.patch || {});
+      var saved = P.patchWeek(target, patch, state.user.role, now);
       if (!saved.ok) return saved;
-      var weeks = db.weeks.map(function (w) { return w.weekStart === saved.week.weekStart ? saved.week : w; });
-      db.weeks = weeks;
-      var shifts = [];
-      if (saved.week.status === 'locked') {
-        shifts = P.weekShiftsForSync(saved.week, db.requests);
-        db.published[saved.week.weekStart] = shifts;
-      }
+      return remember(saved, saved.week.weekStart);
+    }
+    if (action === 'resetWeek') {
+      var week = weekByStart(payload.weekStart) || ensureWeek(payload.weekStart);
+      var reset = P.resetWeek(week, db.requests, state.user, { clearPending: !!payload.clearPending }, now);
+      return remember(reset, payload.weekStart);
+    }
+    if (action === 'resetPassword') {
+      var cleared = P.resetEmployeePassword(db.users, state.user, payload.email);
+      if (!cleared.ok) return cleared;
+      db.users = cleared.users;
       saveDemo();
-      return { ok: true, week: saved.week, shifts: shifts };
+      var who = personByEmail(db, payload.email);
+      return { ok: true, email: payload.email, name: who ? who.name : payload.email };
     }
     return { ok: false, error: 'Unknown action.' };
   }
@@ -873,34 +977,82 @@
     payload.token = state.token || '';
     return postJson(action, payload).then(absorb);
   }
+  function defaultView(role) {
+    if (role === 'admin') return 'approve';
+    if (role === 'manager') return 'team';
+    return 'pick';
+  }
   function signIn(person) {
     state.user = { email: person.email, name: person.name, empId: person.empId, role: person.role, title: person.title };
     state.token = state.demo ? 'demo:' + person.email : state.token;
-    state.staged = {};
     state.login.error = '';
+    state.view = defaultView(person.role);
+    state.dialog = '';
+    state.resetOpen = false;
+    state.flash = null;
     if (!state.hoursWeek) state.hoursWeek = P.mondayOf(String(state.now).slice(0, 10));
     saveSession();
     render();
   }
+  function pendingCount() {
+    var start = state.weekStart;
+    return ((state.db && state.db.requests) || []).filter(function (r) {
+      return r.weekStart === start && r.kind === 'primary' && (r.status === 'submitted' || r.status === 'proposed');
+    }).length;
+  }
   function viewsFor(role) {
-    var v = [
-      { id: 'hours', label: 'My Hours' },
-      { id: 'pick', label: 'Pick Shifts' },
-      { id: 'schedule', label: 'My Schedule' }
+    if (role === 'cashier') {
+      return [
+        { id: 'pick', label: 'Pick Shifts' },
+        { id: 'schedule', label: 'My Schedule' },
+        { id: 'hours', label: 'My Hours' }
+      ];
+    }
+    if (role === 'manager') {
+      return [
+        { id: 'team', label: 'Team Hours' },
+        { id: 'review', label: 'Review' },
+        { id: 'hours', label: 'My Hours' }
+      ];
+    }
+    return [
+      { id: 'approve', label: 'Approve Picks (' + pendingCount() + ')' },
+      { id: 'team', label: 'Team Hours' },
+      { id: 'departments', label: 'Departments' }
     ];
-    if (can(role, 'hours.team')) v.push({ id: 'team', label: 'Team Hours' });
-    if (can(role, 'review.propose')) v.push({ id: 'review', label: 'Review' });
-    if (can(role, 'week.edit')) v.push({ id: 'admin', label: 'Week & Approvals' });
-    if (can(role, 'departments')) v.push({ id: 'departments', label: 'Departments' });
-    return v;
   }
-  function roleName(role) { return role === 'admin' ? 'Admin' : role === 'manager' ? 'Store Manager' : 'Cashier'; }
-  function subtitle(user) {
-    var role = roleName(user.role);
-    var title = String(user.title || '');
-    var extra = title && title.toLowerCase() !== role.toLowerCase() ? ' · ' + title : '';
-    return role + extra + ' · Thomasville Chevron and Thomasville OutRun';
+  function allowedView(view) {
+    if (!state.user) return false;
+    var views = viewsFor(state.user.role), i;
+    for (i = 0; i < views.length; i++) if (views[i].id === view) return true;
+    return false;
   }
+  function roleName(role) { return role === 'admin' ? 'Admin' : role === 'manager' ? 'Manager' : 'Cashier'; }
+  function storeShort(store) {
+    var s = String(store || '');
+    if (s.indexOf('OutRun') >= 0) return 'OutRun';
+    if (s.indexOf('Chevron') >= 0) return 'Chevron';
+    return s;
+  }
+  function fmtClock(t) {
+    var m = toMin(t);
+    if (m == null) return '';
+    var hh = Math.floor(m / 60), min = m % 60, ap = hh < 12 ? 'AM' : 'PM';
+    var h12 = hh % 12;
+    if (h12 === 0) h12 = 12;
+    if (min === 0) return h12 + ' ' + ap;
+    return h12 + ':' + pad(min) + ' ' + ap;
+  }
+  function shiftLine(slot) {
+    var iv = P.intervalOf(slot.date, slot.start, slot.end);
+    var end = fmtClock(slot.end) + (iv && iv.overnight ? ' next day' : '');
+    return fmtClock(slot.start) + ' – ' + end + ' · ' + storeShort(slot.store) + ' · ' + shortHours(P.shiftHours(slot.start, slot.end)) + 'h';
+  }
+  function dayTitle(iso) {
+    var d = parseISO(iso);
+    return FULL[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate();
+  }
+  function scheduleUrl() { return (appConfig().SCHEDULE_URL) || '../manager-tools/schedule.html'; }
   function demoBar() {
     if (!state.demo) return '';
     var people = (state.db && state.db.people) || [];
@@ -908,7 +1060,7 @@
       var sel = state.user && emailKey(state.user.email) === emailKey(p.email) ? ' selected' : '';
       return '<option value="' + h(p.email) + '"' + sel + '>' + h(p.name) + ' · ' + h(roleName(p.role)) + '</option>';
     }).join('');
-    return '<div class="demo"><p><b>Demo mode.</b> Sample roster and a clock fixed at Wed Dec 2, 2026, 3:00 PM CST, inside the booking window. Password for sample employees: portal-demo. Letavia Evans is a first-time registration.</p>' +
+    return '<div class="demo"><p><b>Demo.</b> Wed Dec 2, 2026, 3:00 PM. Password portal-demo.</p>' +
       '<div class="who"><button type="button" class="btn secondary" data-demo-role="cashier">Cashier</button>' +
       '<button type="button" class="btn secondary" data-demo-role="manager">Store Manager</button>' +
       '<button type="button" class="btn secondary" data-demo-role="admin">Admin</button>' +
@@ -919,6 +1071,43 @@
     return '<div class="flash ' + h(state.flash.kind || '') + '" id="flash" role="status">' + h(state.flash.text) + '</div>';
   }
   function setFlash(kind, text) { state.flash = text ? { kind: kind, text: text } : null; }
+  function peopleOptions(selected) {
+    return (state.db.people || []).map(function (p) {
+      return '<option value="' + h(p.email) + '"' + (emailKey(selected) === emailKey(p.email) ? ' selected' : '') + '>' + h(p.name) + '</option>';
+    }).join('');
+  }
+  function dialogHtml() {
+    if (state.dialog === 'week') {
+      return '<div class="modal-back" id="confirm-reset-week"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reset-week-title">' +
+        '<h2 id="reset-week-title">Reset Week</h2>' +
+        '<p>This re-opens the week so employees can pick shifts again. Approved shifts stay on the live schedule.</p>' +
+        '<label class="check" for="clear-pending"><input type="checkbox" id="clear-pending"> Also clear pending picks for this week</label>' +
+        '<div class="decision"><button type="button" class="btn" id="confirm-reset-week-go">Reset Week</button><button type="button" class="btn secondary" id="cancel-dialog">Cancel</button></div></div></div>';
+    }
+    if (state.dialog === 'password') {
+      return '<div class="modal-back" id="confirm-reset-password"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="reset-password-title">' +
+        '<h2 id="reset-password-title">Reset Employee Password</h2>' +
+        '<p>This clears their saved password. They choose a new one the next time they sign in.</p>' +
+        '<label for="reset-password-email">Employee</label><select id="reset-password-email">' + peopleOptions('') + '</select>' +
+        '<div class="decision"><button type="button" class="btn" id="confirm-reset-password-go">Reset Password</button><button type="button" class="btn secondary" id="cancel-dialog">Cancel</button></div></div></div>';
+    }
+    return '';
+  }
+  function shell(body) {
+    var views = viewsFor(state.user.role);
+    var nav = views.map(function (v) {
+      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (state.view === v.id ? 'true' : 'false') + '">' + h(v.label) + '</button>';
+    }).join('');
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><button type="button" class="logout" id="logout">Log out</button></header>' +
+      '<div class="wrap">' + demoBar() + '<nav class="nav" aria-label="Portal">' + nav + '</nav>' + flashHtml() + body +
+      '<p class="foot">Varsa Group · Chevron · OutRun</p></div>' + dialogHtml();
+  }
+  function weekNav() {
+    var week = ensureWeek(state.weekStart);
+    state.weekStart = week.weekStart;
+    var label = shortDate(week.weekStart) + ' – ' + shortDate(P.addDays(week.weekStart, 6)) + ', ' + week.weekStart.slice(0, 4);
+    return '<div class="week-nav"><button type="button" class="btn secondary" id="week-prev">Previous</button><strong id="week-label">' + h(label) + '</strong><button type="button" class="btn secondary" id="week-next">Next</button></div>';
+  }
   function renderLogin() {
     var step = state.login.step;
     var fields = '<label for="login-email">Work email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '" placeholder="name@email.com"' + (step === 'email' ? '' : ' readonly') + '>';
@@ -926,34 +1115,18 @@
       fields += '<p>Welcome back, ' + h(state.login.name) + '.</p><label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password">';
     }
     if (step === 'register') {
-      fields += '<p>First time for ' + h(state.login.name) + '. Create a password for My Hours, shift picks, and your schedule.</p>' +
+      fields += '<p>First time for ' + h(state.login.name) + '. Create a password you will remember.</p>' +
         '<label for="login-password">New password</label><input id="login-password" type="password" autocomplete="new-password">' +
         '<label for="login-password2">Confirm password</label><input id="login-password2" type="password" autocomplete="new-password">';
     }
     var button = step === 'email'
-      ? '<button class="btn block" id="login-continue" type="submit">Continue</button>'
-      : '<button class="btn block" id="login-submit" type="submit">' + (step === 'register' ? 'Create password and sign in' : 'Sign in') + '</button>';
-    if (step !== 'email') button += '<button class="btn secondary block" id="login-back" type="button" style="margin-top:8px">Use a different email</button>';
+      ? '<button class="btn big" id="login-continue" type="submit">Continue</button>'
+      : '<button class="btn big" id="login-submit" type="submit">' + (step === 'register' ? 'Create password and sign in' : 'Sign in') + '</button>';
+    if (step !== 'email') button += '<button class="btn secondary big" id="login-back" type="button">Use a different email</button>';
     var err = state.login.error ? '<div class="flash warn" role="alert">' + h(state.login.error) + '</div>' : '';
-    document.getElementById('app').innerHTML = '<div class="wrap"><header class="hero"><p class="brand">Varsa Group</p><h1>Employee Portal</h1><p>Thomasville Chevron and Thomasville OutRun. Hours, shift picks, and your schedule use one login.</p></header>' +
-      demoBar() + '<form class="card" id="login-form">' + fields + err + button + '</form>' +
-      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville OutRun</p></div>';
-  }
-  function shell(body) {
-    var views = viewsFor(state.user.role);
-    var nav = views.map(function (v) {
-      return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (state.view === v.id ? 'true' : 'false') + '">' + h(v.label) + '</button>';
-    }).join('');
-    document.getElementById('app').innerHTML = '<div class="wrap"><header class="hero"><div class="top"><p class="brand">Varsa Group</p><button type="button" class="ghost" id="logout">Log out</button></div>' +
-      '<h1>' + h(state.user.name) + '</h1><p>' + h(subtitle(state.user)) + '</p></header>' +
-      demoBar() + '<nav class="nav" aria-label="Portal">' + nav + '</nav>' + flashHtml() + body +
-      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville OutRun</p></div>';
-  }
-  function weekNav() {
-    var week = ensureWeek(state.weekStart);
-    state.weekStart = week.weekStart;
-    var label = shortDate(week.weekStart) + ' – ' + shortDate(P.addDays(week.weekStart, 6)) + ', ' + week.weekStart.slice(0, 4);
-    return '<div class="row" style="margin-top:12px;align-items:center"><button type="button" class="btn secondary" id="week-prev">Previous week</button><strong id="week-label">' + h(label) + '</strong><button type="button" class="btn secondary" id="week-next">Next week</button><span class="pill ' + (week.status === 'locked' ? 'ok' : week.status === 'open' ? 'blue' : 'amber') + '">' + h(STATUS_LABEL[week.status] || week.status) + '</span></div>';
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Employee Portal</p></div></header><div class="wrap">' +
+      demoBar() + '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use your work email. Cashiers, managers, and owners all sign in here.</p>' + fields + err + button + '</form>' +
+      '<p class="foot">Varsa Group · Chevron · OutRun</p></div>';
   }
   function renderHours() {
     var week = state.hoursWeek || P.mondayOf(String(state.now).slice(0, 10));
@@ -965,88 +1138,111 @@
     punches.forEach(function (p) { (byDay[p.date] = byDay[p.date] || []).push(p); });
     var days = P.rangeDays(week, P.addDays(week, 6)).map(function (date) {
       var rows = (byDay[date] || []).map(function (p) {
-        return '<article class="punch" data-punch="' + h(p.date) + '"><header class="person"><h4>' + h(p.store) + '</h4><span class="pill ' + (String(p.status).indexOf('Missing') >= 0 ? 'amber' : 'ok') + '">' + h(p.status || '') + '</span></header><p>Clock in ' + h(p.clockIn || '—') + ' · Clock out ' + h(p.clockOut || '—') + '</p><p><b>' + (p.hours === '' || p.hours == null ? 'Hours pending' : fmtH(p.hours) + ' h') + '</b></p></article>';
+        var missing = String(p.status).indexOf('Missing') >= 0;
+        return '<article class="slot punch"><div class="slot-top"><p class="shift-line">' + h(storeShort(p.store) || p.store) + '</p><span class="pill ' + (missing ? 'amber' : 'ok') + '">' + h(p.status || 'OK') + '</span></div><p>In ' + h(p.clockIn || '—') + ' · Out ' + h(p.clockOut || '—') + '</p><p><b>' + (p.hours === '' || p.hours == null ? 'Hours pending' : shortHours(p.hours) + 'h') + '</b></p></article>';
       }).join('');
-      return '<section class="day"><h3>' + h(prettyDate(date)) + '</h3>' + (rows || '<p class="muted">No punches this day.</p>') + '</section>';
+      return '<section class="day"><h3>' + h(dayTitle(date)) + '</h3>' + (rows || '<p class="muted">No punches.</p>') + '</section>';
     }).join('');
     shell('<div class="banner" id="hours-banner">' + h(P.HOURS_BANNER) + '</div>' +
-      '<div class="card"><div class="row" style="align-items:center"><button type="button" class="btn secondary" id="hours-prev">Previous week</button><h2 id="hours-label" style="margin:0">' + h(shortDate(week) + ' – ' + shortDate(P.addDays(week, 6))) + '</h2><button type="button" class="btn secondary" id="hours-next">Next week</button></div>' +
-      '<p class="muted">Pay week is Monday through Sunday. An overnight shift stays on the clock-in day.</p><div class="total" id="week-total">' + fmtH(total) + ' h</div><p class="muted">Weekly total</p>' + days + '</div>');
+      '<section class="card"><div class="week-nav"><button type="button" class="btn secondary" id="hours-prev">Previous</button><h2 id="hours-label">' + h(shortDate(week) + ' – ' + shortDate(P.addDays(week, 6))) + '</h2><button type="button" class="btn secondary" id="hours-next">Next</button></div>' +
+      '<p class="muted">Monday through Sunday. An overnight shift stays on the day you clocked in.</p><p class="total" id="week-total">' + fmtH(total) + ' h</p><p class="muted">Total this week</p>' + days + '</section>');
   }
-  function stagedSlots() {
-    var byId = indexBy(allSlots(), 'id');
-    return Object.keys(state.staged).map(function (id) { return byId[id]; }).filter(function (s) { return s && state.staged[s.id] === 'primary'; });
-  }
-  function preview(slot) {
-    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email).concat(stagedSlots());
-    return P.validateAssignment(slot, held, state.user);
-  }
-  function projectedHours(week) {
-    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email).filter(function (s) { return s.date >= week.weekStart && s.date <= P.addDays(week.weekStart, 6); });
-    var extra = stagedSlots().filter(function (s) {
-      return s.date >= week.weekStart && s.date <= P.addDays(week.weekStart, 6) && !held.some(function (hld) { return hld.id === s.id; });
+  function selectedHours(week) {
+    var end = P.addDays(week.weekStart, 6);
+    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email).filter(function (s) {
+      return s.date >= week.weekStart && s.date <= end;
     });
-    return P.sumWeekHours(held.concat(extra), week.weekStart);
+    return P.sumWeekHours(held, week.weekStart);
+  }
+  function picksOpen(week) { return !!(week && week.status === 'open' && P.bookingAllows(week, state.now)); }
+  function closedReason(week) {
+    if (!week || week.status !== 'open') return 'Picks are closed this week.';
+    var openDay = String(week.bookingOpen || '').slice(0, 10);
+    var closeDay = String(week.bookingClose || '').slice(0, 10);
+    if (openDay && closeDay) return 'Picks open ' + shortDate(openDay) + ' through ' + shortDate(closeDay) + '.';
+    return 'Picks are closed this week.';
   }
   function renderPick() {
     var week = ensureWeek(state.weekStart);
-    var hours = projectedHours(week);
+    var hours = selectedHours(week);
     var pct = Math.min(100, (hours / P.MAX_WEEK_HOURS) * 100);
-    var open = week.status === 'open' && P.bookingAllows(week, state.now);
+    var open = picksOpen(week);
+    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email);
     var days = P.rangeDays(week.weekStart, P.addDays(week.weekStart, 6)).map(function (date) {
-      var cards = week.slots.filter(function (s) { return s.date === date; }).map(function (slot) {
-        var issues = preview(slot);
-        var backups = P.activeBackups(state.db.requests, slot.id);
+      var cards = (week.slots || []).filter(function (s) {
+        if (s.date !== date) return false;
+        if (state.storeFilter === 'all') return true;
+        return storeShort(s.store) === state.storeFilter;
+      }).map(function (slot) {
+        var issues = P.validateAssignment(slot, held, state.user);
         var primary = P.activePrimary(state.db.requests, slot.id);
         var mine = ownActive(state.db.requests, state.user.email, slot.id);
-        var attention = !issues.ok || backups.length;
-        if (state.pickFilter === 'open' && (primary || !issues.ok)) return '';
-        if (state.pickFilter === 'blocked' && issues.ok) return '';
-        if (state.pickFilter === 'attention' && !attention) return '';
-        var guard = issues.ok ? '' : '<p class="guard" data-guard-codes="' + h(issues.violations.map(function (v) { return v.code; }).join(' ')) + '">' + issues.violations.map(function (v) { return h(v.message); }).join('<br>') + '</p>';
-        var wait = backups.length ? '<ol class="wait">' + backups.map(function (b, i) { return '<li>Backup #' + (i + 1) + ' ' + h(b.name) + '</li>'; }).join('') + '</ol>' : '';
-        var iv = P.intervalOf(slot.date, slot.start, slot.end);
-        var who = primary ? '<p>Primary: <b>' + h(primary.name) + '</b> · ' + h(primary.status) + '</p>' : '<p>Open primary slot · ' + fmtH(P.shiftHours(slot.start, slot.end)) + ' h</p>';
-        var staged = state.staged[slot.id];
-        var actions = '';
-        if (mine && mine.kind === 'primary' && open) actions = '<button type="button" class="btn secondary" data-drop="' + h(slot.id) + '">Drop this pick</button>';
-        else if (mine) actions = '<p class="muted">You are ' + (mine.kind === 'backup' ? 'Backup #' + mine.position : mine.status) + '.</p>';
-        else if (!open) actions = '<p class="muted">' + (week.status === 'locked' ? 'Locked. Picks stay as published.' : 'Picks are closed for this week.') + '</p>';
-        else if (!issues.ok) actions = '<button type="button" class="btn amber" disabled>Blocked</button>';
-        else if (!primary) actions = '<button type="button" class="btn' + (staged === 'primary' ? '' : ' secondary') + '" data-stage="primary" data-slot-id="' + h(slot.id) + '">' + (staged === 'primary' ? 'Selected' : 'Select shift') + '</button>';
-        else actions = '<button type="button" class="btn' + (staged === 'backup' ? '' : ' secondary') + '" data-stage="backup" data-slot-id="' + h(slot.id) + '" data-join-waitlist="' + h(slot.id) + '">' + (staged === 'backup' ? 'Selected for waitlist' : 'Join backup waitlist') + '</button>';
-        return '<article class="slot" data-slot-id="' + h(slot.id) + '" data-date="' + h(slot.date) + '" data-slot-name="' + h(slot.name) + '" data-store="' + h(slot.store) + '"><header><h4>' + h(slot.store.replace('Thomasville ', '')) + ' · ' + h(slot.name) + '</h4>' +
-          (slot.managerOnly ? '<span class="pill amber">Manager only</span>' : '<span class="pill">' + fmtH(P.shiftHours(slot.start, slot.end)) + ' h</span>') +
-          '</header><p>' + h(P.fmtTime(slot.start)) + ' – ' + h(P.fmtTime(slot.end)) + (iv && iv.overnight ? ' next day' : '') + '</p>' + who + wait + guard + '<div class="row" style="margin-top:8px">' + actions + '</div></article>';
+        var backups = P.activeBackups(state.db.requests, slot.id);
+        var badge = 'Open', badgeCls = 'blue';
+        if (mine && mine.kind === 'primary' && mine.status === 'approved') { badge = 'Approved ✓'; badgeCls = 'ok'; }
+        else if (mine && mine.kind === 'primary') { badge = 'You Picked (Pending)'; badgeCls = 'amber'; }
+        else if (mine && mine.kind === 'backup') { badge = 'Backup #' + mine.position; badgeCls = 'amber'; }
+        else if (primary) { badge = 'Taken by ' + primary.name; badgeCls = primary.status === 'approved' ? 'ok' : 'amber'; }
+        var label = 'Pick Shift', attr = '', disabled = false, reason = '', codes = '';
+        if (mine) {
+          label = 'Cancel Pick';
+          if (open) attr = ' data-cancel="' + h(slot.id) + '"';
+          else { disabled = true; reason = closedReason(week); }
+        } else if (!open) {
+          label = primary ? 'Join Backup' : 'Pick Shift';
+          disabled = true;
+          reason = closedReason(week);
+        } else if (!issues.ok) {
+          label = primary ? 'Join Backup' : 'Pick Shift';
+          disabled = true;
+          reason = issues.violations.map(function (v) { return P.friendlyReason(v.code, slot, held); }).join(' · ');
+          codes = issues.violations.map(function (v) { return v.code; }).join(' ');
+        } else if (!primary) {
+          attr = ' data-pick="' + h(slot.id) + '"';
+        } else {
+          label = 'Join Backup';
+          attr = ' data-join-waitlist="' + h(slot.id) + '"';
+        }
+        var guard = reason ? '<p class="guard"' + (codes ? ' data-guard-codes="' + h(codes) + '"' : '') + '>' + h(reason) + '</p>' : '';
+        var wait = backups.length ? '<p class="backup-line">Backup #' + backups[0].position + ' ' + h(backups[0].name) + (backups.length > 1 ? ' · +' + (backups.length - 1) + ' more' : '') + '</p>' : '';
+        return '<article class="slot" data-slot-id="' + h(slot.id) + '" data-date="' + h(slot.date) + '" data-slot-name="' + h(slot.name) + '" data-store="' + h(slot.store) + '"><div class="slot-top"><p class="shift-line">' + h(shiftLine(slot)) + '</p><span class="pill ' + badgeCls + '">' + h(badge) + '</span></div>' + wait + guard + '<button type="button" class="btn big"' + (disabled ? ' disabled' : '') + attr + '>' + h(label) + '</button></article>';
       }).join('');
       if (!cards) return '';
-      return '<section class="day"><h3>' + h(prettyDate(date)) + '</h3>' + cards + '</section>';
+      return '<section class="day"><h3>' + h(dayTitle(date)) + '</h3>' + cards + '</section>';
     }).join('');
-    var stagedCount = Object.keys(state.staged).length;
-    shell(weekNav() + '<div class="hours-bar" id="hours-bar" data-hours="' + fmtH(hours) + '" data-max="40"><div class="row" style="justify-content:space-between"><strong>This week</strong><span>' + fmtH(hours) + ' of 40 hours</span></div><div class="track" aria-hidden="true"><div class="fill' + (hours > 40 ? ' over' : '') + '" style="width:' + pct + '%"></div></div><p class="muted" style="margin:8px 0 0">Selected shifts are included. The bar counts both stores together.</p></div>' +
-      '<div class="nav" aria-label="Shift filter"><button type="button" data-pick-filter="all" aria-pressed="' + (state.pickFilter === 'all') + '">All</button><button type="button" data-pick-filter="open" aria-pressed="' + (state.pickFilter === 'open') + '">Open</button><button type="button" data-pick-filter="blocked" aria-pressed="' + (state.pickFilter === 'blocked') + '">Blocked</button><button type="button" data-pick-filter="attention" aria-pressed="' + (state.pickFilter === 'attention') + '">Blocked &amp; waitlist</button></div>' +
-      '<div id="pick-list">' + (days || '<p class="card">No shifts in this filter.</p>') + '</div>' +
-      '<div class="sticky-submit"><button type="button" class="btn block" id="submit-picks"' + (stagedCount && open ? '' : ' disabled') + '>Submit ' + stagedCount + ' selected</button></div>');
+    var filters = [['all', 'All Stores'], ['Chevron', 'Chevron'], ['OutRun', 'OutRun']].map(function (o) {
+      return '<button type="button" data-store-filter="' + o[0] + '" aria-pressed="' + (state.storeFilter === o[0] ? 'true' : 'false') + '">' + o[1] + '</button>';
+    }).join('');
+    shell(weekNav() + '<div class="nav filters" aria-label="Store">' + filters + '</div>' +
+      '<div class="hours-bar" id="hours-bar" data-hours="' + fmtH(hours) + '" data-max="40"><strong>Selected: ' + shortHours(hours) + 'h / 40h max</strong><div class="track" aria-hidden="true"><div class="fill' + (hours > 40 ? ' over' : '') + '" style="width:' + pct + '%"></div></div></div>' +
+      '<div id="pick-list">' + (days || '<p class="card">No shifts for that store this week.</p>') + '</div>');
   }
   function renderSchedule() {
-    var week = ensureWeek(state.weekStart);
+    var today = String(state.now || '').slice(0, 10);
+    var byId = indexBy(allSlots(), 'id');
     var mine = (state.db.requests || []).filter(function (r) {
-      return r.weekStart === week.weekStart && emailKey(r.email) === emailKey(state.user.email) && r.status !== 'rejected' && r.status !== 'dropped' && r.status !== 'removed' && r.status !== 'replaced';
+      if (emailKey(r.email) !== emailKey(state.user.email)) return false;
+      if (r.status === 'rejected' || r.status === 'dropped' || r.status === 'removed' || r.status === 'replaced') return false;
+      var slot = byId[r.slotId];
+      if (!slot || (today && slot.date < today)) return false;
+      if (r.kind === 'backup') return r.status === 'submitted' || r.status === 'proposed';
+      return r.status === 'approved' || r.status === 'submitted' || r.status === 'proposed';
+    }).sort(function (a, b) {
+      var sa = byId[a.slotId], sb = byId[b.slotId];
+      if (sa.date !== sb.date) return sa.date < sb.date ? -1 : 1;
+      return sa.start < sb.start ? -1 : sa.start > sb.start ? 1 : 0;
     });
-    var byId = indexBy(week.slots, 'id');
-    function lines(list) {
-      if (!list.length) return '<p class="muted">None this week.</p>';
-      return list.map(function (r) {
+    function block(title, list) {
+      var rows = list.map(function (r) {
         var slot = byId[r.slotId];
-        if (!slot) return '';
-        var backup = r.kind === 'backup' ? ' · Backup #' + r.position : '';
-        return '<article class="slot"><header><h4>' + h(slot.store.replace('Thomasville ', '')) + ' · ' + h(slot.name) + '</h4><span class="pill ' + (r.status === 'approved' ? 'ok' : 'amber') + '">' + h(r.status) + backup + '</span></header><p>' + h(prettyDate(slot.date)) + ' · ' + h(P.fmtTime(slot.start)) + ' – ' + h(P.fmtTime(slot.end)) + ' · ' + fmtH(P.shiftHours(slot.start, slot.end)) + ' h</p></article>';
+        var tag = r.status === 'approved' ? 'Approved' : (r.kind === 'backup' ? 'Pending · Backup #' + r.position : 'Pending');
+        return '<article class="slot"><div class="slot-top"><p class="shift-line">' + h(shiftLine(slot)) + '</p><span class="pill ' + (r.status === 'approved' ? 'ok' : 'amber') + '">' + h(tag) + '</span></div><p>' + h(prettyDate(slot.date)) + '</p></article>';
       }).join('');
+      return '<h2>' + title + '</h2>' + (rows || '<p class="muted">None yet.</p>');
     }
     var approved = mine.filter(function (r) { return r.status === 'approved' && r.kind === 'primary'; });
     var pending = mine.filter(function (r) { return !(r.status === 'approved' && r.kind === 'primary'); });
-    var published = week.status === 'locked' ? '<p class="banner">This week is locked and the approved shifts are on the store schedule.</p>' : '';
-    shell(weekNav() + published + '<section class="card"><h2>Approved</h2>' + lines(approved) + '<h2 style="margin-top:16px">Waiting</h2>' + lines(pending) + '</section>');
+    shell('<section class="card"><h2>My Schedule</h2><p class="muted">Your upcoming approved and pending shifts.</p>' + block('Approved', approved) + block('Pending', pending) + '</section>');
   }
   function renderTeam() {
     var week = state.hoursWeek || P.mondayOf(String(state.now).slice(0, 10));
@@ -1056,70 +1252,104 @@
     var rows = totals.map(function (t) {
       return '<tr data-employee="' + h(t.name) + '"><td>' + h(t.name) + '</td><td>' + fmtH(t.hours) + '</td><td>' + t.punches.length + '</td></tr>';
     }).join('');
-    shell('<div class="banner" id="hours-banner">' + h(P.HOURS_BANNER) + '</div><section class="card"><div class="row" style="align-items:center"><button type="button" class="btn secondary" id="hours-prev">Previous week</button><h2 id="hours-label" style="margin:0">' + h(shortDate(week) + ' – ' + shortDate(P.addDays(week, 6))) + '</h2><button type="button" class="btn secondary" id="hours-next">Next week</button></div>' +
-      '<p class="muted">Combined clock hours for every employee. Overnight punches stay on the clock-in day.</p><div class="row"><button type="button" class="btn" id="export-csv">Export CSV</button></div>' +
+    shell('<div class="banner" id="hours-banner">' + h(P.HOURS_BANNER) + '</div><section class="card"><div class="week-nav"><button type="button" class="btn secondary" id="hours-prev">Previous</button><h2 id="hours-label">' + h(shortDate(week) + ' – ' + shortDate(P.addDays(week, 6))) + '</h2><button type="button" class="btn secondary" id="hours-next">Next</button></div>' +
+      '<p class="muted">Clock hours for the whole team. Overnight punches stay on the clock-in day.</p><div class="row"><button type="button" class="btn" id="export-csv">Export CSV</button><a class="btn secondary" href="' + h(scheduleUrl()) + '">Staff Schedule</a></div>' +
       '<table id="team-hours"><thead><tr><th>Employee</th><th>Hours</th><th>Punches</th></tr></thead><tbody>' + (rows || '<tr><td colspan="3">No punches this week.</td></tr>') + '</tbody></table></section>');
-  }
-  function peopleOptions(selected) {
-    return (state.db.people || []).map(function (p) {
-      return '<option value="' + h(p.email) + '"' + (emailKey(selected) === emailKey(p.email) ? ' selected' : '') + '>' + h(p.name) + '</option>';
-    }).join('');
   }
   function renderReview() {
     var week = ensureWeek(state.weekStart);
     var byId = indexBy(week.slots, 'id');
-    var cards = (state.db.requests || []).filter(function (r) { return r.weekStart === week.weekStart && r.kind === 'primary' && (r.status === 'submitted' || r.status === 'proposed' || r.status === 'approved'); }).map(function (r) {
-      var slot = byId[r.slotId];
-      if (!slot) return '';
-      var proposal = r.proposedName ? '<p>Proposed reassignment: <b>' + h(r.proposedName) + '</b>' + (r.managerNote ? ' · ' + h(r.managerNote) : '') + '</p>' : '';
-      return '<article class="req" data-request-card data-request-id="' + h(r.id) + '"><header><h4>' + h(shortDate(slot.date)) + ' · ' + h(slot.store.replace('Thomasville ', '')) + ' · ' + h(slot.name) + '</h4><span class="pill ' + (r.status === 'approved' ? 'ok' : 'amber') + '">' + h(r.status) + '</span></header><p>Primary: <b>' + h(r.name) + '</b> · ' + fmtH(P.shiftHours(slot.start, slot.end)) + ' h</p>' + proposal +
-        '<label>Propose a different employee</label><select data-propose-email>' + peopleOptions(r.proposedEmail) + '</select>' +
-        '<label>Note</label><textarea data-propose-note placeholder="Why this change"></textarea>' +
-        '<div class="row" style="margin-top:8px"><button type="button" class="btn" data-propose="' + h(r.id) + '">Propose edit</button><button type="button" class="btn secondary" data-remove="' + h(slot.id) + '">Remove primary</button></div></article>';
-    }).join('');
-    var link = '<p><a class="btn secondary" href="' + h(appConfig().SCHEDULE_URL || '../manager-tools/schedule.html') + '">Open staff schedule</a></p>';
-    shell(weekNav() + '<section class="card"><h2>Review submissions</h2><p class="muted">Propose a reassignment. An admin approves it, promotes a backup, or locks the roster.</p>' + link + (cards || '<p>No active submissions this week.</p>') + '</section>');
-  }
-  function renderAdmin() {
-    var week = ensureWeek(state.weekStart);
-    var past = P.addDays(week.weekStart, 6) < String(state.now).slice(0, 10);
-    var statuses = ['draft', 'open', 'review', 'locked'].map(function (st) {
-      return '<button type="button" class="btn ' + (week.status === st ? '' : 'secondary') + '" data-status="' + st + '" aria-pressed="' + (week.status === st) + '"' + (past ? ' disabled' : '') + '>' + h(STATUS_LABEL[st]) + '</button>';
-    }).join('');
-    var booking = '<div class="split"><div><label for="booking-open">Booking opens</label><input id="booking-open" type="datetime-local" value="' + h(week.bookingOpen) + '"' + (past ? ' disabled' : '') + '></div><div><label for="booking-close">Booking closes</label><input id="booking-close" type="datetime-local" value="' + h(week.bookingClose) + '"' + (past ? ' disabled' : '') + '></div></div>';
-    var editor = '';
-    if (week.status === 'draft' && !past) {
-      editor = '<div id="slot-editor">' + week.slots.map(function (s) {
-        return slotEditor(s);
-      }).join('') + '</div><h3>Add a shift</h3><div class="split"><div><label for="new-store">Store</label><select id="new-store"><option>Thomasville Chevron</option><option>Thomasville OutRun</option></select></div><div><label for="new-date">Date</label><input id="new-date" type="date" value="' + h(week.weekStart) + '"></div></div>' +
-        '<label for="new-name">Shift name</label><input id="new-name" placeholder="Extra cover"><div class="split"><div><label for="new-start">Start</label><input id="new-start" type="time" value="09:00"></div><div><label for="new-end">End</label><input id="new-end" type="time" value="13:00"></div></div>' +
-        '<div class="row" style="margin-top:8px"><button type="button" class="btn secondary" id="add-slot">Add shift</button><button type="button" class="btn" id="save-week">Save week</button></div>';
-    } else {
-      editor = '<p class="muted">Shift slots can be edited while the week is Draft. This week is ' + h(STATUS_LABEL[week.status] || week.status) + '.</p>' + week.slots.slice(0, 8).map(function (s) {
-        return '<article class="slot" data-slot-name="' + h(s.name) + '" data-date="' + h(s.date) + '"><header><h4>' + h(s.store.replace('Thomasville ', '')) + ' · ' + h(s.name) + '</h4>' + (s.managerOnly ? '<span class="pill amber">Manager only</span>' : '') + '</header><p>' + h(shortDate(s.date)) + ' · ' + h(s.start) + '–' + h(s.end) + '</p></article>';
-      }).join('') + '<p class="muted">' + week.slots.length + ' shifts on this week.</p>';
-    }
-    var byId = indexBy(week.slots, 'id');
-    var approvals = (state.db.requests || []).filter(function (r) {
-      return r.weekStart === week.weekStart && (r.status === 'submitted' || r.status === 'proposed' || r.status === 'approved');
+    var cards = (state.db.requests || []).filter(function (r) {
+      return r.weekStart === week.weekStart && r.kind === 'primary' && (r.status === 'submitted' || r.status === 'proposed' || r.status === 'approved');
     }).map(function (r) {
       var slot = byId[r.slotId];
       if (!slot) return '';
-      var buttons = '';
-      if (r.kind === 'primary' && r.status !== 'approved') buttons += '<button type="button" class="btn" data-approve="' + h(r.id) + '">Approve</button><button type="button" class="btn secondary" data-reject="' + h(r.id) + '">Reject</button>';
-      if (r.kind === 'backup' && r.position === 1) buttons += '<button type="button" class="btn" data-promote="' + h(slot.id) + '">Promote Backup #1</button>';
-      return '<article class="req" data-request-card data-request-id="' + h(r.id) + '"><header><h4>' + h(shortDate(slot.date)) + ' · ' + h(slot.name) + '</h4><span class="pill ' + (r.status === 'approved' ? 'ok' : 'amber') + '">' + h(r.kind) + ' · ' + h(r.status) + '</span></header><p>' + h(r.name) + (r.kind === 'backup' ? ' · Backup #' + r.position : '') + (r.proposedName ? ' · Proposed: ' + h(r.proposedName) : '') + '</p><div class="row">' + buttons + '</div></article>';
+      var proposal = r.proposedName ? '<p>Proposed: <b>' + h(r.proposedName) + '</b>' + (r.managerNote ? ' · ' + h(r.managerNote) : '') + '</p>' : '';
+      return '<article class="pick-card" data-request-card data-request-id="' + h(r.id) + '" data-slot-name="' + h(slot.name) + '"><div class="slot-top"><h3>' + h(shortDate(slot.date)) + ' · ' + h(shiftLine(slot)) + '</h3><span class="pill ' + (r.status === 'approved' ? 'ok' : 'amber') + '">' + h(r.status) + '</span></div><p>Primary: <b>' + h(r.name) + '</b></p>' + proposal +
+        '<label>Propose a different employee</label><select data-propose-email>' + peopleOptions(r.proposedEmail) + '</select>' +
+        '<label>Note</label><textarea data-propose-note placeholder="Why this change"></textarea>' +
+        '<div class="row"><button type="button" class="btn" data-propose="' + h(r.id) + '">Propose edit</button><button type="button" class="btn secondary" data-remove="' + h(slot.id) + '">Remove primary</button></div></article>';
     }).join('');
-    var shifts = (state.db.published && state.db.published[week.weekStart]) || [];
-    var summary = week.status === 'locked' ? '<div class="banner" id="publish-summary" data-employees="' + h(shifts.map(function (s) { return s.employee; }).join('|')) + '">Locked &amp; Published. ' + shifts.length + ' approved shifts synced to Schedule_Shifts' + (shifts.length ? ': ' + h(shifts.map(function (s) { return s.employee + ' ' + s.shift_name; }).slice(0, 8).join(', ')) : '') + '.</div>' : '<p class="muted" id="publish-summary">Lock writes approved primary shifts into Schedule_Shifts for this week only.</p>';
-    shell(weekNav() + '<section class="card" id="week-setup"><h2>Dynamic week setup</h2><p class="muted">Edit this week without changing any other week. Default booking window is Wednesday 12:00 AM through Friday 11:59 PM CST.</p><div class="row">' + statuses + '</div>' + booking + editor + '</section>' +
-      '<section class="card" id="approvals"><h2>Final approval</h2>' + summary + '<div class="row"><button type="button" class="btn" id="lock-roster"' + (week.status === 'locked' || past ? ' disabled' : '') + '>Lock roster</button></div>' + (approvals || '<p>No requests on this week.</p>') + '</section>');
+    shell(weekNav() + '<section class="card"><h2>Review</h2><p class="muted">Propose a change. The owner approves or declines it, and approved shifts go on the Staff Schedule right away.</p><p><a class="btn secondary" href="' + h(scheduleUrl()) + '">Staff Schedule</a></p>' + (cards || '<p>No picks this week.</p>') + '</section>');
   }
-  function slotEditor(s) {
-    return '<div class="slot-edit" data-slot-edit data-slot-id="' + h(s.id) + '" data-slot-name="' + h(s.name) + '"><div><label>Store</label><select data-field="store"><option' + (s.store.indexOf('Chevron') >= 0 ? ' selected' : '') + '>Thomasville Chevron</option><option' + (s.store.indexOf('OutRun') >= 0 ? ' selected' : '') + '>Thomasville OutRun</option></select></div>' +
-      '<div><label>Name</label><input data-field="name" value="' + h(s.name) + '"></div><div><label>Date</label><input data-field="date" type="date" value="' + h(s.date) + '"></div>' +
-      '<div><label>Start</label><input data-field="start" type="time" value="' + h(s.start) + '"></div><div><label>End</label><input data-field="end" type="time" value="' + h(s.end) + '"></div>' +
-      '<div><label class="check"><input data-field="managerOnly" type="checkbox"' + (s.managerOnly ? ' checked' : '') + '> Manager only</label><label class="check"><input data-field="cashierEligible" type="checkbox"' + (s.cashierEligible ? ' checked' : '') + '> Cashiers eligible</label><button type="button" class="btn secondary" data-remove-slot>Remove</button></div></div>';
+  function hoursAside(email, week, slotId) {
+    var end = P.addDays(week.weekStart, 6);
+    var held = P.heldShifts(state.db.requests, allSlots(), email).filter(function (s) {
+      return s.id !== slotId && s.date >= week.weekStart && s.date <= end;
+    });
+    return P.sumWeekHours(held, week.weekStart);
+  }
+  function renderApprove() {
+    var week = ensureWeek(state.weekStart);
+    var past = weekIsPast(week, state.now);
+    var open = week.status === 'open';
+    var dis = past ? ' disabled' : '';
+    var accepting = '<div class="accept" id="accepting-picks" data-open="' + (open ? 'true' : 'false') + '"><span>Accepting Picks</span><div class="seg"><button type="button" id="picks-open" data-accepting="open" aria-pressed="' + (open ? 'true' : 'false') + '"' + dis + '>Open</button><button type="button" id="picks-closed" data-accepting="closed" aria-pressed="' + (!open ? 'true' : 'false') + '"' + dis + '>Closed</button></div></div>';
+    var byId = indexBy(week.slots, 'id');
+    var pending = (state.db.requests || []).filter(function (r) {
+      return r.weekStart === week.weekStart && r.kind === 'primary' && (r.status === 'submitted' || r.status === 'proposed');
+    }).sort(function (a, b) {
+      var sa = byId[a.slotId], sb = byId[b.slotId];
+      if (!sa || !sb) return 0;
+      if (sa.date !== sb.date) return sa.date < sb.date ? -1 : 1;
+      return sa.start < sb.start ? -1 : 1;
+    });
+    var cards = pending.map(function (r) {
+      var slot = byId[r.slotId];
+      if (!slot) return '';
+      var personEmail = r.proposedEmail || r.email;
+      var personName = r.proposedName || r.name;
+      var add = P.shiftHours(slot.start, slot.end);
+      var already = hoursAside(personEmail, week, slot.id);
+      var math = shortHours(already) + 'h + ' + shortHours(add) + 'h = ' + shortHours(already + add) + 'h / 40h';
+      var from = r.proposedName ? '<p class="muted">Picked by ' + h(r.name) + (r.managerNote ? ' · ' + h(r.managerNote) : '') + '</p>' : '';
+      return '<article class="pick-card" data-request-card data-request-id="' + h(r.id) + '" data-slot-name="' + h(slot.name) + '"><h3>' + h(personName) + '</h3>' + from +
+        '<p class="hours-math">' + h(math) + '</p><p class="shift-line">' + h(shiftLine(slot)) + '</p><p>' + h(prettyDate(slot.date)) + '</p>' +
+        '<div class="decision"><button type="button" class="btn approve" data-approve="' + h(r.id) + '">Approve</button><button type="button" class="btn decline" data-decline="' + h(r.id) + '">Decline</button></div></article>';
+    }).join('');
+    var backupCards = (week.slots || []).filter(function (s) { return P.activeBackups(state.db.requests, s.id).length; }).map(function (slot) {
+      var backups = P.activeBackups(state.db.requests, slot.id);
+      var primary = P.activePrimary(state.db.requests, slot.id);
+      var line = backups.map(function (b, i) { return '<p class="backup-line">Backup #' + (i + 1) + ' ' + h(b.name) + '</p>'; }).join('');
+      return '<article class="pick-card" data-backup-card data-slot-name="' + h(slot.name) + '"><h3>' + h(shiftLine(slot)) + '</h3><p>' + h(prettyDate(slot.date)) + (primary ? ' · Primary: ' + h(primary.name) : '') + '</p>' + line + '<button type="button" class="btn big" data-promote="' + h(slot.id) + '">Promote Backup</button></article>';
+    }).join('');
+    var live = P.weekShiftsForSync(week, state.db.requests);
+    var overview = '';
+    if (state.overviewOpen) {
+      var grid = P.rangeDays(week.weekStart, P.addDays(week.weekStart, 6)).map(function (date) {
+        var stores = P.STORES.map(function (store) {
+          var lines = (week.slots || []).filter(function (s) { return s.date === date && s.store === store; }).map(function (slot) {
+            var primary = P.activePrimary(state.db.requests, slot.id);
+            var who = 'Open', cls = 'is-open';
+            if (primary && primary.status === 'approved') { who = primary.name; cls = 'is-approved'; }
+            else if (primary) { who = primary.name; cls = 'is-pending'; }
+            return '<p class="ov-shift ' + cls + '" data-slot-name="' + h(slot.name) + '" data-date="' + h(slot.date) + '" data-store="' + h(slot.store) + '"><b>' + h(fmtClock(slot.start)) + '–' + h(fmtClock(slot.end)) + '</b><span>' + h(who) + '</span></p>';
+          }).join('');
+          return '<h4>' + h(storeShort(store)) + '</h4>' + (lines || '<p class="muted">No shifts</p>');
+        }).join('');
+        return '<article class="ov-day"><h3>' + h(DOW[parseISO(date).getDay()] + ' ' + parseISO(date).getDate()) + '</h3>' + stores + '</article>';
+      }).join('');
+      overview = '<section class="card" id="week-overview" data-employees="' + h(live.map(function (s) { return s.employee; }).join('|')) + '"><h2>Week Overview</h2><p class="muted">Green names are approved and on the live Staff Schedule. Amber names are still waiting.</p><div class="overview">' + grid + '</div></section>';
+    }
+    var editor = '';
+    if (!past) {
+      var lines = (week.slots || []).map(function (s) {
+        return '<div class="mini-slot" data-slot-name="' + h(s.name) + '" data-date="' + h(s.date) + '"><span>' + h(shortDate(s.date)) + ' · ' + h(storeShort(s.store)) + ' · ' + h(s.name) + '</span><button type="button" class="btn secondary" data-remove-slot-id="' + h(s.id) + '">Remove</button></div>';
+      }).join('');
+      editor = '<details class="drawer" id="edit-shifts"><summary id="edit-shifts-toggle">Edit Shifts &amp; Hours</summary><div class="drawer-body">' +
+        '<p class="muted">Changes apply to this week only. Employees can pick as soon as Accepting Picks is Open.</p>' +
+        '<div class="split"><div><label for="booking-open">Booking opens</label><input id="booking-open" type="datetime-local" value="' + h(week.bookingOpen) + '"></div><div><label for="booking-close">Booking closes</label><input id="booking-close" type="datetime-local" value="' + h(week.bookingClose) + '"></div></div>' +
+        '<button type="button" class="btn secondary" id="save-booking">Save booking dates</button>' +
+        '<h3>Add a shift</h3><div class="split"><div><label for="new-store">Store</label><select id="new-store"><option>Thomasville Chevron</option><option>Thomasville OutRun</option></select></div><div><label for="new-date">Date</label><input id="new-date" type="date" value="' + h(week.weekStart) + '"></div></div>' +
+        '<label for="new-name">Shift name</label><input id="new-name" placeholder="Extra cover"><div class="split"><div><label for="new-start">Start</label><input id="new-start" type="time" value="09:00"></div><div><label for="new-end">End</label><input id="new-end" type="time" value="13:00"></div></div>' +
+        '<label class="check"><input id="new-manager" type="checkbox"> Manager only</label>' +
+        '<button type="button" class="btn" id="add-slot">Add shift</button><div class="mini-list">' + lines + '</div></div></details>';
+    }
+    var resetPanel = state.resetOpen ? '<section class="card" id="reset-panel"><h2>Reset</h2><p class="muted">Re-open a closed week, or clear a password so someone can sign in again.</p><div class="row"><button type="button" class="btn" id="reset-week"' + dis + '>Reset Week</button><button type="button" class="btn secondary" id="reset-password">Reset Employee Password</button></div></section>' : '';
+    shell(weekNav() + '<section class="card controls">' + accepting + '<div class="row"><button type="button" class="btn secondary" id="reset-menu">Reset</button><a class="btn secondary" href="' + h(scheduleUrl()) + '">Staff Schedule</a><button type="button" class="btn secondary" id="toggle-overview" aria-pressed="' + (state.overviewOpen ? 'true' : 'false') + '">' + (state.overviewOpen ? 'Hide Week Overview' : 'Show Week Overview') + '</button></div></section>' +
+      resetPanel + '<section class="card" id="approvals"><h2>Waiting for you</h2>' + (cards || '<p class="caught-up">No picks waiting. You\'re caught up.</p>') + '</section>' +
+      (backupCards ? '<section class="card" id="backup-lists"><h2>Backup lists</h2><p class="muted">Promote Backup puts Backup #1 on the shift and on the live schedule.</p>' + backupCards + '</section>' : '') +
+      overview + editor);
   }
   function renderDepartments() {
     var groups = (appConfig().DEPARTMENTS || []).map(function (g) {
@@ -1130,41 +1360,29 @@
     }).join('');
     shell(groups || '<p class="card">Department links are not configured.</p>');
   }
-  function allowedView(view) {
-    if (!state.user) return false;
-    if (view === 'team') return can(state.user.role, 'hours.team');
-    if (view === 'review') return can(state.user.role, 'review.propose');
-    if (view === 'admin') return can(state.user.role, 'week.edit');
-    if (view === 'departments') return can(state.user.role, 'departments');
-    return view === 'hours' || view === 'pick' || view === 'schedule';
-  }
   function render() {
     if (!state.user) { renderLogin(); return; }
-    if (!allowedView(state.view)) state.view = 'hours';
+    if (state.view === 'admin') state.view = 'approve';
+    if (!allowedView(state.view)) state.view = defaultView(state.user.role);
     if (state.view === 'pick') renderPick();
     else if (state.view === 'schedule') renderSchedule();
     else if (state.view === 'team') renderTeam();
     else if (state.view === 'review') renderReview();
-    else if (state.view === 'admin') renderAdmin();
+    else if (state.view === 'approve') renderApprove();
     else if (state.view === 'departments') renderDepartments();
     else renderHours();
   }
-  function goto(view) { state.view = view; if (history.replaceState) history.replaceState(null, '', '#' + view); render(); }
-  function readEditorSlots() {
-    var slots = [];
-    document.querySelectorAll('[data-slot-edit]').forEach(function (row) {
-      function val(field) { var el = row.querySelector('[data-field="' + field + '"]'); return el ? el.value : ''; }
-      function checked(field) { var el = row.querySelector('[data-field="' + field + '"]'); return !!(el && el.checked); }
-      var id = row.getAttribute('data-slot-id') || '';
-      slots.push({ id: id.indexOf('new-') === 0 ? '' : id, store: val('store'), name: val('name'), date: val('date'), start: val('start'), end: val('end'), managerOnly: checked('managerOnly'), cashierEligible: checked('cashierEligible') });
-    });
-    return slots;
+  function goto(view) { state.view = view; state.flash = null; state.dialog = ''; if (history.replaceState) history.replaceState(null, '', '#' + view); render(); }
+  function done(res, okText) {
+    setFlash(res && res.ok ? 'ok' : 'warn', res && res.ok ? okText : (res && res.error ? res.error : 'Something went wrong.'));
+    render();
   }
   function onClick(ev) {
     var t = ev.target.closest('button');
     if (!t) return;
-    if (t.id === 'logout') { state.user = null; state.token = ''; state.staged = {}; saveSession(); render(); return; }
+    if (t.id === 'logout') { state.user = null; state.token = ''; state.dialog = ''; saveSession(); render(); return; }
     if (t.id === 'login-back') { state.login.step = 'email'; state.login.error = ''; render(); return; }
+    if (t.id === 'cancel-dialog') { state.dialog = ''; render(); return; }
     var roleBtn = t.getAttribute('data-demo-role');
     if (roleBtn) {
       var email = roleBtn === 'admin' ? 'varun.shah@gmail.com' : roleBtn === 'manager' ? 'danellj22@gmail.com' : 'miraclemcrae001@gmail.com';
@@ -1175,17 +1393,18 @@
     if (!state.user) return;
     var view = t.getAttribute('data-view');
     if (view) { goto(view); return; }
-    var filter = t.getAttribute('data-pick-filter');
-    if (filter) { state.pickFilter = filter; render(); return; }
+    var storeFilter = t.getAttribute('data-store-filter');
+    if (storeFilter) { state.storeFilter = storeFilter; render(); return; }
     if (t.id === 'week-prev' || t.id === 'week-next') {
       state.weekStart = P.addDays(state.weekStart, t.id === 'week-next' ? 7 : -7);
-      state.staged = {};
+      state.flash = null;
       if (state.user.role === 'admin') ensureWeek(state.weekStart);
       render();
       return;
     }
     if (t.id === 'hours-prev' || t.id === 'hours-next') {
       state.hoursWeek = P.addDays(state.hoursWeek, t.id === 'hours-next' ? 7 : -7);
+      state.flash = null;
       if (!state.demo) {
         call('hours', { weekStart: state.hoursWeek }).then(function (res) {
           if (res.ok && state.db) state.db.punches = res.punches || [];
@@ -1196,27 +1415,23 @@
       render();
       return;
     }
-    var stage = t.getAttribute('data-stage');
-    var slotId = t.getAttribute('data-slot-id');
-    if (stage && slotId) {
-      if (state.staged[slotId] === stage) delete state.staged[slotId];
-      else state.staged[slotId] = stage;
-      render();
-      return;
-    }
-    if (t.getAttribute('data-drop')) {
-      call('drop', { weekStart: state.weekStart, slotId: t.getAttribute('data-drop') }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? 'Pick dropped. Backup #1 still needs an approver before taking the shift.' : res.error);
-        render();
+    if (t.getAttribute('data-pick')) {
+      var pickId = t.getAttribute('data-pick');
+      call('submit', { weekStart: state.weekStart, picks: [{ slotId: pickId, mode: 'primary' }] }).then(function (res) {
+        done(res, 'Picked. Waiting for approval.');
       });
       return;
     }
-    if (t.id === 'submit-picks') {
-      var picks = Object.keys(state.staged).map(function (id) { return { slotId: id, mode: state.staged[id] }; });
-      call('submit', { weekStart: state.weekStart, picks: picks }).then(function (res) {
-        if (res.ok) { state.staged = {}; setFlash('ok', 'Submitted. A manager can propose edits, and an admin approves the week.'); }
-        else setFlash('warn', res.error);
-        render();
+    if (t.getAttribute('data-join-waitlist')) {
+      var joinId = t.getAttribute('data-join-waitlist');
+      call('submit', { weekStart: state.weekStart, picks: [{ slotId: joinId, mode: 'backup' }] }).then(function (res) {
+        done(res, 'You joined the backup list.');
+      });
+      return;
+    }
+    if (t.getAttribute('data-cancel')) {
+      call('cancel', { weekStart: state.weekStart, slotId: t.getAttribute('data-cancel') }).then(function (res) {
+        done(res, res && res.removedLive ? 'Pick canceled and removed from the live schedule.' : 'Pick canceled.');
       });
       return;
     }
@@ -1231,88 +1446,90 @@
     }
     if (t.getAttribute('data-propose')) {
       var card = t.closest('[data-request-card]');
-      var proposedEmail = card.querySelector('[data-propose-email]').value;
-      var note = card.querySelector('[data-propose-note]').value;
-      call('propose', { requestId: t.getAttribute('data-propose'), email: proposedEmail, note: note }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? 'Proposal saved for admin approval.' : res.error);
-        render();
+      call('propose', { weekStart: state.weekStart, requestId: t.getAttribute('data-propose'), email: card.querySelector('[data-propose-email]').value, note: card.querySelector('[data-propose-note]').value }).then(function (res) {
+        done(res, 'Proposal saved for admin approval.');
       });
       return;
     }
     if (t.getAttribute('data-remove')) {
-      call('remove', { slotId: t.getAttribute('data-remove') }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? 'Primary removed. Promote Backup #1 if a waitlist exists.' : res.error);
-        render();
+      call('remove', { slotId: t.getAttribute('data-remove'), weekStart: state.weekStart }).then(function (res) {
+        done(res, 'Removed from the schedule. Promote Backup if someone is waiting.');
       });
       return;
     }
-    if (t.getAttribute('data-approve') || t.getAttribute('data-reject')) {
+    if (t.getAttribute('data-approve') || t.getAttribute('data-decline')) {
       var act = t.getAttribute('data-approve') ? 'approve' : 'reject';
-      var id = t.getAttribute('data-approve') || t.getAttribute('data-reject');
-      call(act, { requestId: id }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? (act === 'approve' ? 'Approved.' : 'Rejected.') : res.error);
-        render();
+      var id = t.getAttribute('data-approve') || t.getAttribute('data-decline');
+      call(act, { requestId: id, weekStart: state.weekStart }).then(function (res) {
+        done(res, act === 'approve' ? 'Approved. This shift is on the live Staff Schedule.' : 'Declined. It is off the live schedule.');
       });
       return;
     }
     if (t.getAttribute('data-promote')) {
-      call('promote', { slotId: t.getAttribute('data-promote') }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? 'Backup #1 is now the approved primary.' : res.error);
-        render();
+      call('promote', { slotId: t.getAttribute('data-promote'), weekStart: state.weekStart }).then(function (res) {
+        done(res, 'Backup #1 is now approved and on the live Staff Schedule.');
       });
       return;
     }
-    if (t.getAttribute('data-status')) {
-      var status = t.getAttribute('data-status');
-      var openEl = document.getElementById('booking-open');
-      var closeEl = document.getElementById('booking-close');
-      call('setStatus', { weekStart: state.weekStart, status: status, bookingOpen: openEl ? openEl.value : '', bookingClose: closeEl ? closeEl.value : '' }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? STATUS_LABEL[status] : res.error);
-        render();
+    if (t.getAttribute('data-accepting')) {
+      var status = t.getAttribute('data-accepting') === 'open' ? 'open' : 'closed';
+      call('setStatus', { weekStart: state.weekStart, status: status }).then(function (res) {
+        done(res, status === 'open' ? 'Accepting picks is open.' : 'Accepting picks is closed.');
+      });
+      return;
+    }
+    if (t.id === 'reset-menu') { state.resetOpen = !state.resetOpen; state.dialog = ''; render(); return; }
+    if (t.id === 'reset-week') { state.dialog = 'week'; render(); return; }
+    if (t.id === 'reset-password') { state.dialog = 'password'; render(); return; }
+    if (t.id === 'confirm-reset-week-go') {
+      var clearPending = !!(document.getElementById('clear-pending') && document.getElementById('clear-pending').checked);
+      call('resetWeek', { weekStart: state.weekStart, clearPending: clearPending }).then(function (res) {
+        state.dialog = '';
+        done(res, 'Week reset. Employees can pick again.' + (clearPending ? ' Pending picks were cleared.' : ''));
+      });
+      return;
+    }
+    if (t.id === 'confirm-reset-password-go') {
+      var emailEl = document.getElementById('reset-password-email');
+      var resetEmail = emailEl ? emailEl.value : '';
+      call('resetPassword', { email: resetEmail }).then(function (res) {
+        state.dialog = '';
+        done(res, 'Password cleared for ' + (res && res.name ? res.name : 'that employee') + '. They can set a new one at sign in.');
+      });
+      return;
+    }
+    if (t.id === 'toggle-overview') { state.overviewOpen = !state.overviewOpen; render(); return; }
+    if (t.id === 'save-booking') {
+      call('saveWeek', { weekStart: state.weekStart, patch: { bookingOpen: document.getElementById('booking-open').value, bookingClose: document.getElementById('booking-close').value } }).then(function (res) {
+        done(res, 'Booking dates saved for this week.');
       });
       return;
     }
     if (t.id === 'add-slot') {
-      var week = weekByStart(state.weekStart);
-      var slots = readEditorSlots();
-      slots.push({
+      var current = weekByStart(state.weekStart);
+      var slots = (current.slots || []).concat([{
         id: '',
         store: document.getElementById('new-store').value,
         date: document.getElementById('new-date').value,
         name: document.getElementById('new-name').value,
         start: document.getElementById('new-start').value,
         end: document.getElementById('new-end').value,
-        managerOnly: false,
-        cashierEligible: true
-      });
-      var added = P.patchWeek(week, { slots: slots, bookingOpen: document.getElementById('booking-open').value, bookingClose: document.getElementById('booking-close').value }, 'admin', state.now);
-      if (!added.ok) { setFlash('warn', added.error); render(); return; }
-      state.db.weeks = state.db.weeks.map(function (w) { return w.weekStart === added.week.weekStart ? added.week : w; });
-      saveDemo();
-      setFlash('ok', 'Shift added on this week only. Save is already stored in the demo.');
-      render();
+        managerOnly: !!(document.getElementById('new-manager') && document.getElementById('new-manager').checked),
+        cashierEligible: !(document.getElementById('new-manager') && document.getElementById('new-manager').checked)
+      }]);
+      call('saveWeek', {
+        weekStart: state.weekStart,
+        patch: { slots: slots, bookingOpen: document.getElementById('booking-open').value, bookingClose: document.getElementById('booking-close').value }
+      }).then(function (res) { done(res, 'Shift added for this week only.'); });
       return;
     }
-    if (t.id === 'save-week') {
-      var current = weekByStart(state.weekStart);
-      var saved = P.patchWeek(current, { slots: readEditorSlots(), bookingOpen: document.getElementById('booking-open').value, bookingClose: document.getElementById('booking-close').value }, 'admin', state.now);
-      if (!saved.ok) { setFlash('warn', saved.error); render(); return; }
-      call('saveWeek', { weekStart: state.weekStart, patch: { slots: saved.week.slots, bookingOpen: saved.week.bookingOpen, bookingClose: saved.week.bookingClose } }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? 'Week saved. Other weeks were left as they were.' : res.error);
-        render();
+    if (t.getAttribute('data-remove-slot-id')) {
+      var removeId = t.getAttribute('data-remove-slot-id');
+      var base = weekByStart(state.weekStart);
+      var nextSlots = (base.slots || []).filter(function (s) { return s.id !== removeId; });
+      call('saveWeek', { weekStart: state.weekStart, patch: { slots: nextSlots } }).then(function (res) {
+        done(res, 'Shift removed from this week.');
       });
-      return;
-    }
-    if (t.id === 'lock-roster') {
-      call('setStatus', { weekStart: state.weekStart, status: 'locked' }).then(function (res) {
-        setFlash(res.ok ? 'ok' : 'warn', res.ok ? 'Roster locked. Approved shifts are ready for Schedule_Shifts.' : res.error);
-        render();
-      });
-      return;
-    }
-    if (t.hasAttribute('data-remove-slot')) {
-      var row = t.closest('[data-slot-edit]');
-      if (row) row.remove();
     }
   }
   function onChange(ev) {
@@ -1356,23 +1573,25 @@
       postJson('register', { email: email, password: password }).then(function (res) {
         if (!res.ok) { state.login.error = res.error; render(); return; }
         applyBundle(res);
+        state.view = defaultView(state.user.role);
         render();
       });
       return;
     }
     if (state.demo) {
       var user = userByEmail(state.db, email);
-      var person = personByEmail(state.db, email);
-      if (!user || !person) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+      var who = personByEmail(state.db, email);
+      if (!user || !who) { state.login.error = 'Create a password the first time you sign in.'; render(); return; }
       sha256Hex(P.passwordMaterial(user.salt, password)).then(function (hex) {
         if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
-        signIn(person);
+        signIn(who);
       });
       return;
     }
     postJson('login', { email: email, password: password }).then(function (res) {
       if (!res.ok) { state.login.error = res.error; render(); return; }
       applyBundle(res);
+      state.view = defaultView(state.user.role);
       render();
     });
   }
@@ -1380,14 +1599,16 @@
   document.getElementById('app').addEventListener('change', onChange);
   document.getElementById('app').addEventListener('submit', onSubmit);
   state.demo = qs('demo') === '1';
-  state.weekStart = (appConfig().FIRST_WEEK) || FIRST_WEEK;
-  state.now = state.demo ? ((appConfig().DEMO_NOW) || DEMO_NOW) : '';
+  state.now = state.demo ? ((appConfig().DEMO_NOW) || DEMO_NOW) : localToday();
+  state.weekStart = P.upcomingWeekStart(state.now);
   var hash = (location.hash || '').replace(/^#/, '');
+  if (hash === 'admin') hash = 'approve';
   if (hash) state.view = hash;
   if (state.demo) {
     state.db = loadDemo();
     var saved = loadSession();
     if (saved) { state.user = saved.user; state.token = saved.token; }
+    if (!hash && state.user) state.view = defaultView(state.user.role);
     state.hoursWeek = P.mondayOf(String(state.now).slice(0, 10));
     render();
   } else {

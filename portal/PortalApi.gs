@@ -12,7 +12,7 @@
  *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
- *     Week_Slots, Shift_Requests, and locked weeks synced into Schedule_Shifts
+ *     Week_Slots, Shift_Requests, and approved shifts synced immediately into Schedule_Shifts
  *
  * A password is stored as the hex SHA-256 of salt + ":" + password.
  * The five hard rules below match portal/portal.js and run again on every
@@ -38,13 +38,15 @@ var STATUS_LABEL = {
   draft: 'Draft (Editable)',
   open: 'Open for Selection',
   review: 'Under Review',
-  locked: 'Locked & Published'
+  locked: 'Locked & Published',
+  closed: 'Closed'
 };
 var TRANSITIONS = {
-  draft: ['open', 'review'],
-  open: ['draft', 'review', 'locked'],
-  review: ['open', 'locked'],
-  locked: ['review']
+  draft: ['open', 'closed', 'review'],
+  open: ['closed', 'draft', 'review', 'locked'],
+  review: ['open', 'closed', 'locked'],
+  locked: ['open', 'closed', 'review'],
+  closed: ['open', 'draft', 'review', 'locked']
 };
 var PERMS = {
   cashier: { 'hours.self': 1, pick: 1, 'schedule.self': 1 },
@@ -222,6 +224,28 @@ function validateAssignment(shift, held, person) {
   }
   return { ok: violations.length === 0, violations: violations };
 }
+function shortHours(n) {
+  var s = fmtH(n);
+  return s.slice(-2) === '.0' ? s.slice(0, -2) : s;
+}
+function weekdayName(iso) {
+  return DOW[parseISO(String(iso || '').slice(0, 10)).getDay()] || 'that day';
+}
+function friendlyReason(code, slot, held) {
+  var day = slot ? weekdayName(slot.date) : 'that day';
+  if (code === 'day_cap') {
+    var already = slot ? sumDayHours(held || [], slot.date) : 0;
+    if (already >= MAX_DAY_HOURS - 1e-9) return 'Already working ' + shortHours(already) + 'h on ' + day;
+    var total = already + (slot ? shiftHours(slot.start, slot.end) : 0);
+    return day + ' would be ' + shortHours(total) + 'h. Max is 8 hours a day.';
+  }
+  if (code === 'week_cap') return 'That would be over 40 hours this week.';
+  if (code === 'overlap') return 'Overlaps a shift you already have.';
+  if (code === 'rest_gap') return 'Need 8 hours of rest between shifts.';
+  if (code === 'manager_only') return 'Managers only. Cashiers can\'t pick this shift.';
+  if (code === 'not_eligible') return 'Cashiers can\'t pick this shift.';
+  return 'This shift is not available.';
+}
 function indexBy(list, key) {
   var map = {};
   (list || []).forEach(function (item) { if (item && item[key] != null) map[item[key]] = item; });
@@ -291,6 +315,13 @@ function weekIsPast(week, nowLocal) {
   if (!week || !today) return false;
   return addDays(week.weekStart, 6) < today;
 }
+function upcomingWeekStart(nowLocal) {
+  var today = String(nowLocal || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) return FIRST_WEEK;
+  var monday = mondayOf(today);
+  if (parseISO(today).getDay() === 1) return monday;
+  return addDays(monday, 7);
+}
 function fail(message, requests, extra) {
   var o = { ok: false, error: message, violations: [], requests: requests };
   if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
@@ -299,8 +330,7 @@ function fail(message, requests, extra) {
 function submitPicks(allSlots, requests, person, picks, week, nowLocal) {
   if (!person || !can(person.role, 'pick')) return fail('Your role cannot pick shifts.', requests);
   if (!week) return fail('Choose a week.', requests);
-  if (week.status === 'locked') return fail('This week is locked. Picks cannot be changed.', requests);
-  if (week.status !== 'open') return fail('This week is not open for selection.', requests);
+  if (week.status !== 'open') return fail('Picks are closed this week.', requests);
   if (!bookingAllows(week, nowLocal)) return fail('The booking window is closed.', requests);
   if (!picks || !picks.length) return fail('Select at least one shift.', requests);
   var byId = indexBy(allSlots, 'id');
@@ -368,6 +398,18 @@ function dropPrimary(requests, person, slotId, week, nowLocal) {
   req.status = 'dropped';
   req.updatedAt = stamp(nowLocal, 0);
   return { ok: true, requests: next };
+}
+function cancelPick(requests, person, slotId, week, nowLocal) {
+  if (!person) return fail('Sign in to cancel a pick.', requests);
+  if (!week || week.status !== 'open' || !bookingAllows(week, nowLocal)) return fail('You can cancel a pick only while picks are open.', requests);
+  var next = clone(requests || []);
+  var req = ownActive(next, person.email, slotId);
+  if (!req) return fail('That is not your pick.', requests);
+  var removedLive = req.status === 'approved' && req.kind === 'primary';
+  req.status = 'dropped';
+  req.updatedAt = stamp(nowLocal, 0);
+  if (req.kind === 'backup') renumberBackups(next, slotId);
+  return { ok: true, requests: next, weekStart: week.weekStart, removedLive: removedLive };
 }
 function removePrimary(requests, actor, slotId, nowLocal) {
   if (!actor || !can(actor.role, 'review.remove')) return fail('Only a manager or admin can remove a primary.', requests);
@@ -486,7 +528,7 @@ function buildDefaultSlots(weekStart) {
 function buildWeek(weekStart) {
   var monday = mondayOf(weekStart);
   var booking = defaultBooking(monday);
-  return { weekStart: monday, status: 'draft', bookingOpen: booking.bookingOpen, bookingClose: booking.bookingClose, slots: buildDefaultSlots(monday) };
+  return { weekStart: monday, status: 'open', bookingOpen: booking.bookingOpen, bookingClose: booking.bookingClose, slots: buildDefaultSlots(monday) };
 }
 function normalizeSlots(weekStart, slots) {
   var end = addDays(weekStart, 6), out = [], seen = {}, i;
@@ -518,7 +560,6 @@ function patchWeek(week, patch, role, nowLocal) {
   if (patch.bookingClose) next.bookingClose = normLocal(patch.bookingClose);
   if (next.bookingOpen && next.bookingClose && next.bookingOpen > next.bookingClose) return { ok: false, error: 'The booking window must close after it opens.' };
   if (patch.slots) {
-    if (week.status !== 'draft') return { ok: false, error: 'Shift slots can be edited only while the week is Draft.' };
     var norm = normalizeSlots(week.weekStart, patch.slots);
     if (!norm.ok) return norm;
     next.slots = norm.slots;
@@ -529,6 +570,37 @@ function patchWeek(week, patch, role, nowLocal) {
     next.status = patch.status;
   }
   return { ok: true, week: next };
+}
+function resetWeek(week, requests, actor, opts, nowLocal) {
+  if (!actor || actor.role !== 'admin') return fail('Only an admin can reset a week.', requests);
+  if (!week) return fail('Choose a week.', requests);
+  if (weekIsPast(week, nowLocal)) return fail('Past weeks stay unchanged.', requests);
+  var next = clone(week);
+  next.status = 'open';
+  var reqs = clone(requests || []);
+  var cleared = 0;
+  if (opts && opts.clearPending) {
+    reqs.forEach(function (r) {
+      if (!r || r.weekStart !== week.weekStart) return;
+      if (r.status === 'submitted' || r.status === 'proposed') {
+        r.status = 'dropped';
+        r.updatedAt = stamp(nowLocal, cleared);
+        cleared++;
+      }
+    });
+  }
+  return { ok: true, week: next, requests: reqs, cleared: cleared };
+}
+function resetEmployeePassword(users, actor, email) {
+  if (!actor || actor.role !== 'admin') return { ok: false, error: 'Only an admin can reset a password.', users: users || [] };
+  var key = emailKey(email);
+  var found = false;
+  var next = (users || []).filter(function (u) {
+    if (u && emailKey(u.email) === key) { found = true; return false; }
+    return true;
+  });
+  if (!found) return { ok: false, error: 'That employee does not have a portal password yet.', users: users || [] };
+  return { ok: true, users: next, email: email };
 }
 function weekShiftsForSync(week, requests) {
   var rows = [];
@@ -924,7 +996,9 @@ function syncSchedule_(week, requests) {
     sh.getRange(2, 1, last - 1, 8).getValues().forEach(function (r) {
       var date = cellDate_(r[1]);
       var key = date + '|' + untext_(r[2]) + '|' + untext_(r[3]);
-      if (date && date >= week.weekStart && date <= end && owned[key]) return;
+      var notes = untext_(r[7]);
+      var inWeek = date && date >= week.weekStart && date <= end;
+      if (inWeek && (owned[key] || notes === 'Portal approved')) return;
       keep.push([
         text_(cellDate_(r[0]) || untext_(r[0])), text_(date), text_(untext_(r[2])), text_(untext_(r[3])),
         text_(cellTime_(r[4]) || untext_(r[4])), text_(cellTime_(r[5]) || untext_(r[5])), text_(untext_(r[6])), text_(untext_(r[7]))
@@ -938,6 +1012,30 @@ function syncSchedule_(week, requests) {
   if (keep.length) sh.getRange(2, 1, keep.length, 8).setValues(keep);
   return rows;
 }
+function syncDecision_(res, weeks, payload) {
+  if (!res || !res.ok) return res;
+  var start = (payload && payload.weekStart) || '';
+  if (!start && payload && payload.requestId) {
+    var req = findReq(res.requests || [], payload.requestId);
+    if (req) start = req.weekStart;
+  }
+  if (!start && payload && payload.slotId) start = String(payload.slotId).split('|')[0];
+  var week = start ? weekBy_(weeks, start) : null;
+  if (!week) return res;
+  res.week = week;
+  res.shifts = syncSchedule_(week, res.requests || []);
+  res.live = true;
+  return res;
+}
+function resetPassword_(actor, email) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  var result = resetEmployeePassword(users_(), actor, email);
+  if (!result.ok) return result;
+  writeUsers_(result.users);
+  writeSessions_(sessions_().filter(function (s) { return emailKey(s.email) !== emailKey(email); }));
+  return { ok: true, email: person.email, name: person.name };
+}
 function publicPeople_() {
   return roster_().map(function (p) {
     return { empId: p.empId, name: p.name, email: p.email, title: p.title, department: p.department, role: p.role };
@@ -946,7 +1044,7 @@ function publicPeople_() {
 function publishedMap_(weeks, requests) {
   var map = {};
   (weeks || []).forEach(function (w) {
-    if (w.status === 'locked') map[w.weekStart] = weekShiftsForSync(w, requests);
+    map[w.weekStart] = weekShiftsForSync(w, requests);
   });
   return map;
 }
@@ -1030,7 +1128,7 @@ function handle_(action, payload) {
       var email = user.role === 'cashier' ? user.email : '';
       return { ok: true, punches: hours_(payload.weekStart || mondayOf(nowLocal_().slice(0, 10)), email) };
     }
-    if (action === 'submit' || action === 'drop' || action === 'remove' || action === 'promote' || action === 'propose' || action === 'approve' || action === 'reject') {
+    if (action === 'submit' || action === 'drop' || action === 'cancel' || action === 'remove' || action === 'promote' || action === 'propose' || action === 'approve' || action === 'reject') {
       return withLock_(function () {
         var weeks = weeksFromSheet_();
         var requests = requestsFromSheet_();
@@ -1039,12 +1137,31 @@ function handle_(action, payload) {
         var res;
         if (action === 'submit') res = submitPicks(slots, requests, user, payload.picks || [], weekBy_(weeks, payload.weekStart), now);
         else if (action === 'drop') res = dropPrimary(requests, user, payload.slotId, weekBy_(weeks, payload.weekStart), now);
+        else if (action === 'cancel') res = cancelPick(requests, user, payload.slotId, weekBy_(weeks, payload.weekStart), now);
         else if (action === 'remove') res = removePrimary(requests, user, payload.slotId, now);
         else if (action === 'promote') res = promoteBackup(slots, requests, user, payload.slotId, now);
         else if (action === 'propose') res = proposeEdit(slots, requests, user, payload.requestId, personByEmail_(payload.email), payload.note, now);
         else res = decideRequest(slots, requests, user, payload.requestId, action === 'approve' ? 'approve' : 'reject', payload.note || '', now);
-        return saveRequests_(res);
+        return syncDecision_(saveRequests_(res), weeks, payload);
       });
+    }
+    if (action === 'resetWeek') {
+      if (user.role !== 'admin') return { ok: false, error: 'Only an admin can reset a week.' };
+      return withLock_(function () {
+        var weeks = weeksFromSheet_();
+        var requests = requestsFromSheet_();
+        var target = weekBy_(weeks, payload.weekStart) || buildWeek(payload.weekStart);
+        var saved = resetWeek(target, requests, user, { clearPending: payload.clearPending === true || payload.clearPending === 'true' }, nowLocal_());
+        if (!saved.ok) return saved;
+        writeWeek_(saved.week, user.email);
+        writeRequests_(saved.requests);
+        var shifts = syncSchedule_(saved.week, saved.requests);
+        return { ok: true, week: saved.week, requests: saved.requests, shifts: shifts, cleared: saved.cleared, live: true, now: nowLocal_() };
+      });
+    }
+    if (action === 'resetPassword') {
+      if (user.role !== 'admin') return { ok: false, error: 'Only an admin can reset a password.' };
+      return withLock_(function () { return resetPassword_(user, payload.email); });
     }
     if (action === 'saveWeek' || action === 'setStatus') {
       if (user.role !== 'admin') return { ok: false, error: 'Only an admin can edit the week setup.' };
@@ -1057,9 +1174,8 @@ function handle_(action, payload) {
         var saved = patchWeek(target, patch, user.role, nowLocal_());
         if (!saved.ok) return saved;
         writeWeek_(saved.week, user.email);
-        var shifts = [];
-        if (saved.week.status === 'locked') shifts = syncSchedule_(saved.week, requestsFromSheet_());
-        return { ok: true, week: saved.week, shifts: shifts, now: nowLocal_() };
+        var shifts = syncSchedule_(saved.week, requestsFromSheet_());
+        return { ok: true, week: saved.week, shifts: shifts, live: true, now: nowLocal_() };
       });
     }
     return { ok: false, error: 'Unknown action.' };
