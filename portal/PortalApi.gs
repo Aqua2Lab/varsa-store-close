@@ -1,0 +1,1095 @@
+/**
+ * Varsa Group Employee & Manager Portal API.
+ * Deploy this file as its OWN Apps Script web app:
+ *   New project at script.google.com, paste this file, then
+ *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
+ * Copy the /exec URL into portal/config.js WEB_APP_URL.
+ *
+ * Do not paste this over manager-tools/Code.gs. That file stays the
+ * Cashier Tools Intake deployment.
+ *
+ * Sheets:
+ *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
+ *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
+ *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
+ *     Week_Slots, Shift_Requests, and locked weeks synced into Schedule_Shifts
+ *
+ * A password is stored as the hex SHA-256 of salt + ":" + password.
+ * The five hard rules below match portal/portal.js and run again on every
+ * submit, approval, and backup promotion.
+ */
+
+var STORES = ['Thomasville Chevron', 'Thomasville OutRun'];
+var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
+var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+var MAX_DAY_HOURS = 8;
+var MAX_WEEK_HOURS = 40;
+var MIN_REST_HOURS = 8;
+var FIRST_WEEK = '2026-12-07';
+var DEMO_NOW = '2026-12-02T15:00';
+var DEMO_SALT = 'portal-demo-salt';
+var DEMO_PASSWORD = 'portal-demo';
+var DEMO_PASSWORD_HASH = 'd6b33d3b8361ca79bd5bc68de06fcca4f470dcea9bf9541fde12355c481f5b5e';
+var HOURS_BANNER = 'Review your hours every Monday by 8:00 AM (payroll cutoff — no amendments after).';
+var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+var HOLD = { submitted: 1, approved: 1, proposed: 1 };
+var STATUS_LABEL = {
+  draft: 'Draft (Editable)',
+  open: 'Open for Selection',
+  review: 'Under Review',
+  locked: 'Locked & Published'
+};
+var TRANSITIONS = {
+  draft: ['open', 'review'],
+  open: ['draft', 'review', 'locked'],
+  review: ['open', 'locked'],
+  locked: ['review']
+};
+var PERMS = {
+  cashier: { 'hours.self': 1, pick: 1, 'schedule.self': 1 },
+  manager: { 'hours.self': 1, pick: 1, 'schedule.self': 1, 'hours.team': 1, 'review.propose': 1, 'review.remove': 1, 'link.schedule': 1 },
+  admin: { 'hours.self': 1, pick: 1, 'schedule.self': 1, 'hours.team': 1, 'review.propose': 1, 'review.remove': 1, 'link.schedule': 1, 'week.edit': 1, approve: 1, promote: 1, lock: 1, departments: 1 }
+};
+var DEFAULT_TEMPLATE = {
+  'Thomasville Chevron': [
+    { name: '6 AM-2 PM', start: '06:00', end: '14:00', managerOnly: false },
+    { name: '2 PM-10 PM', start: '14:00', end: '22:00', managerOnly: false },
+    { name: '10 PM-6 AM', start: '22:00', end: '06:00', managerOnly: false }
+  ],
+  'Thomasville OutRun': [
+    { name: '5 AM-1 PM', start: '05:00', end: '13:00', managerOnly: false },
+    { name: '12 PM-5 PM', start: '12:00', end: '17:00', managerOnly: false },
+    { name: '5 PM-7 PM', start: '17:00', end: '19:00', managerOnly: true },
+    { name: '7 PM-12 AM', start: '19:00', end: '00:00', managerOnly: false }
+  ]
+};
+
+function pad(n) { return (n < 10 ? '0' : '') + n; }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+function parseISO(s) {
+  var p = String(s || '').split('-');
+  return new Date(+p[0], (+p[1] || 1) - 1, +p[2] || 1);
+}
+function toISO(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+function addDays(iso, n) { var d = parseISO(iso); d.setDate(d.getDate() + n); return toISO(d); }
+function mondayOf(iso) {
+  var d = parseISO(String(iso || '').slice(0, 10));
+  var day = d.getDay();
+  d.setDate(d.getDate() + (day === 0 ? -6 : 1 - day));
+  return toISO(d);
+}
+function rangeDays(from, to) {
+  var out = [], d = from, g = 0;
+  if (!from || !to || from > to) return out;
+  while (d <= to && g < 450) { out.push(d); d = addDays(d, 1); g++; }
+  return out;
+}
+function prettyDate(iso) {
+  var d = parseISO(iso);
+  return DOW[d.getDay()] + ' ' + MON[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+}
+function shortDate(iso) {
+  var d = parseISO(iso);
+  return DOW[d.getDay()] + ' ' + MON[d.getMonth()] + ' ' + d.getDate();
+}
+function toMin(t) {
+  var m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(t || '').trim());
+  if (!m) return null;
+  var hh = +m[1], mm = +m[2];
+  if (mm > 59) return null;
+  if (hh === 24 && mm === 0) return 0;
+  if (hh > 23) return null;
+  return hh * 60 + mm;
+}
+function normTime(t) {
+  var m = toMin(t);
+  if (m == null) return '';
+  return pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+}
+function minutesBetween(start, end) {
+  var s = toMin(start), e = toMin(end);
+  if (s == null || e == null || s === e) return 0;
+  var d = e - s;
+  if (d < 0) d += 1440;
+  return d;
+}
+function shiftHours(start, end) { return minutesBetween(start, end) / 60; }
+function fmtH(n) { return (Math.round(Number(n) * 10) / 10).toFixed(1); }
+function fmtTime(t) {
+  var m = toMin(t);
+  if (m == null) return '';
+  var h = Math.floor(m / 60), min = m % 60, ap = h < 12 ? 'AM' : 'PM';
+  var h12 = h % 12;
+  if (h12 === 0) h12 = 12;
+  return h12 + ':' + pad(min) + ' ' + ap;
+}
+function normLocal(v) {
+  var s = String(v || '').trim().replace(' ', 'T');
+  var m = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+  return m ? m[1] + 'T' + m[2] : '';
+}
+function emailKey(v) { return String(v || '').trim().toLowerCase(); }
+function canonicalRole(role) {
+  var s = String(role == null ? '' : role).trim().toLowerCase();
+  if (!s) return '';
+  var i;
+  for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
+  if (s === 'cashier') return 'cashier';
+  return '';
+}
+function portalRole(person) {
+  var email = emailKey(person && person.email);
+  var admins = adminEmails();
+  if (admins.indexOf(email) !== -1) return 'admin';
+  if (canonicalRole(person && (person.title || person.role)) === 'manager') return 'manager';
+  return 'cashier';
+}
+function adminEmails() {
+  var cfg = appConfig();
+  return (cfg.ADMIN_EMAILS || ADMIN_EMAILS).map(emailKey);
+}
+function appConfig() {
+  return { ADMIN_EMAILS: ADMIN_EMAILS };
+}
+function can(role, action) { return !!(PERMS[role] && PERMS[role][action]); }
+function passwordMaterial(salt, password) { return String(salt) + ':' + String(password); }
+function intervalOf(date, start, end) {
+  var s = toMin(start), e = toMin(end);
+  var day = String(date || '').slice(0, 10);
+  if (!day || s == null || e == null || s === e) return null;
+  var base = parseISO(day).getTime();
+  var a = base + s * 60000;
+  var b = base + e * 60000;
+  var overnight = false;
+  if (b < a) { b += 86400000; overnight = true; }
+  return {
+    date: day, start: normTime(start), end: normTime(end),
+    startMs: a, endMs: b, hours: (b - a) / 3600000, overnight: overnight
+  };
+}
+function shiftLabel(shift) {
+  var iv = intervalOf(shift.date, shift.start, shift.end);
+  var end = fmtTime(shift.end) + (iv && iv.overnight ? ' next day' : '');
+  return (shift.name || 'Shift') + ' at ' + (shift.store || 'the store') + ' (' + fmtTime(shift.start) + '–' + end + ')';
+}
+function sumDayHours(shifts, date) {
+  var t = 0;
+  (shifts || []).forEach(function (s) {
+    if (!s || s.date !== date) return;
+    t += shiftHours(s.start, s.end);
+  });
+  return t;
+}
+function sumWeekHours(shifts, weekStart) {
+  var end = addDays(weekStart, 6), t = 0;
+  (shifts || []).forEach(function (s) {
+    if (!s || s.date < weekStart || s.date > end) return;
+    t += shiftHours(s.start, s.end);
+  });
+  return t;
+}
+function validateAssignment(shift, held, person) {
+  var violations = [];
+  var role = person && person.role;
+  var iv = intervalOf(shift.date, shift.start, shift.end);
+  if (!iv) return { ok: false, violations: [{ code: 'bad_time', message: 'Enter a start and end time for this shift.' }] };
+  var mine = (held || []).filter(function (s) { return s && s.id !== shift.id; });
+  var day = iv.hours + sumDayHours(mine, shift.date);
+  var week = iv.hours + sumWeekHours(mine, mondayOf(shift.date));
+  if (role === 'cashier' && day > MAX_DAY_HOURS + 1e-9) {
+    violations.push({ code: 'day_cap', message: 'Max 8 hours/day. ' + prettyDate(shift.date) + ' would be ' + fmtH(day) + ' hours across Thomasville Chevron and Thomasville OutRun. The limit is 8.' });
+  }
+  if (role === 'cashier' && week > MAX_WEEK_HOURS + 1e-9) {
+    violations.push({ code: 'week_cap', message: 'Max 40 hours/week. This week would be ' + fmtH(week) + ' hours across both stores. The limit is 40.' });
+  }
+  mine.forEach(function (otherShift) {
+    var other = intervalOf(otherShift.date, otherShift.start, otherShift.end);
+    if (!other) return;
+    if (iv.startMs < other.endMs && other.startMs < iv.endMs) {
+      violations.push({ code: 'overlap', message: 'No overlapping shifts. ' + shiftLabel(shift) + ' overlaps ' + shiftLabel(otherShift) + '.' });
+    } else {
+      var gapMs = iv.startMs >= other.endMs ? iv.startMs - other.endMs : other.startMs - iv.endMs;
+      if (gapMs >= 0 && gapMs < MIN_REST_HOURS * 3600000 - 1) {
+        violations.push({ code: 'rest_gap', message: 'Minimum 8-hour rest. Only ' + fmtH(gapMs / 3600000) + ' hours between ' + shiftLabel(shift) + ' and ' + shiftLabel(otherShift) + '. Overnight end times count.' });
+      }
+    }
+  });
+  if (shift.managerOnly && role === 'cashier') {
+    violations.push({ code: 'manager_only', message: 'Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by a cashier.' });
+  } else if (shift.cashierEligible === false && role === 'cashier') {
+    violations.push({ code: 'not_eligible', message: 'Cashiers are not eligible for ' + (shift.name || 'this shift') + ' at ' + shift.store + '.' });
+  }
+  return { ok: violations.length === 0, violations: violations };
+}
+function indexBy(list, key) {
+  var map = {};
+  (list || []).forEach(function (item) { if (item && item[key] != null) map[item[key]] = item; });
+  return map;
+}
+function isHold(r) { return !!(r && r.kind === 'primary' && HOLD[r.status]); }
+function findReq(requests, id) {
+  var i;
+  for (i = 0; i < (requests || []).length; i++) if (requests[i].id === id) return requests[i];
+  return null;
+}
+function activePrimary(requests, slotId) {
+  var found = null;
+  (requests || []).forEach(function (r) { if (r.slotId === slotId && isHold(r)) found = r; });
+  return found;
+}
+function activeBackups(requests, slotId) {
+  return (requests || []).filter(function (r) {
+    return r.slotId === slotId && r.kind === 'backup' && (r.status === 'submitted' || r.status === 'proposed');
+  }).sort(function (a, b) {
+    if (a.submittedAt < b.submittedAt) return -1;
+    if (a.submittedAt > b.submittedAt) return 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+function renumberBackups(requests, slotId) {
+  activeBackups(requests, slotId).forEach(function (r, i) { r.position = i + 1; });
+}
+function heldShifts(requests, slots, email) {
+  var byId = indexBy(slots, 'id');
+  var out = [];
+  (requests || []).forEach(function (r) {
+    if (emailKey(r.email) !== emailKey(email) || !isHold(r)) return;
+    if (byId[r.slotId]) out.push(byId[r.slotId]);
+  });
+  return out;
+}
+function ownActive(requests, email, slotId) {
+  var found = null;
+  (requests || []).forEach(function (r) {
+    if (r.slotId !== slotId || emailKey(r.email) !== emailKey(email)) return;
+    if (r.status === 'rejected' || r.status === 'dropped' || r.status === 'removed' || r.status === 'replaced') return;
+    found = r;
+  });
+  return found;
+}
+function nextRequestId(requests) {
+  var max = 1000;
+  (requests || []).forEach(function (r) {
+    var m = /^req-(\d+)$/.exec(r.id || '');
+    if (m) max = Math.max(max, +m[1]);
+  });
+  return 'req-' + (max + 1);
+}
+function stamp(nowLocal, idx) {
+  var base = normLocal(nowLocal) || DEMO_NOW;
+  return base + ':' + pad(idx || 0);
+}
+function bookingAllows(week, nowLocal) {
+  if (!week || week.status !== 'open') return false;
+  var now = normLocal(nowLocal), open = normLocal(week.bookingOpen), close = normLocal(week.bookingClose);
+  if (!now || !open || !close) return false;
+  return now >= open && now <= close;
+}
+function weekIsPast(week, nowLocal) {
+  var today = String(nowLocal || '').slice(0, 10);
+  if (!week || !today) return false;
+  return addDays(week.weekStart, 6) < today;
+}
+function fail(message, requests, extra) {
+  var o = { ok: false, error: message, violations: [], requests: requests };
+  if (extra) Object.keys(extra).forEach(function (k) { o[k] = extra[k]; });
+  return o;
+}
+function submitPicks(allSlots, requests, person, picks, week, nowLocal) {
+  if (!person || !can(person.role, 'pick')) return fail('Your role cannot pick shifts.', requests);
+  if (!week) return fail('Choose a week.', requests);
+  if (week.status === 'locked') return fail('This week is locked. Picks cannot be changed.', requests);
+  if (week.status !== 'open') return fail('This week is not open for selection.', requests);
+  if (!bookingAllows(week, nowLocal)) return fail('The booking window is closed.', requests);
+  if (!picks || !picks.length) return fail('Select at least one shift.', requests);
+  var byId = indexBy(allSlots, 'id');
+  var next = clone(requests || []);
+  var staged = [];
+  var violations = [];
+  var created = [];
+  var end = addDays(week.weekStart, 6);
+  picks.forEach(function (pick, idx) {
+    var slot = byId[pick.slotId];
+    if (!slot || slot.date < week.weekStart || slot.date > end) {
+      violations.push({ code: 'missing', slotId: pick.slotId, message: 'That shift is not on this week.' });
+      return;
+    }
+    var mode = pick.mode === 'backup' ? 'backup' : 'primary';
+    var primary = activePrimary(next, slot.id);
+    if (mode === 'primary' && primary) {
+      violations.push({ code: 'taken', slotId: slot.id, message: slot.name + ' already has a primary cashier. Join the backup waitlist.' });
+      return;
+    }
+    if (mode === 'backup' && !primary) {
+      violations.push({ code: 'open', slotId: slot.id, message: slot.name + ' is open. Claim it as the primary cashier.' });
+      return;
+    }
+    if (ownActive(next, person.email, slot.id)) {
+      violations.push({ code: 'duplicate', slotId: slot.id, message: 'You already have a request on ' + slot.name + '.' });
+      return;
+    }
+    var held = heldShifts(next, allSlots, person.email).concat(staged);
+    var check = validateAssignment(slot, held, person);
+    if (!check.ok) {
+      check.violations.forEach(function (v) { violations.push({ code: v.code, slotId: slot.id, message: v.message }); });
+      return;
+    }
+    var req = {
+      id: nextRequestId(next.concat(created)),
+      weekStart: week.weekStart,
+      slotId: slot.id,
+      email: person.email,
+      name: person.name,
+      role: person.role,
+      kind: mode,
+      position: mode === 'backup' ? activeBackups(next, slot.id).length + 1 : 0,
+      status: 'submitted',
+      proposedEmail: '',
+      proposedName: '',
+      proposedRole: '',
+      managerNote: '',
+      approverNote: '',
+      submittedAt: stamp(nowLocal, idx),
+      updatedAt: stamp(nowLocal, idx)
+    };
+    created.push(req);
+    next.push(req);
+    if (mode === 'primary') staged.push(slot);
+  });
+  if (violations.length) return { ok: false, error: violations[0].message, violations: violations, requests: requests };
+  return { ok: true, violations: [], requests: next };
+}
+function dropPrimary(requests, person, slotId, week, nowLocal) {
+  if (!week || week.status !== 'open' || !bookingAllows(week, nowLocal)) return fail('Picks can be dropped only during the open booking window.', requests);
+  var next = clone(requests || []);
+  var req = activePrimary(next, slotId);
+  if (!req || emailKey(req.email) !== emailKey(person.email)) return fail('That shift is not your primary pick.', requests);
+  req.status = 'dropped';
+  req.updatedAt = stamp(nowLocal, 0);
+  return { ok: true, requests: next };
+}
+function removePrimary(requests, actor, slotId, nowLocal) {
+  if (!actor || !can(actor.role, 'review.remove')) return fail('Only a manager or admin can remove a primary.', requests);
+  var next = clone(requests || []);
+  var req = activePrimary(next, slotId);
+  if (!req) return fail('This shift has no primary cashier.', requests);
+  req.status = 'removed';
+  req.updatedAt = stamp(nowLocal, 0);
+  return { ok: true, requests: next };
+}
+function promoteBackup(allSlots, requests, actor, slotId, nowLocal) {
+  if (!actor || !can(actor.role, 'promote')) return fail('Only an admin can promote a backup.', requests);
+  var next = clone(requests || []);
+  var slot = indexBy(allSlots, 'id')[slotId];
+  if (!slot) return fail('That shift was not found.', requests);
+  var backups = activeBackups(next, slotId);
+  if (!backups.length) return fail('There is no backup on the waitlist.', requests);
+  var top = backups[0];
+  var person = { email: top.email, name: top.name, role: top.role || 'cashier' };
+  var held = heldShifts(next, allSlots, top.email).filter(function (s) { return s.id !== slotId; });
+  var check = validateAssignment(slot, held, person);
+  if (!check.ok) {
+    return fail('Backup #1 ' + top.name + ' cannot be promoted. ' + check.violations[0].message, requests, { violations: check.violations });
+  }
+  var primary = activePrimary(next, slotId);
+  if (primary) { primary.status = 'replaced'; primary.updatedAt = stamp(nowLocal, 0); }
+  top.kind = 'primary';
+  top.position = 0;
+  top.status = 'approved';
+  top.approverNote = 'Promoted from Backup #1';
+  top.updatedAt = stamp(nowLocal, 0);
+  renumberBackups(next, slotId);
+  return { ok: true, requests: next, promoted: { email: top.email, name: top.name } };
+}
+function proposeEdit(allSlots, requests, actor, requestId, proposedPerson, note, nowLocal) {
+  if (!actor || !can(actor.role, 'review.propose')) return fail('Only a manager or admin can propose an edit.', requests);
+  var next = clone(requests || []);
+  var req = findReq(next, requestId);
+  if (!req || !isHold(req)) return fail('That submission is not an active primary.', requests);
+  var slot = indexBy(allSlots, 'id')[req.slotId];
+  if (!slot) return fail('That shift was not found.', requests);
+  if (!proposedPerson || !proposedPerson.email) return fail('Choose an employee.', requests);
+  if (emailKey(proposedPerson.email) === emailKey(req.email)) return fail('Choose a different employee.', requests);
+  var held = heldShifts(next, allSlots, proposedPerson.email).filter(function (s) { return s.id !== slot.id; });
+  var check = validateAssignment(slot, held, proposedPerson);
+  if (!check.ok) return fail(check.violations[0].message, requests, { violations: check.violations });
+  req.status = 'proposed';
+  req.proposedEmail = proposedPerson.email;
+  req.proposedName = proposedPerson.name;
+  req.proposedRole = proposedPerson.role;
+  req.managerNote = note || '';
+  req.updatedAt = stamp(nowLocal, 0);
+  return { ok: true, requests: next };
+}
+function decideRequest(allSlots, requests, actor, requestId, action, note, nowLocal) {
+  if (!actor || !can(actor.role, 'approve')) return fail('Only an admin can approve or reject.', requests);
+  var next = clone(requests || []);
+  var req = findReq(next, requestId);
+  if (!req) return fail('That request was not found.', requests);
+  if (action === 'reject') {
+    req.status = 'rejected';
+    req.approverNote = note || '';
+    req.updatedAt = stamp(nowLocal, 0);
+    if (req.kind === 'backup') renumberBackups(next, req.slotId);
+    return { ok: true, requests: next };
+  }
+  if (action !== 'approve') return fail('Choose approve or reject.', requests);
+  if (req.kind === 'backup') return fail('Promote a backup from the waitlist so Backup #1 keeps priority.', requests);
+  var slot = indexBy(allSlots, 'id')[req.slotId];
+  if (!slot) return fail('That shift was not found.', requests);
+  var email = req.proposedEmail || req.email;
+  var name = req.proposedName || req.name;
+  var role = req.proposedEmail ? (req.proposedRole || 'cashier') : (req.role || 'cashier');
+  var person = { email: email, name: name, role: role };
+  var held = heldShifts(next, allSlots, email).filter(function (s) { return s.id !== slot.id; });
+  var check = validateAssignment(slot, held, person);
+  if (!check.ok) return fail(check.violations[0].message, requests, { violations: check.violations });
+  var other = activePrimary(next, slot.id);
+  if (other && other.id !== req.id) return fail('This shift already has a primary.', requests);
+  req.email = email;
+  req.name = name;
+  req.role = role;
+  req.proposedEmail = '';
+  req.proposedName = '';
+  req.proposedRole = '';
+  req.status = 'approved';
+  req.kind = 'primary';
+  req.position = 0;
+  req.approverNote = note || '';
+  req.updatedAt = stamp(nowLocal, 0);
+  return { ok: true, requests: next };
+}
+function defaultBooking(weekStart) {
+  return { bookingOpen: addDays(weekStart, -5) + 'T00:00', bookingClose: addDays(weekStart, -3) + 'T23:59' };
+}
+function buildDefaultSlots(weekStart) {
+  var slots = [];
+  rangeDays(weekStart, addDays(weekStart, 6)).forEach(function (date) {
+    STORES.forEach(function (store) {
+      DEFAULT_TEMPLATE[store].forEach(function (t) {
+        slots.push({
+          id: [weekStart, date, store, t.name].join('|'),
+          date: date,
+          store: store,
+          name: t.name,
+          start: t.start,
+          end: t.end,
+          managerOnly: !!t.managerOnly,
+          cashierEligible: !t.managerOnly
+        });
+      });
+    });
+  });
+  return slots;
+}
+function buildWeek(weekStart) {
+  var monday = mondayOf(weekStart);
+  var booking = defaultBooking(monday);
+  return { weekStart: monday, status: 'draft', bookingOpen: booking.bookingOpen, bookingClose: booking.bookingClose, slots: buildDefaultSlots(monday) };
+}
+function normalizeSlots(weekStart, slots) {
+  var end = addDays(weekStart, 6), out = [], seen = {}, i;
+  for (i = 0; i < (slots || []).length; i++) {
+    var s = slots[i] || {};
+    var store = String(s.store || '').trim();
+    if (STORES.indexOf(store) === -1) return { ok: false, error: 'Choose Thomasville Chevron or Thomasville OutRun.' };
+    var date = String(s.date || '').slice(0, 10);
+    if (date < weekStart || date > end) return { ok: false, error: 'Shift dates have to stay inside this week.' };
+    var name = String(s.name || '').trim();
+    if (!name) return { ok: false, error: 'Every shift needs a name.' };
+    var start = normTime(s.start), endT = normTime(s.end);
+    if (!start || !endT || !intervalOf(date, start, endT)) return { ok: false, error: name + ' needs a real start and end time.' };
+    var managerOnly = !!(s.managerOnly || s.manager_only);
+    var cashierEligible = managerOnly ? false : !(s.cashierEligible === false || s.cashier_eligible === false);
+    var id = String(s.id || [weekStart, date, store, name, start].join('|'));
+    if (seen[id]) return { ok: false, error: 'Two shifts share the same id. Rename one of them.' };
+    seen[id] = 1;
+    out.push({ id: id, date: date, store: store, name: name, start: start, end: endT, managerOnly: managerOnly, cashierEligible: cashierEligible });
+  }
+  return { ok: true, slots: out };
+}
+function patchWeek(week, patch, role, nowLocal) {
+  if (role !== 'admin') return { ok: false, error: 'Only an admin can edit the week setup.' };
+  if (!week) return { ok: false, error: 'Choose a week.' };
+  if (weekIsPast(week, nowLocal)) return { ok: false, error: 'Past weeks stay unchanged.' };
+  var next = clone(week);
+  if (patch.bookingOpen) next.bookingOpen = normLocal(patch.bookingOpen);
+  if (patch.bookingClose) next.bookingClose = normLocal(patch.bookingClose);
+  if (next.bookingOpen && next.bookingClose && next.bookingOpen > next.bookingClose) return { ok: false, error: 'The booking window must close after it opens.' };
+  if (patch.slots) {
+    if (week.status !== 'draft') return { ok: false, error: 'Shift slots can be edited only while the week is Draft.' };
+    var norm = normalizeSlots(week.weekStart, patch.slots);
+    if (!norm.ok) return norm;
+    next.slots = norm.slots;
+  }
+  if (patch.status && patch.status !== week.status) {
+    var allowed = TRANSITIONS[week.status] || [];
+    if (allowed.indexOf(patch.status) === -1) return { ok: false, error: 'That status change is not available from ' + (STATUS_LABEL[week.status] || week.status) + '.' };
+    next.status = patch.status;
+  }
+  return { ok: true, week: next };
+}
+function weekShiftsForSync(week, requests) {
+  var rows = [];
+  ((week && week.slots) || []).forEach(function (slot) {
+    var p = activePrimary(requests, slot.id);
+    if (!p || p.status !== 'approved') return;
+    rows.push({
+      week_start: week.weekStart,
+      date: slot.date,
+      store: slot.store,
+      shift_name: slot.name,
+      start: slot.start,
+      end: slot.end,
+      employee: p.name,
+      notes: 'Portal approved'
+    });
+  });
+  return rows;
+}
+function punchesForWeek(punches, weekStart, email) {
+  var end = addDays(weekStart, 6);
+  return (punches || []).filter(function (p) {
+    if (!p || p.date < weekStart || p.date > end) return false;
+    if (email && emailKey(p.email) !== emailKey(email)) return false;
+    return true;
+  });
+}
+function weeklyTotals(punches) {
+  var map = {};
+  (punches || []).forEach(function (p) {
+    var key = emailKey(p.email) || p.name;
+    if (!map[key]) map[key] = { email: p.email || '', name: p.name, hours: 0, punches: [] };
+    var hrs = parseFloat(p.hours);
+    if (isFinite(hrs)) map[key].hours += hrs;
+    map[key].punches.push(p);
+  });
+  return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.name < b.name ? -1 : 1; });
+}
+function csvCell(v) {
+  var s = String(v == null ? '' : v);
+  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+function csvFromPunches(punches) {
+  var lines = ['Name,Email,Store,Date,Clock In,Clock Out,Hours,Status'];
+  (punches || []).forEach(function (p) {
+    lines.push([p.name, p.email, p.store, p.date, p.clockIn, p.clockOut, p.hours, p.status].map(csvCell).join(','));
+  });
+  return lines.join('\n');
+}
+
+var EMPLOYEE_SHEET_ID = '10hCNWA-4w5rOBXqOB8X9iZ__ZqaL3_mhm8lfF8SIYqQ';
+var ATTENDANCE_SHEET_ID = '1a3qZ7t5muaqRE9oOYxQT9QDYRMM29mZtDWd-6PWJXHs';
+var CASHIER_TOOLS_SHEET_ID = '1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuLJ3U';
+var TZ = 'America/Chicago';
+var SESSION_MS = 12 * 60 * 60 * 1000;
+var USER_HEADERS = ['Email', 'Emp ID', 'Name', 'Salt', 'Password Hash', 'Failed', 'Locked Until', 'Created'];
+var SESSION_HEADERS = ['Token Hash', 'Email', 'Expires'];
+var WEEK_HEADERS = ['Week Start', 'Status', 'Booking Open', 'Booking Close', 'Updated At', 'Updated By'];
+var SLOT_HEADERS = ['Week Start', 'Slot ID', 'Date', 'Store', 'Shift Name', 'Start', 'End', 'Manager Only', 'Cashier Eligible'];
+var REQ_HEADERS = ['Request ID', 'Week Start', 'Slot ID', 'Email', 'Name', 'Role', 'Kind', 'Position', 'Status', 'Proposed Email', 'Proposed Name', 'Proposed Role', 'Manager Note', 'Approver Note', 'Submitted At', 'Updated At'];
+var SHIFT_HEADERS = ['Week Start', 'Date', 'Store', 'Shift Name', 'Start', 'End', 'Employee', 'Notes'];
+
+function sha256Hex_(text) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(text), Utilities.Charset.UTF_8);
+  var out = [];
+  for (var i = 0; i < bytes.length; i++) {
+    var v = bytes[i];
+    if (v < 0) v += 256;
+    var s = v.toString(16);
+    out.push(s.length === 1 ? '0' + s : s);
+  }
+  return out.join('');
+}
+function sameHex_(a, b) {
+  a = String(a || '');
+  b = String(b || '');
+  if (a.length !== b.length) return false;
+  var diff = 0;
+  for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+function nowLocal_() {
+  return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm");
+}
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+function out_(o, cb) {
+  if (cb && /^[A-Za-z_$][\w$]*$/.test(cb)) {
+    return ContentService.createTextOutput(cb + '(' + JSON.stringify(o) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return json_(o);
+}
+function ss_() { return SpreadsheetApp.openById(CASHIER_TOOLS_SHEET_ID); }
+function ensureTab_(name, headers) {
+  var sh = ss_().getSheetByName(name);
+  if (!sh) {
+    sh = ss_().insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function readObjects_(name, headers) {
+  var sh = ensureTab_(name, headers);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, headers.length).getValues().map(function (row) {
+    var o = {};
+    headers.forEach(function (key, i) { o[key] = row[i]; });
+    return o;
+  }).filter(function (o) { return String(o[headers[0]] == null ? '' : o[headers[0]]) !== ''; });
+}
+function writeObjects_(name, headers, rows) {
+  var sh = ensureTab_(name, headers);
+  var last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, headers.length).clearContent();
+  if (!rows.length) return;
+  sh.getRange(2, 1, rows.length, headers.length).setValues(rows);
+}
+function text_(v) {
+  var s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  return s.charAt(0) === "'" ? s : "'" + s;
+}
+function untext_(v) { return String(v == null ? '' : v).replace(/^'/, '').trim(); }
+function cellDate_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) {
+    return Utilities.formatDate(v, TZ, 'yyyy-MM-dd');
+  }
+  var s = untext_(v);
+  var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  var m2 = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m2) return m2[3] + '-' + ('0' + m2[1]).slice(-2) + '-' + ('0' + m2[2]).slice(-2);
+  return '';
+}
+function cellTime_(v) {
+  if (Object.prototype.toString.call(v) === '[object Date]' && !isNaN(v.getTime())) return Utilities.formatDate(v, TZ, 'HH:mm');
+  return normTime(untext_(v));
+}
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+function roster_() {
+  var sh = SpreadsheetApp.openById(EMPLOYEE_SHEET_ID).getSheetByName('Employee Roster');
+  if (!sh) return [];
+  var values = sh.getDataRange().getDisplayValues();
+  var header = -1, map = {}, r, c;
+  for (r = 0; r < Math.min(values.length, 25); r++) {
+    for (c = 0; c < values[r].length; c++) {
+      if (String(values[r][c]).trim() === 'Email') { header = r; break; }
+    }
+    if (header >= 0) break;
+  }
+  if (header < 0) return [];
+  values[header].forEach(function (cell, i) { map[String(cell).trim()] = i; });
+  var out = [];
+  for (r = header + 1; r < values.length; r++) {
+    var row = values[r];
+    var email = String(row[map.Email] || '').trim();
+    var status = String(row[map.Status] || '').trim().toLowerCase();
+    var name = String(row[map['Full Name']] || '').trim();
+    if (!email || !name || status !== 'active') continue;
+    var person = {
+      empId: String(row[map['Employee ID']] || '').trim(),
+      name: name,
+      email: email,
+      title: String(row[map.Role] || '').trim(),
+      department: map.Department != null ? String(row[map.Department] || '').trim() : ''
+    };
+    person.role = portalRole(person);
+    out.push(person);
+  }
+  out.sort(function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; });
+  return out;
+}
+function personByEmail_(email) {
+  var key = emailKey(email), people = roster_(), i;
+  for (i = 0; i < people.length; i++) if (emailKey(people[i].email) === key) return people[i];
+  return null;
+}
+function users_() {
+  return readObjects_('Portal_Users', USER_HEADERS).map(function (r) {
+    return {
+      email: untext_(r.Email), empId: untext_(r['Emp ID']), name: untext_(r.Name),
+      salt: untext_(r.Salt), hash: untext_(r['Password Hash']),
+      failed: Number(r.Failed) || 0, lockedUntil: untext_(r['Locked Until']), created: untext_(r.Created)
+    };
+  });
+}
+function writeUsers_(users) {
+  writeObjects_('Portal_Users', USER_HEADERS, users.map(function (u) {
+    return [text_(u.email), text_(u.empId), text_(u.name), text_(u.salt), text_(u.hash), u.failed || 0, text_(u.lockedUntil || ''), text_(u.created || '')];
+  }));
+}
+function userByEmail_(email) {
+  var key = emailKey(email), users = users_(), i;
+  for (i = 0; i < users.length; i++) if (emailKey(users[i].email) === key) return users[i];
+  return null;
+}
+function sessions_() {
+  return readObjects_('Portal_Sessions', SESSION_HEADERS).map(function (r) {
+    return { hash: untext_(r['Token Hash']), email: untext_(r.Email), expires: untext_(r.Expires) };
+  });
+}
+function writeSessions_(rows) {
+  writeObjects_('Portal_Sessions', SESSION_HEADERS, rows.map(function (s) {
+    return [text_(s.hash), text_(s.email), text_(s.expires)];
+  }));
+}
+function issueToken_(email) {
+  var token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  var rows = sessions_().filter(function (s) {
+    return emailKey(s.email) !== emailKey(email) && new Date(s.expires).getTime() > Date.now();
+  });
+  rows.push({ hash: sha256Hex_(token), email: email, expires: new Date(Date.now() + SESSION_MS).toISOString() });
+  writeSessions_(rows);
+  return token;
+}
+function userFromToken_(token) {
+  if (!token) return null;
+  var hash = sha256Hex_(String(token));
+  var email = '';
+  sessions_().forEach(function (s) {
+    if (s.hash === hash && new Date(s.expires).getTime() > Date.now()) email = s.email;
+  });
+  return email ? personByEmail_(email) : null;
+}
+function slotsFromSheet_() {
+  return readObjects_('Week_Slots', SLOT_HEADERS).map(function (r) {
+    var managerOnly = String(r['Manager Only']).toLowerCase() === 'true' || r['Manager Only'] === true;
+    var eligible = !(String(r['Cashier Eligible']).toLowerCase() === 'false' || r['Cashier Eligible'] === false);
+    return {
+      weekStart: cellDate_(r['Week Start']) || untext_(r['Week Start']).slice(0, 10),
+      id: untext_(r['Slot ID']),
+      date: cellDate_(r.Date) || untext_(r.Date).slice(0, 10),
+      store: untext_(r.Store),
+      name: untext_(r['Shift Name']),
+      start: cellTime_(r.Start),
+      end: cellTime_(r.End),
+      managerOnly: managerOnly,
+      cashierEligible: managerOnly ? false : eligible
+    };
+  }).filter(function (s) { return s.id && s.date && s.weekStart; });
+}
+function weeksFromSheet_() {
+  var configs = readObjects_('Week_Configs', WEEK_HEADERS);
+  var slots = slotsFromSheet_();
+  if (!configs.length) return [buildWeek(FIRST_WEEK)];
+  return configs.map(function (r) {
+    var start = cellDate_(r['Week Start']) || untext_(r['Week Start']).slice(0, 10);
+    return {
+      weekStart: start,
+      status: untext_(r.Status) || 'draft',
+      bookingOpen: normLocal(untext_(r['Booking Open'])),
+      bookingClose: normLocal(untext_(r['Booking Close'])),
+      slots: slots.filter(function (s) { return s.weekStart === start; })
+    };
+  }).filter(function (w) { return w.weekStart; });
+}
+function requestsFromSheet_() {
+  return readObjects_('Shift_Requests', REQ_HEADERS).map(function (r) {
+    return {
+      id: untext_(r['Request ID']),
+      weekStart: cellDate_(r['Week Start']) || untext_(r['Week Start']).slice(0, 10),
+      slotId: untext_(r['Slot ID']),
+      email: untext_(r.Email),
+      name: untext_(r.Name),
+      role: untext_(r.Role) || 'cashier',
+      kind: untext_(r.Kind) || 'primary',
+      position: Number(r.Position) || 0,
+      status: untext_(r.Status) || 'submitted',
+      proposedEmail: untext_(r['Proposed Email']),
+      proposedName: untext_(r['Proposed Name']),
+      proposedRole: untext_(r['Proposed Role']),
+      managerNote: untext_(r['Manager Note']),
+      approverNote: untext_(r['Approver Note']),
+      submittedAt: untext_(r['Submitted At']),
+      updatedAt: untext_(r['Updated At'])
+    };
+  }).filter(function (r) { return r.id; });
+}
+function writeRequests_(requests) {
+  writeObjects_('Shift_Requests', REQ_HEADERS, (requests || []).map(function (r) {
+    return [text_(r.id), text_(r.weekStart), text_(r.slotId), text_(r.email), text_(r.name), text_(r.role), text_(r.kind), r.position || 0, text_(r.status), text_(r.proposedEmail), text_(r.proposedName), text_(r.proposedRole), text_(r.managerNote), text_(r.approverNote), text_(r.submittedAt), text_(r.updatedAt)];
+  }));
+}
+function writeWeek_(week, actorEmail) {
+  var configs = readObjects_('Week_Configs', WEEK_HEADERS).map(function (r) {
+    return {
+      weekStart: cellDate_(r['Week Start']) || untext_(r['Week Start']).slice(0, 10),
+      status: untext_(r.Status) || 'draft',
+      bookingOpen: normLocal(untext_(r['Booking Open'])),
+      bookingClose: normLocal(untext_(r['Booking Close'])),
+      updatedAt: untext_(r['Updated At']),
+      updatedBy: untext_(r['Updated By'])
+    };
+  }).filter(function (w) { return w.weekStart && w.weekStart !== week.weekStart; });
+  configs.push({
+    weekStart: week.weekStart, status: week.status, bookingOpen: week.bookingOpen, bookingClose: week.bookingClose,
+    updatedAt: new Date().toISOString(), updatedBy: actorEmail || ''
+  });
+  writeObjects_('Week_Configs', WEEK_HEADERS, configs.map(function (w) {
+    return [text_(w.weekStart), text_(w.status), text_(w.bookingOpen), text_(w.bookingClose), text_(w.updatedAt), text_(w.updatedBy)];
+  }));
+  var keep = slotsFromSheet_().filter(function (s) { return s.weekStart !== week.weekStart; });
+  var mine = (week.slots || []).map(function (s) {
+    return {
+      weekStart: week.weekStart, id: s.id, date: s.date, store: s.store, name: s.name, start: s.start, end: s.end,
+      managerOnly: !!s.managerOnly, cashierEligible: !s.managerOnly && s.cashierEligible !== false
+    };
+  });
+  writeObjects_('Week_Slots', SLOT_HEADERS, keep.concat(mine).map(function (s) {
+    return [text_(s.weekStart), text_(s.id), text_(s.date), text_(s.store), text_(s.name), text_(s.start), text_(s.end), s.managerOnly ? 'true' : 'false', s.cashierEligible ? 'true' : 'false'];
+  }));
+}
+function allSlots_(weeks) {
+  var out = [];
+  (weeks || []).forEach(function (w) { (w.slots || []).forEach(function (s) { out.push(s); }); });
+  return out;
+}
+function weekBy_(weeks, start) {
+  var monday = mondayOf(start);
+  for (var i = 0; i < weeks.length; i++) if (weeks[i].weekStart === monday) return weeks[i];
+  return null;
+}
+function fullStore_(s) {
+  var t = String(s || '').toLowerCase();
+  if (t.indexOf('out') !== -1) return 'Thomasville OutRun';
+  if (t.indexOf('chev') !== -1) return 'Thomasville Chevron';
+  return String(s || '').trim();
+}
+function attendanceEmailMap_() {
+  var map = { byId: {}, byName: {} };
+  roster_().forEach(function (p) {
+    if (p.empId) map.byId[p.empId] = p;
+    map.byName[String(p.name).toLowerCase()] = p;
+  });
+  var sh = SpreadsheetApp.openById(ATTENDANCE_SHEET_ID).getSheetByName('Employees');
+  if (sh && sh.getLastRow() > 1) {
+    sh.getRange(2, 1, sh.getLastRow() - 1, 5).getDisplayValues().forEach(function (r) {
+      var id = String(r[0] || '').trim();
+      var name = String(r[1] || '').trim();
+      var email = String(r[4] || '').trim();
+      if (email && id && !map.byId[id]) map.byId[id] = { empId: id, name: name, email: email, role: 'cashier', title: '' };
+      if (email && name && !map.byName[name.toLowerCase()]) map.byName[name.toLowerCase()] = { empId: id, name: name, email: email, role: 'cashier', title: '' };
+    });
+  }
+  return map;
+}
+function hours_(weekStart, emailFilter) {
+  var sh = SpreadsheetApp.openById(ATTENDANCE_SHEET_ID).getSheetByName('Attendance');
+  if (!sh || sh.getLastRow() < 2) return [];
+  var map = attendanceEmailMap_();
+  var end = weekStart ? addDays(weekStart, 6) : '';
+  var out = [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, 9).getDisplayValues().forEach(function (r) {
+    var date = cellDate_(r[0]);
+    if (!date) return;
+    if (weekStart && (date < weekStart || date > end)) return;
+    var empId = String(r[2] || '').trim();
+    var name = String(r[3] || '').trim();
+    var person = map.byId[empId] || map.byName[name.toLowerCase()] || null;
+    var email = person ? person.email : '';
+    if (emailFilter && emailKey(email) !== emailKey(emailFilter)) return;
+    var hrs = parseFloat(String(r[6] || '').replace(/[^0-9.\-]/g, ''));
+    out.push({
+      email: email,
+      name: person && person.name ? person.name : name,
+      date: date,
+      store: fullStore_(r[1]),
+      clockIn: String(r[4] || ''),
+      clockOut: String(r[5] || ''),
+      hours: isFinite(hrs) ? hrs : '',
+      status: String(r[7] || '')
+    });
+  });
+  return out;
+}
+function syncSchedule_(week, requests) {
+  var rows = weekShiftsForSync(week, requests);
+  var sh = ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
+  var owned = {};
+  (week.slots || []).forEach(function (s) { owned[s.date + '|' + s.store + '|' + s.name] = 1; });
+  var end = addDays(week.weekStart, 6);
+  var last = sh.getLastRow();
+  var keep = [];
+  if (last >= 2) {
+    sh.getRange(2, 1, last - 1, 8).getValues().forEach(function (r) {
+      var date = cellDate_(r[1]);
+      var key = date + '|' + untext_(r[2]) + '|' + untext_(r[3]);
+      if (date && date >= week.weekStart && date <= end && owned[key]) return;
+      keep.push([
+        text_(cellDate_(r[0]) || untext_(r[0])), text_(date), text_(untext_(r[2])), text_(untext_(r[3])),
+        text_(cellTime_(r[4]) || untext_(r[4])), text_(cellTime_(r[5]) || untext_(r[5])), text_(untext_(r[6])), text_(untext_(r[7]))
+      ]);
+    });
+  }
+  rows.forEach(function (s) {
+    keep.push([text_(s.week_start), text_(s.date), text_(s.store), text_(s.shift_name), text_(s.start), text_(s.end), text_(s.employee), text_(s.notes)]);
+  });
+  if (last > 1) sh.getRange(2, 1, last - 1, 8).clearContent();
+  if (keep.length) sh.getRange(2, 1, keep.length, 8).setValues(keep);
+  return rows;
+}
+function publicPeople_() {
+  return roster_().map(function (p) {
+    return { empId: p.empId, name: p.name, email: p.email, title: p.title, department: p.department, role: p.role };
+  });
+}
+function publishedMap_(weeks, requests) {
+  var map = {};
+  (weeks || []).forEach(function (w) {
+    if (w.status === 'locked') map[w.weekStart] = weekShiftsForSync(w, requests);
+  });
+  return map;
+}
+function publicBundle_(user, token) {
+  var weeks = weeksFromSheet_();
+  var requests = requestsFromSheet_();
+  var weekStart = mondayOf(nowLocal_().slice(0, 10));
+  return {
+    ok: true,
+    token: token || '',
+    now: nowLocal_(),
+    user: { email: user.email, name: user.name, empId: user.empId, role: user.role, title: user.title },
+    people: publicPeople_(),
+    weeks: weeks,
+    requests: requests,
+    punches: hours_(weekStart, user.role === 'cashier' ? user.email : ''),
+    published: publishedMap_(weeks, requests)
+  };
+}
+function lookup_(email) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: true, found: false };
+  return { ok: true, found: true, hasPassword: !!userByEmail_(email), name: person.name };
+}
+function register_(email, password) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  if (userByEmail_(email)) return { ok: false, error: 'That email already has a password. Sign in.' };
+  if (!password || String(password).length < 8) return { ok: false, error: 'Use at least 8 characters.' };
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  var users = users_();
+  users.push({
+    email: person.email, empId: person.empId, name: person.name, salt: salt,
+    hash: sha256Hex_(passwordMaterial(salt, password)), failed: 0, lockedUntil: '', created: new Date().toISOString()
+  });
+  writeUsers_(users);
+  return publicBundle_(person, issueToken_(person.email));
+}
+function login_(email, password) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  var user = userByEmail_(email);
+  if (!user) return { ok: false, error: 'Create a password the first time you sign in.', needsPassword: true };
+  if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) return { ok: false, error: 'Too many tries. Wait a few minutes and try again.' };
+  var users = users_();
+  var row = null;
+  users.forEach(function (u) { if (emailKey(u.email) === emailKey(email)) row = u; });
+  if (!row || !sameHex_(sha256Hex_(passwordMaterial(row.salt, password)), row.hash)) {
+    if (row) {
+      row.failed = (row.failed || 0) + 1;
+      if (row.failed >= 8) row.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+      writeUsers_(users);
+    }
+    return { ok: false, error: 'That password does not match. Try again.' };
+  }
+  row.failed = 0;
+  row.lockedUntil = '';
+  writeUsers_(users);
+  return publicBundle_(person, issueToken_(person.email));
+}
+function requireUser_(payload) {
+  var user = userFromToken_(payload && payload.token);
+  if (!user) return { ok: false, error: 'Sign in again.' };
+  return user;
+}
+function saveRequests_(res) {
+  if (res && res.ok && res.requests) writeRequests_(res.requests);
+  return res;
+}
+function handle_(action, payload) {
+  payload = payload || {};
+  try {
+    if (action === 'ping') return { ok: true, app: 'Varsa Group Portal', portal: true };
+    if (action === 'lookup') return lookup_(payload.email);
+    if (action === 'register') return withLock_(function () { return register_(payload.email, payload.password); });
+    if (action === 'login') return withLock_(function () { return login_(payload.email, payload.password); });
+    var user = requireUser_(payload);
+    if (user && user.ok === false) return user;
+    if (action === 'load') return publicBundle_(user, payload.token);
+    if (action === 'hours') {
+      var email = user.role === 'cashier' ? user.email : '';
+      return { ok: true, punches: hours_(payload.weekStart || mondayOf(nowLocal_().slice(0, 10)), email) };
+    }
+    if (action === 'submit' || action === 'drop' || action === 'remove' || action === 'promote' || action === 'propose' || action === 'approve' || action === 'reject') {
+      return withLock_(function () {
+        var weeks = weeksFromSheet_();
+        var requests = requestsFromSheet_();
+        var slots = allSlots_(weeks);
+        var now = nowLocal_();
+        var res;
+        if (action === 'submit') res = submitPicks(slots, requests, user, payload.picks || [], weekBy_(weeks, payload.weekStart), now);
+        else if (action === 'drop') res = dropPrimary(requests, user, payload.slotId, weekBy_(weeks, payload.weekStart), now);
+        else if (action === 'remove') res = removePrimary(requests, user, payload.slotId, now);
+        else if (action === 'promote') res = promoteBackup(slots, requests, user, payload.slotId, now);
+        else if (action === 'propose') res = proposeEdit(slots, requests, user, payload.requestId, personByEmail_(payload.email), payload.note, now);
+        else res = decideRequest(slots, requests, user, payload.requestId, action === 'approve' ? 'approve' : 'reject', payload.note || '', now);
+        return saveRequests_(res);
+      });
+    }
+    if (action === 'saveWeek' || action === 'setStatus') {
+      if (user.role !== 'admin') return { ok: false, error: 'Only an admin can edit the week setup.' };
+      return withLock_(function () {
+        var weeks = weeksFromSheet_();
+        var target = weekBy_(weeks, payload.weekStart) || buildWeek(payload.weekStart);
+        var patch = action === 'setStatus'
+          ? { status: payload.status, bookingOpen: payload.bookingOpen, bookingClose: payload.bookingClose }
+          : (payload.patch || {});
+        var saved = patchWeek(target, patch, user.role, nowLocal_());
+        if (!saved.ok) return saved;
+        writeWeek_(saved.week, user.email);
+        var shifts = [];
+        if (saved.week.status === 'locked') shifts = syncSchedule_(saved.week, requestsFromSheet_());
+        return { ok: true, week: saved.week, shifts: shifts, now: nowLocal_() };
+      });
+    }
+    return { ok: false, error: 'Unknown action.' };
+  } catch (err) {
+    return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+}
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  if (!p.action) return json_({ ok: true, app: 'Varsa Group Portal', portal: true });
+  var payload = {};
+  if (p.payload) {
+    try { payload = JSON.parse(p.payload); } catch (err) { payload = {}; }
+  }
+  ['token', 'email', 'weekStart', 'slotId', 'requestId', 'status'].forEach(function (key) {
+    if (p[key] && payload[key] == null) payload[key] = p[key];
+  });
+  return out_(handle_(p.action, payload), p.callback);
+}
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
+  return json_(handle_(body.action, body.payload || {}));
+}
+/** Run once from the editor to create the portal tabs. */
+function setupPortal() {
+  ensureTab_('Portal_Users', USER_HEADERS);
+  ensureTab_('Portal_Sessions', SESSION_HEADERS);
+  ensureTab_('Week_Configs', WEEK_HEADERS);
+  ensureTab_('Week_Slots', SLOT_HEADERS);
+  ensureTab_('Shift_Requests', REQ_HEADERS);
+  ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
+}
