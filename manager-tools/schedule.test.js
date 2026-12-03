@@ -184,4 +184,161 @@ assert.strictEqual(S.sourceDateFor('2026-12-07', S.monthIndex(2026, 10)), '2026-
 assert.strictEqual(S.isOnCallName('On-call 2'), true);
 assert.strictEqual(S.isOnCallName('6 AM-2 PM'), false);
 
+assert.strictEqual(S.durLabel(3 * 3600000), '3h');
+assert.strictEqual(S.durLabel(5 * 3600000), '5h');
+assert.strictEqual(S.durLabel(90 * 60000), '1h 30m');
+assert.strictEqual(S.durLabel(45 * 60000), '45m');
+assert.strictEqual(S.durLabel(0), '0h');
+assert.strictEqual(S.parseISO('2026-11-30').getDay(), 1);
+
+function asg(partial) {
+  return {
+    id: partial.id,
+    employee: partial.employee || 'Casey Patel',
+    date: partial.date,
+    start: partial.start,
+    end: partial.end,
+    store: partial.store || 'Thomasville OutRun',
+    shiftName: partial.shiftName || partial.id,
+    oncall: !!partial.oncall,
+    manager: !!partial.manager,
+    kind: partial.kind || (partial.oncall ? 'oncall' : 'shift'),
+    inWeek: partial.inWeek !== false
+  };
+}
+function kinds(report, kind) {
+  return report.warnings.filter(function (item) { return item.kind === kind; });
+}
+
+var cross = S.inspectSchedule([
+  asg({ id: 'o', employee: 'Casey Patel', date: '2026-11-30', start: '12:00', end: '17:00', store: 'Thomasville OutRun', shiftName: '12 PM-5 PM' }),
+  asg({ id: 'c', employee: 'Casey Patel', date: '2026-11-30', start: '14:00', end: '22:00', store: 'Thomasville Chevron', shiftName: '2 PM-10 PM' })
+], [], { 'Casey Patel': 'cashier' });
+assert.strictEqual(cross.critical.length, 1);
+assert.strictEqual(cross.critical[0].kind, 'overlap');
+assert.strictEqual(cross.critical[0].text, 'Casey Patel · Mon 11/30 — Double-booked (3h overlap): OutRun 12 PM-5 PM & Chevron 2 PM-10 PM');
+assert.deepStrictEqual(cross.critical[0].cellIds.slice().sort(), ['c', 'o']);
+assert.ok(kinds(cross, 'long-day').length === 1);
+assert.strictEqual(kinds(cross, 'long-day')[0].dayMs, 13 * 3600000);
+
+var onCallOverlap = S.inspectSchedule([
+  asg({ id: 'o', employee: 'Letavia Evans', date: '2026-12-04', start: '12:00', end: '17:00', store: 'Thomasville OutRun', shiftName: '12 PM-5 PM' }),
+  asg({ id: 'call', employee: 'Letavia Evans', date: '2026-12-04', start: '14:00', end: '22:00', store: 'Thomasville Chevron', shiftName: 'On-call 1', oncall: true, kind: 'oncall' })
+], []);
+assert.strictEqual(onCallOverlap.critical.length, 1);
+assert.strictEqual(onCallOverlap.critical[0].text, 'Letavia Evans · Fri 12/4 — Double-booked (3h overlap): OutRun 12 PM-5 PM & Chevron On-Call 2 PM–10 PM');
+
+var overnight = S.inspectSchedule([
+  asg({ id: 'night', employee: 'Jordan Hale', date: '2026-11-30', start: '22:00', end: '06:00', store: 'Thomasville Chevron', shiftName: '10 PM-6 AM' }),
+  asg({ id: 'morn', employee: 'Jordan Hale', date: '2026-12-01', start: '05:00', end: '13:00', store: 'Thomasville OutRun', shiftName: '5 AM-1 PM' })
+], []);
+assert.strictEqual(overnight.critical.length, 1);
+assert.strictEqual(overnight.critical[0].overlapMs, 3600000);
+assert.strictEqual(overnight.critical[0].text, 'Jordan Hale · Mon 11/30–Tue 12/1 — Double-booked (1h overlap): Chevron 10 PM-6 AM & OutRun 5 AM-1 PM');
+assert.deepStrictEqual(overnight.critical[0].cellIds.slice().sort(), ['morn', 'night']);
+
+var backToBack = S.inspectSchedule([
+  asg({ id: 'night', employee: 'Morgan Ellis', date: '2026-11-30', start: '22:00', end: '06:00', store: 'Thomasville Chevron', shiftName: '10 PM-6 AM' }),
+  asg({ id: 'open', employee: 'Morgan Ellis', date: '2026-12-01', start: '06:00', end: '14:00', store: 'Thomasville Chevron', shiftName: '6 AM-2 PM' })
+], []);
+assert.strictEqual(backToBack.critical.length, 0);
+assert.strictEqual(kinds(backToBack, 'rest').length, 1);
+assert.strictEqual(kinds(backToBack, 'rest')[0].gapMs, 0);
+assert.ok(kinds(backToBack, 'rest')[0].text.indexOf('0h rest') >= 0);
+
+var fiveHourRest = S.inspectSchedule([
+  asg({ id: 'close', employee: 'Drew Singh', date: '2026-12-05', start: '19:00', end: '00:00', store: 'Thomasville OutRun', shiftName: '7 PM-12 AM' }),
+  asg({ id: 'open', employee: 'Drew Singh', date: '2026-12-06', start: '05:00', end: '13:00', store: 'Thomasville OutRun', shiftName: '5 AM-1 PM' })
+], []);
+assert.strictEqual(fiveHourRest.critical.length, 0);
+assert.strictEqual(kinds(fiveHourRest, 'rest').length, 1);
+assert.strictEqual(kinds(fiveHourRest, 'rest')[0].gapMs, 5 * 3600000);
+assert.strictEqual(kinds(fiveHourRest, 'rest')[0].text, 'Drew Singh · Sat 12/5–Sun 12/6 — Tight turnaround (5h rest): OutRun 7 PM-12 AM then OutRun 5 AM-1 PM');
+
+var midnight = S.inspectSchedule([
+  asg({ id: 'close', employee: 'Drew Singh', date: '2026-12-05', start: '19:00', end: '24:00', store: 'Thomasville OutRun', shiftName: '7 PM-12 AM' }),
+  asg({ id: 'open', employee: 'Drew Singh', date: '2026-12-06', start: '05:00', end: '13:00', store: 'Thomasville OutRun', shiftName: '5 AM-1 PM' })
+], []);
+assert.strictEqual(midnight.critical.length, 0);
+assert.strictEqual(kinds(midnight, 'rest')[0].gapMs, 5 * 3600000);
+
+var sixHourRest = S.inspectSchedule([
+  asg({ id: 'night', employee: 'Morgan Ellis', date: '2026-12-05', start: '22:00', end: '06:00', store: 'Thomasville Chevron', shiftName: '10 PM-6 AM' }),
+  asg({ id: 'mid', employee: 'Morgan Ellis', date: '2026-12-06', start: '12:00', end: '17:00', store: 'Thomasville OutRun', shiftName: '12 PM-5 PM' })
+], []);
+assert.strictEqual(sixHourRest.critical.length, 0);
+assert.strictEqual(kinds(sixHourRest, 'rest')[0].text, 'Morgan Ellis · Sat 12/5–Sun 12/6 — Tight turnaround (6h rest): Chevron 10 PM-6 AM then OutRun 12 PM-5 PM');
+
+var exactEight = S.inspectSchedule([
+  asg({ id: 'day', employee: 'Jordan Hale', date: '2026-11-30', start: '05:00', end: '13:00', store: 'Thomasville OutRun', shiftName: '5 AM-1 PM' })
+], [{ id: 'open1', store: 'Thomasville Chevron', date: '2026-11-30', shiftName: '6 AM-2 PM' }], { 'Jordan Hale': 'cashier' });
+assert.strictEqual(exactEight.ok, true);
+assert.strictEqual(exactEight.critical.length, 0);
+assert.strictEqual(exactEight.warnings.length, 0);
+assert.strictEqual(exactEight.openShifts.length, 1);
+assert.strictEqual(exactEight.openShifts[0].text, 'Chevron · Mon 11/30 · 6 AM-2 PM');
+
+var longDay = S.inspectSchedule([
+  asg({ id: 'morn', employee: 'Jonathan Cowan', date: '2026-11-30', start: '08:00', end: '16:00', kind: 'manager', manager: true, shiftName: 'Manager' }),
+  asg({ id: 'eve', employee: 'Jonathan Cowan', date: '2026-11-30', start: '17:00', end: '19:00', store: 'Thomasville OutRun', shiftName: '5 PM-7 PM', manager: true })
+], []);
+assert.strictEqual(longDay.critical.length, 0);
+assert.strictEqual(kinds(longDay, 'overtime').length, 0);
+assert.strictEqual(kinds(longDay, 'long-day').length, 1);
+assert.strictEqual(kinds(longDay, 'long-day')[0].dayMs, 10 * 3600000);
+assert.strictEqual(kinds(longDay, 'long-day')[0].text, 'Jonathan Cowan · Mon 11/30 — 10h scheduled this day (over 8h): Manager 8 AM–4 PM & OutRun 5 PM-7 PM');
+assert.deepStrictEqual(kinds(longDay, 'long-day')[0].cellIds.slice().sort(), ['eve', 'morn']);
+assert.strictEqual(kinds(longDay, 'rest').length, 1);
+assert.strictEqual(kinds(longDay, 'rest')[0].gapMs, 3600000);
+
+var daysOt = ['2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'];
+var otBlocks = daysOt.map(function (dt, idx) {
+  return asg({ id: 'd' + idx, employee: 'Avery Brooks', date: dt, start: '06:00', end: '14:00', store: 'Thomasville Chevron', shiftName: '6 AM-2 PM' });
+});
+otBlocks.push(asg({ id: 'salary', employee: 'Avery Brooks', date: '2026-11-30', start: '17:00', end: '19:00', store: 'Thomasville OutRun', shiftName: '5 PM-7 PM', manager: true }));
+var ot = S.inspectSchedule(otBlocks, [], { 'Avery Brooks': 'cashier' });
+assert.strictEqual(kinds(ot, 'overtime').length, 1);
+assert.strictEqual(kinds(ot, 'overtime')[0].weekMs, 48 * 3600000);
+assert.deepStrictEqual(kinds(ot, 'overtime')[0].cellIds, ['d5']);
+assert.ok(kinds(ot, 'overtime')[0].text.indexOf('48h this week (8h over 40)') >= 0);
+assert.ok(kinds(ot, 'overtime')[0].text.indexOf('35 to 40') >= 0);
+
+var exactlyForty = daysOt.slice(0, 5).map(function (dt, idx) {
+  return asg({ id: 'e' + idx, employee: 'Casey Patel', date: dt, start: '06:00', end: '14:00', store: 'Thomasville Chevron', shiftName: '6 AM-2 PM' });
+});
+assert.strictEqual(kinds(S.inspectSchedule(exactlyForty, [], { 'Casey Patel': 'cashier' }), 'overtime').length, 0);
+
+var salaryWeek = [];
+S.rangeDays('2026-11-30', '2026-12-06').forEach(function (dt, idx) {
+  salaryWeek.push(asg({ id: 's' + idx, employee: 'Jonathan Cowan', date: dt, start: '08:00', end: '16:00', kind: 'manager', manager: true, shiftName: 'Manager' }));
+});
+var salaryReport = S.inspectSchedule(salaryWeek, [], { 'Jonathan Cowan': 'manager' });
+assert.strictEqual(kinds(salaryReport, 'overtime').length, 0);
+assert.strictEqual(salaryReport.ok, true);
+
+var badCall = S.inspectSchedule([
+  asg({ id: 'bad', employee: 'Quinn Adams', date: '2026-12-05', start: '', end: '', store: 'Thomasville Chevron', shiftName: 'On-call 1', oncall: true, kind: 'oncall' }),
+  asg({ id: 'zero', employee: 'Quinn Adams', date: '2026-12-06', start: '08:00', end: '08:00', store: 'Thomasville OutRun', shiftName: 'On-call 2', oncall: true, kind: 'oncall' })
+], []);
+assert.strictEqual(badCall.critical.length, 2);
+assert.ok(badCall.critical.every(function (item) { return item.kind === 'invalid-oncall'; }));
+assert.strictEqual(badCall.critical[0].text, 'Quinn Adams · Sat 12/5 — On-call needs a valid From and To: Chevron On-Call');
+
+var goodNightCall = S.inspectSchedule([
+  asg({ id: 'nightcall', employee: 'Quinn Adams', date: '2026-11-30', start: '22:00', end: '06:00', store: 'Thomasville Chevron', shiftName: 'On-call 1', oncall: true, kind: 'oncall' })
+], []);
+assert.strictEqual(goodNightCall.ok, true);
+
+var clean = [];
+S.rangeDays('2026-11-30', '2026-12-06').forEach(function (dt, idx) {
+  clean.push(asg({ id: 'c' + idx, employee: 'Casey Patel', date: dt, start: '12:00', end: '17:00', store: 'Thomasville OutRun', shiftName: '12 PM-5 PM' }));
+});
+var cleanReport = S.inspectSchedule(clean, [
+  { id: 'g1', store: 'Thomasville Chevron', date: '2026-11-30', shiftName: '6 AM-2 PM' }
+], { 'Casey Patel': 'cashier' });
+assert.strictEqual(cleanReport.ok, true);
+assert.strictEqual(cleanReport.critical.length, 0);
+assert.strictEqual(cleanReport.warnings.length, 0);
+assert.strictEqual(cleanReport.openShifts.length, 1);
+
 console.log('schedule.test.js ok');

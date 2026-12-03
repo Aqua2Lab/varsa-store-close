@@ -347,6 +347,159 @@ async function main() {
   assert.ok(drewText.indexOf('4 PM-12 AM') >= 0, drewText);
   assert.ok(drewText.indexOf('7 PM-12 AM') >= 0, drewText);
 
+  var fitPage = await context.newPage();
+  fitPage.on('dialog', function (dialog) { dialog.accept(); });
+  watch(fitPage, errors);
+  await fitPage.setViewportSize({ width: 1280, height: 800 });
+  await fitPage.goto(base + 'schedule.html?demo=1');
+  await fitPage.evaluate(function () { localStorage.clear(); });
+  await fitPage.reload();
+  await fitPage.waitForSelector('#conflictsCard .conflict-item, #conflictsCard .conflict-pill');
+  await fitPage.waitForSelector('#weekHours tr[data-employee="Jordan Hale"]');
+
+  function gridFit() {
+    return fitPage.evaluate(function () {
+      var page = document.documentElement;
+      var grids = Array.prototype.map.call(document.querySelectorAll('.tblwrap'), function (el) {
+        if (!el.querySelector('table.gridweek')) return null;
+        var table = el.querySelector('table.gridweek');
+        return {
+          id: (el.closest('section') && el.closest('section').id) || '',
+          scrollWidth: el.scrollWidth,
+          clientWidth: el.clientWidth,
+          tableWidth: Math.round(table.getBoundingClientRect().width)
+        };
+      }).filter(Boolean);
+      return {
+        viewport: window.innerWidth + 'x' + window.innerHeight,
+        pageScroll: page.scrollWidth,
+        pageClient: page.clientWidth,
+        grids: grids
+      };
+    });
+  }
+  function assertFit(info) {
+    assert.ok(info.pageScroll <= info.pageClient, 'page scrolls horizontally at ' + info.viewport + ': ' + info.pageScroll + ' > ' + info.pageClient);
+    assert.ok(info.grids.length >= 3, 'expected Chevron, OutRun, and manager grids');
+    info.grids.forEach(function (grid) {
+      assert.ok(grid.scrollWidth <= grid.clientWidth, grid.id + ' scrolls at ' + info.viewport + ': ' + grid.scrollWidth + ' > ' + grid.clientWidth + ' table ' + grid.tableWidth);
+    });
+  }
+  var fit1280 = await gridFit();
+  assertFit(fit1280);
+  console.log('grid fit 1280x800 ' + JSON.stringify(fit1280));
+  var nameFit = await fitPage.evaluate(function () {
+    var sel = document.querySelector('select[data-shift-role="manager"]');
+    var opt = sel.options[sel.selectedIndex];
+    var cs = getComputedStyle(sel);
+    var canvas = document.createElement('canvas');
+    var ctx = canvas.getContext('2d');
+    ctx.font = cs.font;
+    var pad = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight) + parseFloat(cs.borderLeftWidth) + parseFloat(cs.borderRightWidth);
+    return { text: opt.text, textW: ctx.measureText(opt.text).width, inner: sel.clientWidth - pad };
+  });
+  assert.ok(nameFit.text.indexOf('Jonathan Cowan') >= 0, nameFit.text);
+  assert.ok(nameFit.textW <= nameFit.inner + 1, 'manager name clipped: ' + JSON.stringify(nameFit));
+  await fitPage.setViewportSize({ width: 1440, height: 900 });
+  var fit1440 = await gridFit();
+  assertFit(fit1440);
+  console.log('grid fit 1440x900 ' + JSON.stringify(fit1440));
+  await fitPage.setViewportSize({ width: 1280, height: 800 });
+
+  function slotCell(store, shift, index) {
+    return fitPage.locator('td[data-slot^="' + store + '|"][data-slot$="|' + shift + '"]').nth(index);
+  }
+  var panelText = await fitPage.locator('#conflictsCard').innerText();
+  assert.ok(panelText.indexOf('Avery Brooks') >= 0, panelText);
+  assert.ok(panelText.indexOf('Double-booked') >= 0, panelText);
+  assert.ok(panelText.indexOf('5 AM-1 PM') >= 0 && panelText.indexOf('6 AM-2 PM') >= 0, panelText);
+  assert.ok((await slotCell('Thomasville OutRun', '5 AM-1 PM', 3).getAttribute('class')).indexOf('conflict-critical') >= 0);
+  assert.ok((await slotCell('Thomasville Chevron', '6 AM-2 PM', 3).getAttribute('class')).indexOf('conflict-critical') >= 0);
+  var thuFlags = await slotCell('Thomasville OutRun', '5 AM-1 PM', 3).locator('.cell-flag').allInnerTexts();
+  assert.ok(thuFlags.indexOf('Conflict') >= 0, thuFlags.join(','));
+  assert.ok(thuFlags.some(function (flag) { return flag.indexOf('day') >= 0; }), thuFlags.join(','));
+  assert.ok((await slotCell('Thomasville OutRun', '5 AM-1 PM', 3).getAttribute('title')).indexOf('overlap') >= 0);
+  assert.ok((await slotCell('Thomasville OutRun', '5 AM-1 PM', 0).getAttribute('class') || '').indexOf('conflict-') < 0);
+
+  var mgrMon = fitPage.locator('#managerSchedule td[data-slot$="|shift"]').nth(0);
+  var eveMon = slotCell('Thomasville OutRun', '5 PM-7 PM', 0);
+  assert.ok((await mgrMon.getAttribute('class')).indexOf('conflict-warn') >= 0);
+  assert.ok((await eveMon.getAttribute('class')).indexOf('conflict-warn') >= 0);
+  assert.ok((await mgrMon.getAttribute('class')).indexOf('conflict-critical') < 0);
+  var dayFlags = await mgrMon.locator('.cell-flag').allInnerTexts();
+  assert.ok(dayFlags.indexOf('10h day') >= 0, dayFlags.join(','));
+  assert.ok((await mgrMon.getAttribute('title')).indexOf('over 8h') >= 0);
+
+  var friFlags = await slotCell('Thomasville Chevron', '6 AM-2 PM', 4).locator('.cell-flag').allInnerTexts();
+  assert.ok(friFlags.some(function (flag) { return flag.indexOf('wk') >= 0; }), friFlags.join(','));
+  assert.ok((await slotCell('Thomasville Chevron', '6 AM-2 PM', 4).getAttribute('title')).indexOf('over 40') >= 0);
+  assert.ok((await fitPage.locator('#weekHours tr[data-employee="Avery Brooks"]').getAttribute('class')).indexOf('hrs-over') >= 0);
+  assert.strictEqual(await workMin(fitPage, 'Jonathan Cowan'), 0);
+
+  await fitPage.locator('#conflictsCard button.conflict-item', { hasText: 'Avery Brooks' }).first().click();
+  assert.ok(await fitPage.locator('td.conflict-flash').count() >= 1);
+
+  await shiftSelect(fitPage, 'Thomasville Chevron', '2 PM-10 PM', 0).selectOption('Casey Patel');
+  panelText = await fitPage.locator('#conflictsCard').innerText();
+  assert.ok(panelText.indexOf('Casey Patel') >= 0 && panelText.indexOf('3h overlap') >= 0, panelText);
+  assert.ok(panelText.indexOf('12 PM-5 PM') >= 0 && panelText.indexOf('2 PM-10 PM') >= 0, panelText);
+  assert.ok((await slotCell('Thomasville OutRun', '12 PM-5 PM', 0).getAttribute('class')).indexOf('conflict-critical') >= 0);
+  assert.ok((await slotCell('Thomasville Chevron', '2 PM-10 PM', 0).getAttribute('class')).indexOf('conflict-critical') >= 0);
+
+  await shiftSelect(fitPage, 'Thomasville Chevron', '10 PM-6 AM', 0).selectOption('Jordan Hale');
+  panelText = await fitPage.locator('#conflictsCard').innerText();
+  assert.ok(panelText.indexOf('Jordan Hale') >= 0 && panelText.indexOf('1h overlap') >= 0, panelText);
+  assert.ok(panelText.indexOf('10 PM-6 AM') >= 0 && panelText.indexOf('5 AM-1 PM') >= 0, panelText);
+  assert.ok((await slotCell('Thomasville Chevron', '10 PM-6 AM', 0).getAttribute('class')).indexOf('conflict-critical') >= 0);
+  assert.ok((await slotCell('Thomasville OutRun', '5 AM-1 PM', 1).getAttribute('class')).indexOf('conflict-critical') >= 0);
+
+  await shiftSelect(fitPage, 'Thomasville OutRun', '5 AM-1 PM', 6).selectOption('Drew Singh');
+  panelText = await fitPage.locator('#conflictsCard').innerText();
+  assert.ok(panelText.indexOf('Drew Singh') >= 0 && panelText.indexOf('5h rest') >= 0, panelText);
+  assert.ok(panelText.indexOf('7 PM-12 AM') >= 0, panelText);
+  assert.ok((await slotCell('Thomasville OutRun', '7 PM-12 AM', 5).getAttribute('class')).indexOf('conflict-warn') >= 0);
+  assert.ok((await slotCell('Thomasville OutRun', '5 AM-1 PM', 6).getAttribute('class')).indexOf('conflict-warn') >= 0 || (await slotCell('Thomasville OutRun', '5 AM-1 PM', 6).getAttribute('class')).indexOf('conflict-critical') >= 0);
+
+  await shiftSelect(fitPage, 'Thomasville Chevron', 'On-call 2', 0).selectOption('Riley Nguyen');
+  panelText = await fitPage.locator('#conflictsCard').innerText();
+  assert.ok(panelText.indexOf('On-call needs a valid From and To') >= 0, panelText);
+  assert.ok((await slotCell('Thomasville Chevron', 'On-call 2', 0).getAttribute('class')).indexOf('conflict-critical') >= 0);
+  assert.ok((await slotCell('Thomasville Chevron', 'On-call 2', 0).locator('.cell-flag').allInnerTexts()).indexOf('On-call') >= 0);
+
+  var prompts = [];
+  fitPage.removeAllListeners('dialog');
+  fitPage.on('dialog', function (dialog) {
+    prompts.push(dialog.message());
+    if (prompts.length === 1) dialog.dismiss();
+    else dialog.accept();
+  });
+  await fitPage.locator('button[data-act="save"]').click();
+  assert.strictEqual(prompts.length, 1);
+  assert.ok(/impossible conflict/.test(prompts[0]), prompts[0]);
+  assert.ok(/\d+/.test(prompts[0]), prompts[0]);
+  assert.strictEqual(await fitPage.locator('#toast.show').count(), 0);
+  assert.strictEqual(await shiftSelect(fitPage, 'Thomasville Chevron', '2 PM-10 PM', 0).inputValue(), 'Casey Patel');
+  await fitPage.locator('button[data-act="save"]').click();
+  await fitPage.waitForFunction(function () {
+    var toast = document.getElementById('toast');
+    return toast && toast.classList.contains('show') && toast.textContent.indexOf('demo') >= 0;
+  });
+
+  await fitPage.evaluate(function () {
+    function fire(el) {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    document.querySelectorAll('select[data-k], select[data-mgr]').forEach(function (el) { el.value = ''; fire(el); });
+    document.querySelectorAll('input[type="time"], input[data-f="notes"]').forEach(function (el) { el.value = ''; fire(el); });
+    document.querySelectorAll('select[data-k$="|12 PM-5 PM"]').forEach(function (el) { el.value = 'Casey Patel'; fire(el); });
+  });
+  await fitPage.waitForSelector('#conflictsCard .conflict-pill');
+  assert.strictEqual(await fitPage.locator('#conflictsCard .conflict-pill').innerText(), 'No schedule conflicts');
+  assert.strictEqual(await fitPage.locator('td.conflict-critical, td.conflict-warn').count(), 0);
+  assert.strictEqual(await workMin(fitPage, 'Casey Patel'), 35 * 60);
+  assert.ok((await fitPage.locator('#conflictsCard').innerText()).indexOf('open shift') >= 0);
+
   assert.deepStrictEqual(errors, []);
   await browser.close();
   server.close();
