@@ -44,13 +44,13 @@
     'Thomasville Chevron': [
       { name: '6 AM-2 PM', start: '06:00', end: '14:00', managerOnly: false },
       { name: '2 PM-10 PM', start: '14:00', end: '22:00', managerOnly: false },
-      { name: '10 PM-6 AM', start: '22:00', end: '06:00', managerOnly: false }
+      { name: '10 PM-6 AM', start: '22:00', end: '06:00', managerOnly: false },
+      { name: '5 PM-10 PM', start: '17:00', end: '22:00', managerOnly: false }
     ],
     'Thomasville OutRun': [
       { name: '5 AM-1 PM', start: '05:00', end: '13:00', managerOnly: false },
-      { name: '12 PM-5 PM', start: '12:00', end: '17:00', managerOnly: false },
-      { name: '5 PM-7 PM', start: '17:00', end: '19:00', managerOnly: true },
-      { name: '7 PM-12 AM', start: '19:00', end: '00:00', managerOnly: false }
+      { name: '1 PM-9 PM', start: '13:00', end: '21:00', managerOnly: false },
+      { name: '9 AM-1 PM', start: '09:00', end: '13:00', managerOnly: false }
     ]
   };
 
@@ -708,11 +708,11 @@
     });
     addReq('allisonwatkins2394@gmail.com', slot('2026-12-07', out, '5 AM-1 PM'), 'primary', 'submitted', '2026-12-02T14:00:00', 0);
     addReq('allisonwatkins2394@gmail.com', slot('2026-12-08', chev, '10 PM-6 AM'), 'primary', 'submitted', '2026-12-02T14:05:00', 0);
-    addReq('lissimone700@gmail.com', slot('2026-12-12', out, '12 PM-5 PM'), 'primary', 'submitted', '2026-12-02T14:10:00', 0);
-    addReq('triceboykin85@gmail.com', slot('2026-12-12', out, '12 PM-5 PM'), 'backup', 'submitted', '2026-12-02T14:20:00', 1);
-    addReq('porshia_robinson10@yahoo.com', slot('2026-12-12', out, '12 PM-5 PM'), 'backup', 'submitted', '2026-12-02T14:30:00', 2);
+    addReq('lissimone700@gmail.com', slot('2026-12-12', out, '1 PM-9 PM'), 'primary', 'submitted', '2026-12-02T14:10:00', 0);
+    addReq('triceboykin85@gmail.com', slot('2026-12-12', out, '1 PM-9 PM'), 'backup', 'submitted', '2026-12-02T14:20:00', 1);
+    addReq('porshia_robinson10@yahoo.com', slot('2026-12-12', out, '1 PM-9 PM'), 'backup', 'submitted', '2026-12-02T14:30:00', 2);
     ['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11'].forEach(function (date) {
-      addReq('danellj22@gmail.com', slot(date, out, '5 PM-7 PM'), 'primary', 'approved', date + 'T16:00:00', 0);
+      addReq('danellj22@gmail.com', slot(date, out, '9 AM-1 PM'), 'primary', 'approved', date + 'T16:00:00', 0);
     });
     db.punches = [
       punch('miraclemcrae001@gmail.com', 'Miracle McRae', '2026-11-30', chev, '6:00 AM', '2:00 PM', 8, 'OK'),

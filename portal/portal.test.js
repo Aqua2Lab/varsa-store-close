@@ -167,8 +167,8 @@ week.slots.forEach(function (s) {
   if (s.store === 'Thomasville Chevron') chevronNames[s.name] = s.start + '-' + s.end;
   if (s.store === 'Thomasville OutRun') outNames[s.name] = s.start + '-' + s.end + (s.managerOnly ? ' manager' : '');
 });
-assert.deepStrictEqual(chevronNames, { '6 AM-2 PM': '06:00-14:00', '2 PM-10 PM': '14:00-22:00', '10 PM-6 AM': '22:00-06:00' });
-assert.deepStrictEqual(outNames, { '5 AM-1 PM': '05:00-13:00', '12 PM-5 PM': '12:00-17:00', '5 PM-7 PM': '17:00-19:00 manager', '7 PM-12 AM': '19:00-00:00' });
+assert.deepStrictEqual(chevronNames, { '6 AM-2 PM': '06:00-14:00', '2 PM-10 PM': '14:00-22:00', '10 PM-6 AM': '22:00-06:00', '5 PM-10 PM': '17:00-22:00' });
+assert.deepStrictEqual(outNames, { '5 AM-1 PM': '05:00-13:00', '1 PM-9 PM': '13:00-21:00', '9 AM-1 PM': '09:00-13:00' });
 
 var a = person('cashier', 'a@example.com', 'A Cashier');
 var b = person('cashier', 'b@example.com', 'B Cashier');
@@ -188,8 +188,9 @@ assert.ok(early.error.indexOf('booking window') >= 0);
 var edge = P.submitPicks(week.slots, [], a, [{ slotId: slot.id, mode: 'primary' }], week, '2026-12-04T23:59');
 assert.strictEqual(edge.ok, true);
 
-var mgrSlot = findSlot(week, '2026-12-07', '5 PM-7 PM', 'OutRun');
-var mgrTry = P.submitPicks(week.slots, [], a, [{ slotId: mgrSlot.id, mode: 'primary' }], week, now);
+var mgrBase = findSlot(week, '2026-12-07', '9 AM-1 PM', 'OutRun');
+var mgrSlot = Object.assign({}, mgrBase, { id: mgrBase.id + '|manager-cover', name: 'Manager cover', managerOnly: true, cashierEligible: false });
+var mgrTry = P.submitPicks(week.slots.concat([mgrSlot]), [], a, [{ slotId: mgrSlot.id, mode: 'primary' }], week, now);
 assert.strictEqual(mgrTry.ok, false);
 assert.ok(codes(mgrTry).indexOf('manager_only') >= 0);
 assert.strictEqual(mgrTry.requests.length, 0);
@@ -246,11 +247,11 @@ var past = P.buildWeek('2026-11-16');
 assert.strictEqual(P.patchWeek(past, { status: 'open' }, 'admin', now).ok, false);
 var drafted = P.buildWeek('2026-12-21');
 var renamed = P.patchWeek(drafted, {
-  slots: drafted.slots.map(function (s) { return s.name === '7 PM-12 AM' && s.date === '2026-12-21' ? Object.assign({}, s, { end: '23:00', name: '7 PM-11 PM' }) : s; })
+  slots: drafted.slots.map(function (s) { return s.name === '1 PM-9 PM' && s.date === '2026-12-21' ? Object.assign({}, s, { end: '20:00', name: '1 PM-8 PM' }) : s; })
 }, 'admin', now);
 assert.strictEqual(renamed.ok, true, renamed.error);
-assert.ok(renamed.week.slots.some(function (s) { return s.name === '7 PM-11 PM' && s.end === '23:00'; }));
-assert.ok(drafted.slots.some(function (s) { return s.name === '7 PM-12 AM' && s.end === '00:00'; }));
+assert.ok(renamed.week.slots.some(function (s) { return s.name === '1 PM-8 PM' && s.end === '20:00'; }));
+assert.ok(drafted.slots.some(function (s) { return s.name === '1 PM-9 PM' && s.end === '21:00'; }));
 
 var review = P.patchWeek(opened.week, { status: 'review' }, 'admin', now);
 var locked = P.patchWeek(review.week, { status: 'locked' }, 'admin', now);
@@ -278,7 +279,7 @@ assert.ok(codes(P.validateAssignment(wedEarly, held, allison)).indexOf('rest_gap
 assert.strictEqual(P.validateAssignment(wedLate, held, allison).ok, true);
 assert.strictEqual(P.sumWeekHours(held, '2026-12-07'), 16);
 assert.strictEqual(P.sumWeekHours(P.heldShifts(db.requests, slots, miracle.email), '2026-12-07'), 32);
-var sat = findSlot(current, '2026-12-12', '12 PM-5 PM', 'OutRun');
+var sat = findSlot(current, '2026-12-12', '1 PM-9 PM', 'OutRun');
 assert.deepStrictEqual(P.activeBackups(db.requests, sat.id).map(function (r) { return r.name; }), ['Latrice Boykin', 'Porshia Robinson']);
 var proposal = P.proposeEdit(slots, db.requests, db.people.filter(function (p) { return p.name === 'Jonathan Cowan'; })[0], P.activePrimary(db.requests, wedLate.id) ? '' : db.requests[0].id, allison, 'cover', now);
 assert.strictEqual(P.can('cashier', 'review.propose'), false);
