@@ -4,7 +4,10 @@
   var CL = window.AUDIT_CHECKLIST;
   var Fmt = window.AuditFormat;
   var icon = window.AuditIcons;
-  var state = { screen: 'home', audits: [], audit: null, items: [], answers: {}, index: 0, selected: '', urls: {} };
+  var state = {
+    screen: 'home', audits: [], audit: null, items: [], answers: {}, index: 0, selected: '', urls: {},
+    cashierChoice: '', cashierOther: '', recentCashiers: [], editingCashier: false
+  };
   var noteTimer = null;
   var busy = false;
 
@@ -105,6 +108,7 @@
       startedAt: audit.startedAt, finishedAt: audit.finishedAt || '', status: audit.status,
       deadline: audit.deadline, ok: audit.ok || 0, issues: audit.issues || 0, fixed: audit.fixed || 0,
       answered: audit.answered || 0, total: audit.total || 0, currentItem: audit.currentItem || '',
+      cashier: audit.cashier || '',
       updatedAt: audit.updatedAt
     };
     if (audit.status === 'complete' && audit.score != null && audit.score !== '') body.score = audit.score;
@@ -278,10 +282,63 @@
         '<span class="store-ic">' + icon('store') + '</span><span style="flex:1"><b>' + Fmt.esc(store.name) + '</b><span>' + Fmt.esc(sub) + '</span></span>' +
         (active ? '' : icon('chevron')) + '</button>';
     });
-    var startOff = !state.selected || open.some(function (a) { return a.store === state.selected; });
+    if (state.selected && !open.some(function (a) { return a.store === state.selected; })) {
+      html += cashierField('cashierPick', 'cashierOther', state.selected, state.cashierChoice, state.cashierOther);
+    }
+    var startOff = !canStart();
     html += '<div class="stack-bottom"><button class="btn navy" type="button" id="startBtn" data-act="start"' + (startOff ? ' disabled' : '') + '>Start audit</button>' +
+      '<a class="back-link" href="myscores.html">My scores</a>' +
       '<div class="foot-note">' + icon('cloud') + ' Every answer saves automatically as you go</div></div></div>';
     return html;
+  }
+
+  function canStart() {
+    if (!state.selected) return false;
+    if (state.audits.some(function (audit) { return audit.store === state.selected && audit.status === 'in_progress'; })) return false;
+    return !!chosenCashier();
+  }
+
+  function chosenCashier() {
+    if (state.cashierChoice === '__other') return String(state.cashierOther || '').trim();
+    return String(state.cashierChoice || '').trim();
+  }
+
+  function cashierField(selectId, otherId, storeName, choice, other) {
+    var names = Fmt.cashiersFor(CL, storeName, state.recentCashiers);
+    var html = '<div class="label">Cashier on previous shift</div><select id="' + selectId + '" class="assign">' +
+      '<option value="">Choose</option>';
+    names.forEach(function (name) {
+      html += '<option value="' + Fmt.esc(name) + '"' + (choice === name ? ' selected' : '') + '>' + Fmt.esc(name) + '</option>';
+    });
+    html += '<option value="__other"' + (choice === '__other' ? ' selected' : '') + '>Other</option></select>';
+    html += '<input id="' + otherId + '" class="cmt" placeholder="Type the cashier\'s name"' + (choice === '__other' ? '' : ' hidden') + ' value="' + Fmt.esc(other || '') + '">';
+    return html;
+  }
+
+  function rememberCashier(name) {
+    var text = String(name || '').trim();
+    if (!text) return Promise.resolve();
+    var known = Fmt.cashiersFor(CL, state.selected || (state.audit && state.audit.store), []);
+    if (known.indexOf(text) !== -1) return Promise.resolve();
+    var recent = state.recentCashiers.filter(function (item) { return item !== text; });
+    recent.unshift(text);
+    state.recentCashiers = recent.slice(0, 8);
+    return AuditDB.meta('recentCashiers', state.recentCashiers);
+  }
+
+  function saveCashier(name) {
+    if (!state.audit || !name) return Promise.resolve();
+    state.audit.cashier = name;
+    state.audit.updatedAt = new Date().toISOString();
+    return rememberCashier(name).then(function () {
+      return AuditDB.put('audits', state.audit);
+    }).then(function () {
+      return AuditSync.enqueue({
+        dedupeKey: 'audit:' + state.audit.id,
+        kind: 'answer',
+        payload: { action: 'save', audit: auditBody(state.audit), answer: null }
+      });
+    });
   }
 
   function progressHead(item) {
@@ -441,8 +498,13 @@
     var timing = Fmt.onTimeState(view.finishedAt, view.date, view.deadline);
     var timingLabel = timing === 'late' ? 'Late' : 'On time';
     var timingColor = timing === 'late' ? Fmt.SCORE_AMBER : Fmt.SCORE_GREEN;
+    var savedCashier = Fmt.cashierLabel(state.audit.cashier) === 'Not recorded' ? '' : String(state.audit.cashier || '').trim();
+    var names = Fmt.cashiersFor(CL, state.audit.store, state.recentCashiers);
+    var custom = state.editingCashier || (savedCashier && names.indexOf(savedCashier) === -1);
     var html = '<div class="screen" data-screen="summary" data-ready="1" data-item="summary">' +
       '<div class="store-chip">' + Fmt.esc(state.audit.store + ' · ' + Fmt.formatShort(state.audit.date)) + '</div>' +
+      '<div class="small" style="font-weight:800;margin-top:8px">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit.cashier)) + '</div>' +
+      cashierField('cashierEdit', 'cashierOtherEdit', state.audit.store, custom ? '__other' : savedCashier, state.editingCashier ? (state.cashierOther || '') : (custom ? savedCashier : '')) +
       ringHtml(scored) +
       '<div class="stats score-stats">' +
       '<div class="stat" style="border-color:' + Fmt.SCORE_GREEN + '"><b style="color:' + Fmt.SCORE_GREEN + '">' + counts.ok + '</b><span>OK</span></div>' +
@@ -458,6 +520,7 @@
     });
     html += '<div class="stack-bottom gap"><button class="btn green" type="button" id="submitBtn" data-act="submit">' + icon('check') + ' Submit audit</button>' +
       '<button class="btn wa" type="button" data-act="share">' + icon('wa') + ' Share summary to WhatsApp</button>' +
+      '<a class="btn outline" href="myscores.html">My scores</a>' +
       '<button class="back-link" type="button" data-act="back">‹ Back to questions</button></div></div>';
     return html;
   }
@@ -603,6 +666,7 @@
       carryApplied: false,
       ok: 0, issues: 0, fixed: 0, answered: 0, total: 0,
       currentItem: '',
+      cashier: chosenCashier(),
       updatedAt: now
     };
     state.audit = audit;
@@ -611,7 +675,9 @@
     state.index = 0;
     state.screen = 'question';
     state.audit.total = state.items.length;
-    return AuditDB.put('audits', audit).then(function () {
+    return rememberCashier(audit.cashier).then(function () {
+      return AuditDB.put('audits', audit);
+    }).then(function () {
       return AuditSync.enqueue({
         dedupeKey: 'audit:' + audit.id,
         kind: 'answer',
@@ -699,10 +765,16 @@
     var el = event.target.closest('[data-act]');
     if (!el) return;
     var act = el.getAttribute('data-act');
-    if (act === 'store') { state.selected = el.getAttribute('data-store'); paint(); return; }
+    if (act === 'store') {
+      state.selected = el.getAttribute('data-store');
+      var allowed = Fmt.cashiersFor(CL, state.selected, state.recentCashiers);
+      if (state.cashierChoice !== '__other' && allowed.indexOf(state.cashierChoice) === -1) state.cashierChoice = '';
+      paint();
+      return;
+    }
     if (act === 'start') {
       var store = Fmt.storeByName(CL, state.selected);
-      if (store) startAudit(store);
+      if (store && canStart()) startAudit(store);
       return;
     }
     if (act === 'resume') {
@@ -742,6 +814,20 @@
   }
 
   function onInput(event) {
+    if (event.target.id === 'cashierOther') {
+      state.cashierOther = event.target.value;
+      var startBtn = $('startBtn');
+      if (startBtn) startBtn.disabled = !canStart();
+      return;
+    }
+    if (event.target.id === 'cashierOtherEdit') {
+      state.cashierOther = event.target.value;
+      var typed = String(state.cashierOther || '').trim();
+      if (!typed) return;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(function () { saveCashier(typed); }, 400);
+      return;
+    }
     var item = itemNow();
     if (!item) return;
     var answer = answerNow(item);
@@ -804,12 +890,25 @@
       AuditSync.onStatus(chrome);
       prefetch();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+      return AuditDB.meta('recentCashiers');
+    }).then(function (recent) {
+      state.recentCashiers = recent || [];
       return AuditDB.meta('session');
     }).then(function (session) {
       $('screen').addEventListener('click', onClick);
       $('screen').addEventListener('input', onInput);
       $('screen').addEventListener('change', function (event) {
         if (event.target.id === 'cam' || event.target.id === 'lib') onFile(event.target.files && event.target.files[0]);
+        if (event.target.id === 'cashierPick') {
+          state.cashierChoice = event.target.value;
+          if (state.cashierChoice !== '__other') state.cashierOther = '';
+          paint();
+        }
+        if (event.target.id === 'cashierEdit') {
+          if (event.target.value === '__other') { state.editingCashier = true; paint(); return; }
+          state.editingCashier = false;
+          if (event.target.value) saveCashier(event.target.value).then(paint);
+        }
       });
       $('homeBtn').addEventListener('click', goHome);
       if (session && session.screen && session.screen !== 'home' && session.auditId) {

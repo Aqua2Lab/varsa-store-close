@@ -35,8 +35,24 @@
       'vendor-sign'
     ],
     stores: [
-      { id: 'chevron', name: 'Thomasville Chevron', deadline: '12:00', deadlineLabel: '12:00 PM', pumps: 8, coolerDoors: 12 },
-      { id: 'outrun', name: 'Thomasville OutRun', deadline: '10:00', deadlineLabel: '10:00 AM', pumps: 8, coolerDoors: 12 }
+      {
+        id: 'chevron',
+        name: 'Thomasville Chevron',
+        deadline: '12:00',
+        deadlineLabel: '12:00 PM',
+        pumps: 8,
+        coolerDoors: 12,
+        cashiers: ['Avery Brooks', 'Riley Nguyen', 'Morgan Ellis']
+      },
+      {
+        id: 'outrun',
+        name: 'Thomasville OutRun',
+        deadline: '10:00',
+        deadlineLabel: '10:00 AM',
+        pumps: 8,
+        coolerDoors: 12,
+        cashiers: ['Jordan Hale', 'Casey Patel', 'Drew Singh', 'Quinn Adams']
+      }
     ],
     sections: [
       {

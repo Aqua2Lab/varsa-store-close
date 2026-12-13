@@ -190,6 +190,7 @@
       html += '<div class="big-score" style="color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + (scored.score == null ? '–' : scored.score) + '</div>';
       if (scored.soFar) html += '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';font-weight:700">so far</div>';
       html += '<div class="small muted" style="margin-top:2px">' + (audit.ok || 0) + ' OK · ' + (audit.fixed || 0) + ' fixed · ' + (audit.issues || 0) + ' not OK</div>';
+      html += '<div class="small muted" style="margin-top:2px">Cashier: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + '</div>';
       if (finished(audit)) {
         var st = Fmt.onTimeState(audit.finishedAt, audit.date, audit.deadline || (store && store.deadline));
         html += '<div style="margin-top:6px"><span class="pill ' + (st === 'late' ? 'late' : 'done') + '">' + icon('check') + ' Done · ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) + '</span></div>';

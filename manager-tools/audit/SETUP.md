@@ -17,9 +17,10 @@ Leave the Cashier Post Audit page and its script alone. That script is for a dif
 | Photo folder | Varsa Store Audit Photos TEST | Varsa Store Audit Photos |
 | Phone link | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/ | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/ |
 | Review link (2 PM, asks for a PIN) | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/review.html | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/review.html |
+| My scores (Jonathan's PIN) | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/myscores.html | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/myscores.html |
 | File that gets the web address | `manager-tools/audit-test/env.js` | `manager-tools/audit/env.js` |
 
-The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meeting.
+The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meeting. My scores is on his home screen and uses a different PIN.
 
 ## Steps
 
@@ -32,7 +33,7 @@ The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meet
 6. Open the spreadsheet. Click **Extensions → Apps Script**.
 7. Delete the sample code in the editor (`function myFunction`).
 8. Open `manager-tools/audit-shared/Code.gs` from this project. Select all of it, copy, and paste it into the script editor. Click the save icon.
-9. Click the gear (**Project Settings**). Under **Script properties**, click **Add script property** four times:
+9. Click the gear (**Project Settings**). Under **Script properties**, click **Add script property** five times:
 
    | Property | Value |
    |---|---|
@@ -40,8 +41,9 @@ The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meet
    | DRIVE_FOLDER_ID | the folder id from step 5 |
    | REVIEW_PIN | a 4-digit PIN you choose for the 2 PM review |
    | MANAGER_PIN | a different 4-digit PIN for Varun and Sanchari's manager approval |
+   | JONATHAN_PIN | a different 4-digit PIN for Jonathan's My scores page |
 
-   Do not use 1234. Do not use the same number for both PINs. Do not text either PIN to the store. REVIEW_PIN is for the 2 PM meeting. MANAGER_PIN is only for Varun and Sanchari when they approve Jonathan's finished audit. Changing a PIN later does not need a new deploy. Edit the property and save.
+   Do not use 1234. Do not use the same number for these PINs. Do not text a PIN to the store. REVIEW_PIN is for the 2 PM meeting. MANAGER_PIN is only for Varun and Sanchari when they approve Jonathan's finished audit. JONATHAN_PIN is only for Jonathan on My scores. He sees a finished audit only after a manager approval is finished. Changing a PIN later does not need a new deploy. Edit the property and save.
 
 10. Click **Deploy → New deployment**.
 11. Click the gear next to "Select type" and choose **Web app**.
@@ -49,7 +51,7 @@ The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meet
 13. Google asks for permission. Click **Allow**. The script needs the spreadsheet and the photo folder.
 14. Copy the **Web app URL**. It ends in `/exec`.
 15. Paste that URL into the config file from the table, between the quotes on the `webAppUrl` line. If you do not edit the site yourself, send the URL to Varun and say whether it is TEST or LIVE.
-16. Open the `/exec` URL in a browser. You should see `"ok": true` and `"ready": true`. If it says `"ready": false`, SHEET_ID, DRIVE_FOLDER_ID, or REVIEW_PIN is missing. Manager approval also needs MANAGER_PIN. Without that PIN the approval screen says the PIN is not right.
+16. Open the `/exec` URL in a browser. You should see `"ok": true` and `"ready": true`. If it says `"ready": false`, SHEET_ID, DRIVE_FOLDER_ID, or REVIEW_PIN is missing. Manager approval also needs MANAGER_PIN. My scores also needs JONATHAN_PIN. Without that PIN the My scores screen says the PIN is not right.
 17. On the phone, open the phone link from the table. In the browser menu, tap **Add to Home Screen**. The test app is named **Audit TEST** and has a different icon. The real app is named **Store Audit**.
 
 ## After it is connected

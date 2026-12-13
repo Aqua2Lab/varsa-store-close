@@ -198,6 +198,7 @@
         '<div class="row-between"><b>' + Fmt.esc(audit.store.replace('Thomasville ', '')) + '</b><span class="small muted">' + Fmt.esc(Fmt.formatShort(audit.date)) + '</span></div>' +
         '<div class="small muted" style="margin-top:4px">Finished ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) +
         (audit.score !== '' && audit.score != null ? ' · Score ' + audit.score : '') + '</div>' +
+        '<div class="small muted" style="margin-top:2px">Cashier: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + '</div>' +
         '<div class="small" style="margin-top:6px;font-weight:800;color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + Fmt.esc(statusLine(audit)) + '</div></button>';
     }).join('');
     if (!state.audits.length) cards = '<div class="card" style="padding:14px">No finished audits yet.</div>';
@@ -222,6 +223,7 @@
       '<div class="sec"><h2>Item ' + n + ' of ' + total + '</h2><span>' + pct + '%</span></div>' +
       '<div class="track"><i style="width:' + pct + '%"></i></div>' +
       '<div class="small muted" style="margin-top:10px;font-weight:700">' + Fmt.esc(item.section || '') + '</div>' +
+      '<div class="small muted">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.cashier)) + '</div>' +
       '<h2 style="margin:6px 0 0;font-size:22px">' + Fmt.esc(item.prompt) + '</h2>' +
       '<div style="margin-top:10px"><span class="badge' + badgeCls + '">' + Fmt.esc(badge) + '</span></div>';
     if (shots) html += '<div class="shots">' + shots + '</div>';
@@ -269,6 +271,7 @@
     var dash = ((scored.score || 0) / 100) * circ;
     var html = '<div class="screen" data-screen="summary" data-score="' + (scored.score == null ? '' : scored.score) + '">' +
       '<div class="store-chip">' + Fmt.esc(state.approval.store.replace('Thomasville ', '') + ' · ' + Fmt.formatShort(state.approval.date)) + '</div>' +
+      '<div class="small" style="font-weight:800;margin-top:8px">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.cashier)) + '</div>' +
       '<div class="score-wrap"><svg class="ring" viewBox="0 0 120 120" aria-label="Approval score"><circle cx="60" cy="60" r="52" fill="none" stroke="#e6ebf2" stroke-width="10"/>' +
       '<circle cx="60" cy="60" r="52" fill="none" stroke="' + band.color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + dash.toFixed(1) + ' ' + circ.toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
       '<text x="60" y="58" text-anchor="middle" font-size="32" font-weight="800" fill="' + band.color + '">' + (scored.score == null ? '–' : scored.score) + '</text>' +
@@ -315,7 +318,8 @@
       'Approval: ' + scored.score + '/100 – ' + (scored.band ? scored.band.name : ''),
       'Reviewed by ' + state.approval.reviewer + ' · ' + Fmt.formatTime(state.approval.finishedAt || state.approval.updatedAt),
       scored.approved + ' approved · ' + scored.notApprovedCount + ' not approved',
-      'Jonathan\'s store score: ' + (state.audit.score === '' || state.audit.score == null ? '–' : state.audit.score)
+      'Jonathan\'s store score: ' + (state.audit.score === '' || state.audit.score == null ? '–' : state.audit.score),
+      'Cashier on previous shift: ' + Fmt.cashierLabel(state.audit && state.audit.cashier)
     ];
     if (scored.notApproved.length) {
       lines.push('', '*Not approved*');
