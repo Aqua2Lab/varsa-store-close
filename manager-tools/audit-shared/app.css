@@ -346,6 +346,18 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 16px calc(18px
 .barlab { font-size: 8px; font-weight: 800; color: #1f3a5f; line-height: 1; min-height: 9px; }
 .bar { width: 100%; max-width: 16px; border-radius: 4px 4px 2px 2px; display: block; }
 .day { font-size: 9px; font-weight: 700; color: #718096; margin-top: 3px; }
+.tabs { display: flex; gap: 8px; margin: 8px 0 12px; }
+.tabs button { flex: 1; height: 42px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-weight: 800; color: var(--navy); }
+.tabs button.on { background: var(--navy); color: #fff; border-color: var(--navy); }
+.dual { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 36px; }
+.dual i { width: 7px; border-radius: 3px 3px 1px 1px; display: block; }
+.lockcard { text-align: left; }
+.pair-rings { display: flex; gap: 8px; justify-content: center; }
+.pair-rings .ring { width: 132px; height: 132px; }
+.reason { display: inline-block; margin: 4px 6px 0 0; padding: 4px 8px; border-radius: 999px; background: var(--amber-bg); color: #8A5A00; font-size: 12px; font-weight: 800; }
+.month-chart { display: flex; align-items: flex-end; gap: 2px; height: 72px; margin-top: 8px; }
+.month-chart .barcol { height: 100%; }
+select.assign { height: 48px; }
 .pair { display: flex; gap: 8px; margin-top: 8px; }
 .review-head h1 { font-size: 21px; font-weight: 800; margin: 0; }
 svg { display: block; }

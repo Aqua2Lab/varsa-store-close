@@ -267,6 +267,58 @@ assert.ok(photoHtml.indexOf('https://lh3.googleusercontent.com/d/AbC_123') !== -
 assert.ok(photoHtml.indexOf('https://drive.google.com/thumbnail?id=signPhotoId&amp;sz=w1200') !== -1);
 assert.ok(photoHtml.indexOf(driveView) !== -1);
 assert.strictEqual(fmt.photoSet([], 'Photo'), '');
+assert.strictEqual(fmt.cashierLabel(''), 'Not recorded');
+assert.strictEqual(fmt.cashierLabel('  Varun Shah  '), 'Varun Shah');
+var roster = [
+  'Allison Watkins', 'Cheyenne Williams', 'Felicity Moore', 'Freeda Woods', 'Jerrinesha Dixon',
+  'Keraw Bouler', 'Lakisha Lucy', 'Latrice Boykin', 'Letavia Evans', 'Miracle McRae',
+  'Natilie Chapman', 'Nicole Anderson', 'Nicole McCall', 'Porshia Robinson', 'Sabrina Williams',
+  'Tameka Williams', 'Terrina Welch', 'Tiffany Springer'
+];
+assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville Chevron', []), roster);
+assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville OutRun', []), roster);
+assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville OutRun', ['Varun Shah']), roster.concat(['Varun Shah']));
+assert.strictEqual(fmt.approvalBand(89).name, 'Needs attention');
+assert.strictEqual(fmt.approvalBand(89).color, '#e0a33a');
+assert.strictEqual(fmt.approvalBand(90).name, 'Great');
+assert.strictEqual(fmt.approvalBand(74).name, 'Poor');
+assert.strictEqual(fmt.approvalBand(74).color, '#718096');
+var finishedAudit = { status: 'complete', finishedAt: '2026-12-12T17:00:00Z', date: '2026-12-12', deadline: '12:00', score: '' };
+assert.strictEqual(fmt.scoresVisible(finishedAudit, null), false);
+assert.strictEqual(fmt.scoresVisible(finishedAudit, { status: 'in_progress', score: 41 }), false);
+assert.strictEqual(fmt.scoresVisible({ status: 'in_progress' }, { status: 'complete', score: 90 }), false);
+assert.strictEqual(fmt.scoresVisible(finishedAudit, { status: 'finished', score: 89 }), true);
+var computed = fmt.resolvedStoreScore(checklist, finishedAudit, [
+  { itemId: 'outside-walk', prompt: 'Walk around the building', result: 'ok' },
+  { itemId: 'cooler-temp', prompt: 'Temp', result: 'not_ok' }
+]);
+assert.strictEqual(computed.fromSheet, false);
+assert.strictEqual(computed.score, 25);
+assert.strictEqual(computed.band.name, 'Poor');
+var storedScore = fmt.resolvedStoreScore(checklist, { status: 'complete', finishedAt: '2026-12-12T17:00:00Z', score: 89 }, []);
+assert.strictEqual(storedScore.score, 89);
+assert.strictEqual(storedScore.band.name, 'Needs attention');
+assert.strictEqual(fmt.resolvedApprovalScore(checklist, { score: 89 }, [], {}).band.name, 'Needs attention');
+assert.strictEqual(fmt.averageScore([90, 80]), 85);
+assert.strictEqual(fmt.averageScore([89, '']), 89);
+assert.strictEqual(fmt.onTimePercent([{ onTime: 'On time' }, { onTime: 'Late' }]), 50);
+var missed = fmt.mostMissed([
+  { itemId: 'outside-walk', prompt: 'Walk', points: 1, notApproved: 0 },
+  { itemId: 'cooler-temp', prompt: 'Temp', points: 3, notApproved: 1 },
+  { itemId: 'cooler-temp', prompt: 'Temp', points: 0, notApproved: 1 }
+], 5);
+assert.strictEqual(missed[0].itemId, 'cooler-temp');
+assert.strictEqual(missed[0].notApproved, 2);
+assert.strictEqual(missed[0].points, 3);
+var withCashier = fmt.summaryText({
+  store: 'Thomasville Chevron',
+  date: '2026-12-12',
+  finishedAt: '2026-12-12T17:00:00Z',
+  deadline: '12:00',
+  deadlineLabel: '12:00 PM',
+  cashier: ''
+}, { ok: 1, issues: 0, fixed: 0 }, [], { score: 100, band: { name: 'Great' }, soFar: false });
+assert.ok(withCashier.indexOf('Cashier on previous shift: Not recorded') !== -1);
 assert.strictEqual(fmt.isConfiguredUrl(''), false);
 assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
 assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);

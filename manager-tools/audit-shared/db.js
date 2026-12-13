@@ -45,6 +45,23 @@
     return reqToPromise(tx(store, 'readonly').getAll());
   }
 
+  function change(storeName, id, mutate) {
+    return new Promise(function (resolve, reject) {
+      var tx = db.transaction(storeName, 'readwrite');
+      var store = tx.objectStore(storeName);
+      var getReq = store.get(id);
+      var wrote = false;
+      getReq.onsuccess = function () {
+        var next = mutate(getReq.result);
+        if (!next) return;
+        wrote = true;
+        store.put(next);
+      };
+      tx.oncomplete = function () { resolve(wrote); };
+      tx.onerror = function () { reject(tx.error); };
+    });
+  }
+
   function meta(id, value) {
     if (arguments.length === 1) {
       return get('meta', id).then(function (row) { return row ? row.value : undefined; });
@@ -58,6 +75,7 @@
     get: get,
     del: del,
     all: all,
+    change: change,
     meta: meta,
     name: function () { return name; }
   };

@@ -114,6 +114,7 @@ async function main() {
     await liveTour(browser, origin, errors);
     await testTour(browser, origin, errors);
     await approvalTour(browser, origin, errors);
+    await scoresTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -138,6 +139,7 @@ async function liveTour(browser, origin, errors) {
   await shot(page, 'live-home');
 
   await page.click('[data-store="Thomasville OutRun"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
   await waitReady(page);
   var first = await current(page);
@@ -209,6 +211,13 @@ async function testTour(browser, origin, errors) {
   assert.ok(compressed.size < 280 * 1024, 'compressed size ' + compressed.size);
 
   await page.click('[data-store="Thomasville OutRun"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('My scores') !== -1);
+  assert.strictEqual(await page.locator('#startBtn').isDisabled(), true);
+  await page.selectOption('#cashierPick', '__other');
+  assert.strictEqual(await page.locator('#startBtn').isDisabled(), true);
+  await page.fill('#cashierOther', 'Varun Shah');
+  assert.strictEqual(await page.locator('#startBtn').isDisabled(), false);
+  await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
   await waitReady(page);
   assert.strictEqual((await current(page)).prompt, 'Walk around the building');
@@ -346,6 +355,11 @@ async function testTour(browser, origin, errors) {
   assert.ok(share.indexOf('Score: ') !== -1 && share.indexOf('/100') !== -1);
   assert.ok(share.indexOf('*Not OK*') !== -1);
   assert.ok(share.indexOf('Pump 4 out of paper') !== -1);
+  assert.ok(summary.indexOf('Cashier on previous shift: Allison Watkins') !== -1);
+  assert.ok(share.indexOf('Cashier on previous shift: Allison Watkins') !== -1);
+  await page.selectOption('#cashierEdit', '__other');
+  await page.fill('#cashierOtherEdit', 'Varun Shah');
+  await page.waitForFunction(function () { return AuditApp.shareText().indexOf('Varun Shah') !== -1; });
   assert.ok(await page.locator('.ring').count() > 0);
   assert.ok(await page.locator('[data-score]').getAttribute('data-score') !== '');
   await page.click('#submitBtn');
@@ -365,8 +379,10 @@ async function testTour(browser, origin, errors) {
   });
   for (var good of '4829') await review.click('[data-key="' + good + '"]');
   await review.waitForSelector('[data-screen="review"]');
-  assert.ok((await review.locator('#screen').innerText()).indexOf('Thomasville OutRun') !== -1);
-  assert.ok((await review.locator('#screen').innerText()).indexOf('Done') !== -1);
+  var reviewText = await review.locator('#screen').innerText();
+  assert.ok(reviewText.indexOf('Thomasville OutRun') !== -1);
+  assert.ok(reviewText.indexOf('Varun Shah') !== -1);
+  assert.ok(reviewText.indexOf('Done') !== -1);
   await shot(review, 'test-review');
   var paperCard = review.locator('.prob', { hasText: 'Receipt paper loaded' });
   await paperCard.locator('[data-act="resolved"]').click();
@@ -380,6 +396,7 @@ async function testTour(browser, origin, errors) {
 
   await page.bringToFront();
   await page.click('[data-store="Thomasville OutRun"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
   await page.waitForSelector('[data-item^="carry__"]');
   var carryText = await page.locator('#screen').innerText();
@@ -546,6 +563,122 @@ async function approvalTour(browser, origin, errors) {
   assert.strictEqual(retried.decisions.length, 2);
   assert.ok(retried.decisions.some(function (row) { return row.itemId === 'outside-trash-photo' && row.decision === 'approved'; }));
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
+  await context.close();
+}
+
+async function scoresTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  var pixel = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  await page.route('**/*', function (route) {
+    var url = route.request().url();
+    if (url.indexOf('drive.google.com/thumbnail') !== -1 || url.indexOf('googleusercontent.com') !== -1) {
+      return route.fulfill({ status: 200, contentType: 'image/gif', body: pixel });
+    }
+    return route.continue();
+  });
+  await page.goto(origin + '/manager-tools/audit-test/myscores.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setManagerPin('2468');
+    await AUDIT_MOCK.setJonathanPin('1357');
+    var waiting = {
+      id: 'aud_wait', store: 'Thomasville Chevron', date: '2026-12-12', status: 'complete',
+      finishedAt: '2026-12-12T16:00:00Z', score: 95, cashier: '', onTime: 'On time', deadline: '12:00',
+      updatedAt: '2026-12-12T16:00:00Z'
+    };
+    var pending = {
+      id: 'aud_pending', store: 'Thomasville OutRun', date: '2026-12-11', status: 'complete',
+      finishedAt: '2026-12-11T16:00:00Z', score: 70, cashier: 'Allison Watkins', onTime: 'On time', deadline: '10:00',
+      updatedAt: '2026-12-11T16:00:00Z'
+    };
+    var done = {
+      id: 'aud_done', store: 'Thomasville Chevron', date: '2026-12-12', status: 'complete',
+      finishedAt: '2026-12-12T17:30:00Z', score: '', cashier: '', onTime: 'On time', deadline: '12:00',
+      updatedAt: '2026-12-12T17:30:00Z'
+    };
+    var older = {
+      id: 'aud_nov', store: 'Thomasville OutRun', date: '2026-11-02', status: 'complete',
+      finishedAt: '2026-11-02T18:00:00Z', score: 80, cashier: 'Allison Watkins', onTime: 'Late', deadline: '10:00',
+      updatedAt: '2026-11-02T18:00:00Z'
+    };
+    await AUDIT_MOCK.handle({ action: 'save', audit: waiting });
+    await AUDIT_MOCK.handle({ action: 'save', audit: pending });
+    await AUDIT_MOCK.handle({ action: 'save', audit: done });
+    await AUDIT_MOCK.handle({ action: 'save', audit: older });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: { itemId: 'outside-walk', prompt: 'Walk around the building', result: 'ok', section: 'Outside', updatedAt: '2026-12-12T17:10:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: {
+        itemId: 'cooler-temp', prompt: 'Temp', result: 'not_ok', section: 'Cooler',
+        photo1: 'https://drive.google.com/file/d/coolerPhotoId/view?usp=drivesdk',
+        updatedAt: '2026-12-12T17:20:00Z'
+      }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApproval', pin: '2468',
+      approval: { id: 'apv_pending', auditId: 'aud_pending', status: 'in_progress', score: 41, reviewer: 'NOT_SENT', startedAt: '2026-12-11T19:00:00Z', updatedAt: '2026-12-11T19:00:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApproval', pin: '2468',
+      approval: { id: 'apv_done', auditId: 'aud_done', store: 'Thomasville Chevron', date: '2026-12-12', status: 'complete', score: 89, reviewer: 'Varun Shah', startedAt: '2026-12-12T18:00:00Z', finishedAt: '2026-12-12T18:20:00Z', updatedAt: '2026-12-12T18:20:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApproval', pin: '2468',
+      approval: { id: 'apv_nov', auditId: 'aud_nov', status: 'complete', score: 80, reviewer: 'Sanchari Shah', startedAt: '2026-11-02T19:00:00Z', finishedAt: '2026-11-02T19:10:00Z', updatedAt: '2026-11-02T19:10:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApprovalItem', pin: '2468',
+      approval: { id: 'apv_done', auditId: 'aud_done' },
+      item: { itemId: 'outside-walk', decision: 'approved', updatedAt: '2026-12-12T18:05:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApprovalItem', pin: '2468',
+      approval: { id: 'apv_done', auditId: 'aud_done' },
+      item: { itemId: 'cooler-temp', decision: 'not_approved', reasons: ['Not actually done'], details: 'Reading was missing', updatedAt: '2026-12-12T18:10:00Z' }
+    });
+  });
+  for (var digit of '1357') await page.click('[data-key="' + digit + '"]');
+  await page.waitForSelector('[data-screen="daily"]');
+  var daily = await page.locator('#screen').innerText();
+  assert.ok(daily.indexOf('Waiting for manager review') !== -1);
+  assert.ok(daily.indexOf('Not recorded') !== -1);
+  assert.ok(daily.indexOf('Needs attention') !== -1);
+  assert.ok(daily.indexOf('89') !== -1);
+  assert.strictEqual(daily.indexOf('41'), -1);
+  assert.strictEqual(daily.indexOf('NOT_SENT'), -1);
+  await page.click('[data-locked="1"][data-id="aud_wait"]');
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'daily');
+  var lockedDetail = await page.evaluate(function () {
+    return AUDIT_MOCK.handle({ action: 'myScoresDetail', pin: '1357', auditId: 'aud_wait' });
+  });
+  assert.strictEqual(lockedDetail.locked, true);
+  await page.click('[data-act="open"][data-id="aud_done"]');
+  await page.waitForSelector('[data-screen="audit"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Not actually done') !== -1);
+  await page.click('[data-act="item"][data-id="cooler-temp"]');
+  await page.waitForSelector('[data-screen="item"]');
+  assert.strictEqual(await page.locator('.shot img').first().getAttribute('src'), 'https://drive.google.com/thumbnail?id=coolerPhotoId&sz=w1200');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Your photo') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Manager photo') !== -1);
+  await page.click('[data-act="ack"]');
+  await page.waitForSelector('[data-seen="1"]');
+  await page.waitForFunction(function () { return AuditSync.getStatus().pending === 0; });
+  await page.click('[data-act="back-audit"]');
+  await page.click('[data-act="back-list"]');
+  await page.click('[data-tab="month"]');
+  await page.locator('#scoreMonth').fill('2026-12');
+  await page.locator('#scoreMonth').dispatchEvent('change');
+  await page.waitForFunction(function () {
+    var box = document.querySelector('[data-screen="month"]');
+    return box && box.getAttribute('data-store-avg') === '25' && box.getAttribute('data-approval-avg') === '89' && box.getAttribute('data-reviewed') === '1';
+  });
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Needs attention') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Temp') !== -1);
   await context.close();
 }
 

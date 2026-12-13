@@ -33,6 +33,12 @@
     return root.AuditFormat.isConfiguredUrl(ENV && ENV.webAppUrl);
   }
 
+  function stampOf(payload) {
+    if (!payload) return '';
+    var audit = payload.audit || payload.approval || {};
+    return String(audit.updatedAt || payload.updatedAt || payload.ackedAt || '');
+  }
+
   function enqueue(record) {
     var row = {
       id: record.dedupeKey,
@@ -43,8 +49,14 @@
       payload: record.payload,
       enqueuedAt: Date.now()
     };
-    return root.AuditDB.put('queue', row).then(refreshPending).then(function () {
-      schedule(50);
+    return root.AuditDB.change('queue', record.dedupeKey, function (existing) {
+      if (existing && stampOf(existing.payload) > stampOf(record.payload)) return null;
+      if (existing && existing.enqueuedAt) row.enqueuedAt = existing.enqueuedAt;
+      return row;
+    }).then(function (wrote) {
+      return refreshPending().then(function () {
+        if (wrote) schedule(50);
+      });
     });
   }
 
@@ -95,7 +107,7 @@
       kind: payload.action,
       auditId: audit.id || payload.auditId || '',
       itemId: answer.itemId || payload.itemId || '',
-      updatedAt: (answer.updatedAt || audit.updatedAt || payload.updatedAt || '')
+      updatedAt: (answer.updatedAt || audit.updatedAt || payload.updatedAt || payload.ackedAt || '')
     });
   }
 

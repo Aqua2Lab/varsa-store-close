@@ -413,6 +413,139 @@
     return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(new Date(isoDate + 'T12:00:00Z')).slice(0, 2);
   }
 
+  function cashierLabel(name) {
+    var text = String(name || '').replace(/\s+/g, ' ').trim();
+    return text || 'Not recorded';
+  }
+
+  function cashiersFor(checklist, storeName, recent) {
+    var store = storeByName(checklist, storeName);
+    var names = (store && store.cashiers) || [];
+    var out = [];
+    var seen = {};
+    function add(name) {
+      var text = String(name || '').replace(/\s+/g, ' ').trim();
+      var key = text.toLowerCase();
+      if (!text || seen[key]) return;
+      seen[key] = true;
+      out.push(text);
+    }
+    names.forEach(add);
+    (recent || []).forEach(add);
+    return out;
+  }
+
+  function auditFinished(audit) {
+    if (!audit) return false;
+    var status = String(audit.status || '');
+    return status === 'complete' || status === 'finished' || !!audit.finishedAt;
+  }
+
+  function approvalFinished(approval) {
+    if (!approval) return false;
+    var status = String(approval.status || '');
+    return status === 'complete' || status === 'finished' || !!approval.finishedAt;
+  }
+
+  function scoresVisible(audit, approval) {
+    return auditFinished(audit) && approvalFinished(approval);
+  }
+
+  function averageScore(values) {
+    var nums = [];
+    (values || []).forEach(function (value) {
+      if (value == null || value === '' || isNaN(Number(value))) return;
+      nums.push(Number(value));
+    });
+    if (!nums.length) return null;
+    return Math.round(nums.reduce(function (sum, n) { return sum + n; }, 0) / nums.length);
+  }
+
+  function onTimePercent(rows) {
+    var list = rows || [];
+    if (!list.length) return null;
+    var on = 0;
+    list.forEach(function (row) {
+      if (row && (row.onTime === 'On time' || row.onTime === true)) on += 1;
+    });
+    return Math.round(on / list.length * 100);
+  }
+
+  function mostMissed(rows, limit) {
+    var map = {};
+    (rows || []).forEach(function (row) {
+      var id = row.itemId || row.id;
+      if (!id) return;
+      if (!map[id]) map[id] = { itemId: id, prompt: row.prompt || id, points: 0, notApproved: 0 };
+      if (row.prompt) map[id].prompt = row.prompt;
+      map[id].points += Number(row.points) || 0;
+      map[id].notApproved += Number(row.notApproved) || 0;
+    });
+    var list = Object.keys(map).map(function (id) { return map[id]; });
+    list.sort(function (a, b) {
+      if (b.notApproved !== a.notApproved) return b.notApproved - a.notApproved;
+      if (b.points !== a.points) return b.points - a.points;
+      return a.prompt < b.prompt ? -1 : 1;
+    });
+    return list.filter(function (row) { return row.points > 0 || row.notApproved > 0; }).slice(0, limit || 5);
+  }
+
+  function monthDates(ym) {
+    var parts = String(ym || '').split('-');
+    var year = Number(parts[0]);
+    var month = Number(parts[1]);
+    if (!year || !month) return [];
+    var count = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    var out = [];
+    for (var day = 1; day <= count; day++) out.push(ym + '-' + ('0' + day).slice(-2));
+    return out;
+  }
+
+  function recentMonths(ym, count) {
+    var parts = String(ym || '').split('-');
+    var year = Number(parts[0]);
+    var month = Number(parts[1]);
+    var n = count || 6;
+    var out = [];
+    for (var i = n - 1; i >= 0; i--) {
+      var dt = new Date(Date.UTC(year, month - 1 - i, 1));
+      out.push(dt.toISOString().slice(0, 7));
+    }
+    return out;
+  }
+
+  function monthShort(ym) {
+    var parts = String(ym || '').split('-');
+    if (parts.length < 2) return '';
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'short' }).format(new Date(parts[0] + '-' + parts[1] + '-02T12:00:00Z'));
+  }
+
+  function resolvedStoreScore(checklist, audit, answers) {
+    var items = (answers || []).map(function (row) {
+      return { id: row.itemId || row.id, prompt: row.prompt || row.itemId || row.id };
+    });
+    var map = {};
+    (answers || []).forEach(function (row) {
+      map[row.itemId || row.id] = row;
+    });
+    var scored = items.length ? scoreAudit(checklist, items, map, audit || {}) : null;
+    if (audit && audit.score !== '' && audit.score != null && !isNaN(Number(audit.score))) {
+      var stored = Number(audit.score);
+      return { score: stored, band: approvalBand(stored), lost: scored ? scored.lost : [], late: scored ? scored.late : false, fromSheet: true };
+    }
+    if (!scored) return { score: null, band: null, lost: [], late: false, fromSheet: false };
+    return { score: scored.score, band: approvalBand(scored.score), lost: scored.lost, late: scored.late, fromSheet: false };
+  }
+
+  function resolvedApprovalScore(checklist, approval, items, decisionsById) {
+    if (approval && approval.score !== '' && approval.score != null && !isNaN(Number(approval.score))) {
+      var stored = Number(approval.score);
+      return { score: stored, band: approvalBand(stored), fromSheet: true };
+    }
+    var scored = approvalScore(checklist, items, decisionsById || {});
+    return { score: scored.score, band: scored.band, notApproved: scored.notApproved, fromSheet: false };
+  }
+
   function summaryText(audit, counts, issues, score) {
     var when = onTimeText(onTimeState(audit.finishedAt, audit.date, audit.deadline), audit.deadlineLabel);
     var scoreLine = 'Score';
@@ -421,6 +554,7 @@
     var lines = [
       '*' + audit.store + '*',
       formatDay(audit.date),
+      'Cashier on previous shift: ' + cashierLabel(audit.cashier),
       '',
       scoreLine,
       (counts.ok || 0) + ' OK · ' + (counts.fixed || 0) + ' Fixed · ' + (counts.issues || 0) + ' Not OK',
@@ -640,6 +774,19 @@
     shiftDate: shiftDate,
     recentDates: recentDates,
     weekdayShort: weekdayShort,
+    cashierLabel: cashierLabel,
+    cashiersFor: cashiersFor,
+    auditFinished: auditFinished,
+    approvalFinished: approvalFinished,
+    scoresVisible: scoresVisible,
+    averageScore: averageScore,
+    onTimePercent: onTimePercent,
+    mostMissed: mostMissed,
+    monthDates: monthDates,
+    recentMonths: recentMonths,
+    monthShort: monthShort,
+    resolvedStoreScore: resolvedStoreScore,
+    resolvedApprovalScore: resolvedApprovalScore,
     SCORE_GREEN: SCORE_GREEN,
     SCORE_AMBER: SCORE_AMBER,
     SCORE_NAVY: SCORE_NAVY,

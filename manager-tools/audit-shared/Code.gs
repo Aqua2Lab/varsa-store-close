@@ -7,29 +7,33 @@
  *   SHEET_ID         spreadsheet id
  *   DRIVE_FOLDER_ID  photo folder id
  *   REVIEW_PIN       4-digit review PIN
+ *   MANAGER_PIN      4-digit PIN for Varun and Sanchari
+ *   JONATHAN_PIN     4-digit PIN for Jonathan's My scores page
  *
  * Deploy → Web app → Execute as Me → Anyone.
  * Paste the /exec URL into manager-tools/audit/env.js or audit-test/env.js.
  *
- * Tabs created on the spreadsheet: Audits, Answers, Review.
+ * Tabs created on the spreadsheet: Audits, Answers, Review, Approvals, ApprovalItems, Acks.
  * Photos: Drive / store name / yyyy-mm-dd / auditId_itemId_slot.jpg
  * Saving the same audit id + item id updates that row. It does not add another.
  */
 var AUDIT_TABS = {
-  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Score', 'Updated'],
+  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Score', 'Updated', 'Cashier'],
   Answers: ['Audit ID', 'Item ID', 'Store', 'Date', 'Section', 'Item', 'Result', 'Note', 'Pumps', 'Doors', 'Temp F', 'Temp Flag', 'Time In', 'Time Out', 'Photo 1', 'Photo 2', 'Source Audit', 'Source Item', 'Updated'],
   Review: ['Audit ID', 'Item ID', 'Store', 'Date', 'Action', 'Assignee', 'Comment', 'Carry Over', 'Updated'],
   Approvals: ['Approval ID', 'Audit ID', 'Store', 'Audit Date', 'Reviewer', 'Started', 'Finished', 'Status', 'Score', 'Approved Count', 'Not Approved Count'],
-  ApprovalItems: ['Approval ID', 'Audit ID', 'Item ID', 'Decision', 'Reasons', 'Details', 'Manager Photo URL', 'Timestamp']
+  ApprovalItems: ['Approval ID', 'Audit ID', 'Item ID', 'Decision', 'Reasons', 'Details', 'Manager Photo URL', 'Timestamp'],
+  Acks: ['Audit ID', 'Item ID', 'Acked At']
 };
 
 // Plain text columns. Sheets otherwise turns dates, deadlines, cooler times, and door lists into date values.
 var TEXT_COLUMNS = {
-  Audits: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Deadline': 'time', 'Updated': 'stamp' },
+  Audits: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Deadline': 'time', 'Updated': 'stamp', 'Cashier': 'text' },
   Answers: { 'Date': 'date', 'Pumps': 'list', 'Doors': 'list', 'Time In': 'time', 'Time Out': 'time', 'Updated': 'stamp' },
   Review: { 'Date': 'date', 'Updated': 'stamp' },
   Approvals: { 'Audit Date': 'date', 'Started': 'stamp', 'Finished': 'stamp' },
-  ApprovalItems: { 'Timestamp': 'stamp', 'Reasons': 'list' }
+  ApprovalItems: { 'Timestamp': 'stamp', 'Reasons': 'list' },
+  Acks: { 'Acked At': 'stamp' }
 };
 
 function doGet(e) {
@@ -48,6 +52,12 @@ function doGet(e) {
       if (p.action === 'checkAuth') return out_({ ok: true }, p.callback);
       if (p.action === 'approvalList') return out_(approvalList_(), p.callback);
       return out_(approvalSource_(p), p.callback);
+    }
+    if (p.action === 'myScoresAuth' || p.action === 'myScoresList' || p.action === 'myScoresDetail') {
+      if (!jonathanPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
+      if (p.action === 'myScoresAuth') return out_({ ok: true }, p.callback);
+      if (p.action === 'myScoresList') return out_(myScoresList_(), p.callback);
+      return out_(myScoresDetail_(p), p.callback);
     }
     return out_({ ok: false, error: 'Unknown action' }, p.callback);
   } catch (err) {
@@ -70,6 +80,10 @@ function doPost(e) {
       if (!managerPinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
       if (data.action === 'saveApproval') return json_(saveApproval_(data));
       return json_(saveApprovalItem_(data));
+    }
+    if (data.action === 'myScoresAck') {
+      if (!jonathanPinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
+      return json_(myScoresAck_(data));
     }
     if (data.action === 'ping') return json_(ping_());
     return json_({ ok: false, error: 'Unknown action' });
@@ -113,6 +127,11 @@ function pinOk_(data) {
 
 function managerPinOk_(data) {
   var pin = props_().getProperty('MANAGER_PIN') || '';
+  return !!pin && String(data.pin || '') === String(pin);
+}
+
+function jonathanPinOk_(data) {
+  var pin = props_().getProperty('JONATHAN_PIN') || '';
   return !!pin && String(data.pin || '') === String(pin);
 }
 
@@ -377,7 +396,8 @@ function upsertAudit_(audit) {
     'Total': num_(audit.total),
     'Current Item': text_(audit.currentItem),
     'Score': score,
-    'Updated': text_(audit.updatedAt)
+    'Updated': text_(audit.updatedAt),
+    'Cashier': text_(audit.cashier) || (existing ? text_(existing.Cashier) : '')
   }, 'Audits');
 }
 
@@ -446,6 +466,12 @@ function saveReview_(data) {
 }
 
 function confirm_(p) {
+  if (p.kind === 'myScoresAck') {
+    var ack = objects_(sheet_('Acks')).filter(function (row) {
+      return text_(row['Audit ID']) === text_(p.auditId) && text_(row['Item ID']) === text_(p.itemId);
+    })[0];
+    return { ok: true, found: !!(ack && timeValue_(ack['Acked At']) >= timeValue_(p.updatedAt || p.ackedAt || '')) };
+  }
   if (p.kind === 'review') {
     var review = objects_(sheet_('Review')).filter(function (r) {
       return String(r['Audit ID']) === String(p.auditId) && String(r['Item ID']) === String(p.itemId);
@@ -715,8 +741,164 @@ function auditJson_(r) {
     total: num_(r.Total),
     currentItem: text_(r['Current Item']),
     score: (r.Score === '' || r.Score == null) ? '' : num_(r.Score),
+    cashier: text_(r.Cashier),
     updatedAt: readCell_(r.Updated, 'stamp')
   };
+}
+
+function approvalRowFinished_(row) {
+  var status = text_(row.Status);
+  return status === 'complete' || status === 'finished' || !!text_(row.Finished);
+}
+
+function finishedApprovalFor_(auditId) {
+  var rows = objects_(sheet_('Approvals')).filter(function (row) {
+    return text_(row['Audit ID']) === text_(auditId) && approvalRowFinished_(row);
+  });
+  rows.sort(function (a, b) {
+    return timeValue_(a.Finished || a.Started) < timeValue_(b.Finished || b.Started) ? 1 : -1;
+  });
+  return rows[0] || null;
+}
+
+function myScoresList_() {
+  var audits = objects_(sheet_('Audits')).map(auditJson_);
+  audits.sort(function (a, b) { return (a.finishedAt || a.startedAt || '') < (b.finishedAt || b.startedAt || '') ? 1 : -1; });
+  var answers = objects_(sheet_('Answers'));
+  var items = objects_(sheet_('ApprovalItems'));
+  return {
+    ok: true,
+    audits: audits.map(function (audit) {
+      var approval = finishedApprovalFor_(audit.id);
+      var released = auditFinished_(audit) && !!approval;
+      var card = {
+        id: audit.id,
+        store: audit.store,
+        date: audit.date,
+        finishedAt: audit.finishedAt,
+        status: audit.status,
+        cashier: audit.cashier || '',
+        released: released
+      };
+      if (!released) return card;
+      card.deadline = audit.deadline;
+      card.onTime = audit.onTime;
+      card.ok = audit.ok;
+      card.issues = audit.issues;
+      card.fixed = audit.fixed;
+      card.score = audit.score;
+      card.approval = {
+        score: approval.Score === '' || approval.Score == null ? '' : num_(approval.Score),
+        reviewer: text_(approval.Reviewer),
+        finishedAt: readCell_(approval.Finished, 'stamp')
+      };
+      card.answers = answers.filter(function (row) {
+        return text_(row['Audit ID']) === audit.id && text_(row.Result);
+      }).map(function (row) {
+        return {
+          itemId: text_(row['Item ID']),
+          prompt: text_(row.Item),
+          section: text_(row.Section),
+          result: text_(row.Result)
+        };
+      });
+      card.decisions = items.filter(function (row) {
+        return text_(row['Approval ID']) === text_(approval['Approval ID']) && text_(row.Decision);
+      }).map(function (row) {
+        return { itemId: text_(row['Item ID']), decision: text_(row.Decision) };
+      });
+      return card;
+    })
+  };
+}
+
+function auditFinished_(audit) {
+  var status = String(audit.status || '');
+  return status === 'complete' || status === 'finished' || !!audit.finishedAt;
+}
+
+function myScoresDetail_(p) {
+  var rows = objects_(sheet_('Audits')).filter(function (row) { return text_(row['Audit ID']) === text_(p.auditId); });
+  if (!rows.length) return { ok: false, error: 'Audit not found' };
+  var audit = auditJson_(rows[0]);
+  var approval = finishedApprovalFor_(audit.id);
+  if (!auditFinished_(audit) || !approval) return { ok: false, locked: true, error: 'Waiting for manager review' };
+  var approvalId = text_(approval['Approval ID']);
+  var decisions = {};
+  objects_(sheet_('ApprovalItems')).forEach(function (row) {
+    if (text_(row['Approval ID']) !== approvalId) return;
+    decisions[text_(row['Item ID'])] = row;
+  });
+  var acks = {};
+  objects_(sheet_('Acks')).forEach(function (row) {
+    if (text_(row['Audit ID']) !== audit.id) return;
+    acks[text_(row['Item ID'])] = readCell_(row['Acked At'], 'stamp');
+  });
+  var items = objects_(sheet_('Answers')).filter(function (row) {
+    return text_(row['Audit ID']) === audit.id && text_(row.Result);
+  }).map(function (row) {
+    var itemId = text_(row['Item ID']);
+    var decision = decisions[itemId];
+    var declined = decision && text_(decision.Decision) === 'not_approved';
+    return {
+      itemId: itemId,
+      prompt: text_(row.Item),
+      section: text_(row.Section),
+      result: text_(row.Result),
+      note: text_(row.Note),
+      updatedAt: readCell_(row.Updated, 'stamp'),
+      photo1: text_(row['Photo 1']),
+      photo2: text_(row['Photo 2']),
+      decision: decision ? text_(decision.Decision) : '',
+      reasons: declined ? text_(decision.Reasons) : '',
+      details: declined ? text_(decision.Details) : '',
+      managerPhoto: declined ? text_(decision['Manager Photo URL']) : '',
+      ackedAt: acks[itemId] || ''
+    };
+  });
+  return {
+    ok: true,
+    audit: {
+      id: audit.id,
+      store: audit.store,
+      date: audit.date,
+      finishedAt: audit.finishedAt,
+      deadline: audit.deadline,
+      onTime: audit.onTime,
+      status: audit.status,
+      ok: audit.ok,
+      issues: audit.issues,
+      fixed: audit.fixed,
+      score: audit.score,
+      cashier: audit.cashier || ''
+    },
+    approval: {
+      score: approval.Score === '' || approval.Score == null ? '' : num_(approval.Score),
+      reviewer: text_(approval.Reviewer),
+      finishedAt: readCell_(approval.Finished, 'stamp')
+    },
+    items: items
+  };
+}
+
+function myScoresAck_(data) {
+  if (!data.auditId || !data.itemId) return { ok: false, error: 'Missing item' };
+  var rows = objects_(sheet_('Audits')).filter(function (row) { return text_(row['Audit ID']) === text_(data.auditId); });
+  if (!rows.length) return { ok: false, error: 'Audit not found' };
+  var audit = auditJson_(rows[0]);
+  if (!auditFinished_(audit) || !finishedApprovalFor_(audit.id)) return { ok: false, locked: true, error: 'Waiting for manager review' };
+  var sh = sheet_('Acks');
+  var kept = keepMatching_(sh, { 'Audit ID': data.auditId, 'Item ID': data.itemId });
+  var existing = kept.existing;
+  var at = existing ? readCell_(existing['Acked At'], 'stamp') : text_(data.ackedAt || new Date().toISOString());
+  if (!existing) {
+    write_(sh, kept.row, {
+      'Audit ID': text_(data.auditId),
+      'Item ID': text_(data.itemId),
+      'Acked At': at
+    }, 'Acks');
+  }
+  return { ok: true, ackedAt: at };
 }
 
 function answerJson_(r) {

@@ -32,6 +32,7 @@
           if (!mem.review) mem.review = {};
           if (!mem.approvals) mem.approvals = {};
           if (!mem.approvalItems) mem.approvalItems = {};
+          if (!mem.acks) mem.acks = {};
           if (!mem.saves) mem.saves = 0;
           resolve();
         };
@@ -65,6 +66,13 @@
     if (payload.action === 'checkAuth' || payload.action === 'approvalList' || payload.action === 'approvalSource' || payload.action === 'saveApproval' || payload.action === 'saveApprovalItem') {
       if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
     }
+    if (payload.action === 'myScoresAuth' || payload.action === 'myScoresList' || payload.action === 'myScoresDetail' || payload.action === 'myScoresAck') {
+      if (!mem.jonathanPin || String(payload.pin || '') !== String(mem.jonathanPin)) return { ok: false, error: 'PIN required', pin: true };
+    }
+    if (payload.action === 'myScoresAuth') return { ok: true };
+    if (payload.action === 'myScoresList') return myScoresList();
+    if (payload.action === 'myScoresDetail') return myScoresDetail(payload);
+    if (payload.action === 'myScoresAck') return myScoresAck(payload);
     if (payload.action === 'checkAuth') return { ok: true };
     if (payload.action === 'approvalList') return approvalList();
     if (payload.action === 'approvalSource') return approvalSource(payload);
@@ -111,6 +119,10 @@
       return persist().then(function () { return { ok: true }; });
     }
     if (payload.action === 'confirm') {
+      if (payload.kind === 'myScoresAck') {
+        var ackRow = mem.acks[key(payload.auditId, payload.itemId)];
+        return { ok: true, found: !!(ackRow && ackRow.ackedAt >= (payload.updatedAt || '')) };
+      }
       if (payload.kind === 'review') {
         var row = mem.review[key(payload.auditId, payload.itemId)];
         return { ok: true, found: !!(row && row.updatedAt >= payload.updatedAt) };
@@ -170,6 +182,110 @@
       return approvals.some(function (approval) { return approval.id === row.approvalId; });
     });
     return { approvals: approvals, items: items };
+  }
+
+  function finishedApproval(auditId) {
+    var rows = Object.keys(mem.approvals).map(function (id) { return mem.approvals[id]; }).filter(function (row) {
+      return row.auditId === auditId && root.AuditFormat.approvalFinished(row);
+    });
+    rows.sort(function (a, b) { return (a.finishedAt || a.startedAt || '') < (b.finishedAt || b.startedAt || '') ? 1 : -1; });
+    return rows[0] || null;
+  }
+
+  function myScoresList() {
+    var audits = Object.keys(mem.audits).map(function (id) { return mem.audits[id]; });
+    audits.sort(function (a, b) { return (a.finishedAt || a.startedAt || '') < (b.finishedAt || b.startedAt || '') ? 1 : -1; });
+    return {
+      ok: true,
+      audits: audits.map(function (audit) {
+        var approval = finishedApproval(audit.id);
+        var released = root.AuditFormat.scoresVisible(audit, approval);
+        var card = {
+          id: audit.id,
+          store: audit.store,
+          date: audit.date,
+          finishedAt: audit.finishedAt || '',
+          status: audit.status,
+          cashier: audit.cashier || '',
+          released: released
+        };
+        if (!released) return card;
+        var answers = Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) {
+          return row.auditId === audit.id && row.result;
+        });
+        var decisions = Object.keys(mem.approvalItems).map(function (id) { return mem.approvalItems[id]; }).filter(function (row) {
+          return row.approvalId === approval.id && row.decision;
+        });
+        card.deadline = audit.deadline || '';
+        card.onTime = audit.onTime || '';
+        card.ok = audit.ok;
+        card.issues = audit.issues;
+        card.fixed = audit.fixed;
+        card.score = audit.score == null ? '' : audit.score;
+        card.approval = { score: approval.score == null ? '' : approval.score, reviewer: approval.reviewer || '', finishedAt: approval.finishedAt || '' };
+        card.answers = answers.map(function (row) {
+          return { itemId: row.itemId, prompt: row.prompt || '', section: row.section || '', result: row.result };
+        });
+        card.decisions = decisions.map(function (row) { return { itemId: row.itemId, decision: row.decision }; });
+        return card;
+      })
+    };
+  }
+
+  function myScoresDetail(payload) {
+    var audit = mem.audits[payload.auditId];
+    if (!audit) return { ok: false, error: 'Audit not found' };
+    var approval = finishedApproval(audit.id);
+    if (!root.AuditFormat.scoresVisible(audit, approval)) return { ok: false, locked: true, error: 'Waiting for manager review' };
+    var decisions = {};
+    Object.keys(mem.approvalItems).forEach(function (id) {
+      var row = mem.approvalItems[id];
+      if (row.approvalId === approval.id) decisions[row.itemId] = row;
+    });
+    var items = Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) {
+      return row.auditId === audit.id && row.result;
+    }).map(function (row) {
+      var decision = decisions[row.itemId];
+      var declined = decision && decision.decision === 'not_approved';
+      var reasons = decision && decision.reasons;
+      if (Object.prototype.toString.call(reasons) === '[object Array]') reasons = reasons.join(' | ');
+      return {
+        itemId: row.itemId,
+        prompt: row.prompt || '',
+        section: row.section || '',
+        result: row.result,
+        note: row.note || '',
+        updatedAt: row.updatedAt || '',
+        photo1: row.photo1 || '',
+        photo2: row.photo2 || '',
+        decision: decision ? decision.decision : '',
+        reasons: declined ? (reasons || '') : '',
+        details: declined ? (decision.details || '') : '',
+        managerPhoto: declined ? (decision.photo || '') : '',
+        ackedAt: (mem.acks[key(audit.id, row.itemId)] || {}).ackedAt || ''
+      };
+    });
+    return {
+      ok: true,
+      audit: {
+        id: audit.id, store: audit.store, date: audit.date, finishedAt: audit.finishedAt || '',
+        deadline: audit.deadline || '', onTime: audit.onTime || '', status: audit.status,
+        ok: audit.ok, issues: audit.issues, fixed: audit.fixed,
+        score: audit.score == null ? '' : audit.score, cashier: audit.cashier || ''
+      },
+      approval: { score: approval.score == null ? '' : approval.score, reviewer: approval.reviewer || '', finishedAt: approval.finishedAt || '' },
+      items: items
+    };
+  }
+
+  function myScoresAck(payload) {
+    var audit = mem.audits[payload.auditId];
+    if (!audit || !payload.itemId) return { ok: false, error: 'Missing item' };
+    if (!root.AuditFormat.scoresVisible(audit, finishedApproval(audit.id))) return { ok: false, locked: true };
+    var id = key(payload.auditId, payload.itemId);
+    if (!mem.acks[id]) mem.acks[id] = { auditId: payload.auditId, itemId: payload.itemId, ackedAt: payload.ackedAt || new Date().toISOString() };
+    mem.saves++;
+    return persist().then(function () { return { ok: true, ackedAt: mem.acks[id].ackedAt }; });
   }
 
   function approvalList() {
@@ -253,6 +369,12 @@
     setFailApprovalItems: function (count) {
       return ready.then(load).then(function () {
         mem.failApprovalItems = count;
+        return persist();
+      });
+    },
+    setJonathanPin: function (pin) {
+      return ready.then(load).then(function () {
+        mem.jonathanPin = String(pin);
         return persist();
       });
     },
