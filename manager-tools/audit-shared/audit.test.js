@@ -268,8 +268,16 @@ assert.ok(photoHtml.indexOf('https://drive.google.com/thumbnail?id=signPhotoId&a
 assert.ok(photoHtml.indexOf(driveView) !== -1);
 assert.strictEqual(fmt.photoSet([], 'Photo'), '');
 assert.strictEqual(fmt.cashierLabel(''), 'Not recorded');
-assert.strictEqual(fmt.cashierLabel('  Sam Ortiz  '), 'Sam Ortiz');
-assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville OutRun', ['Sam Ortiz']), ['Jordan Hale', 'Casey Patel', 'Drew Singh', 'Quinn Adams', 'Sam Ortiz']);
+assert.strictEqual(fmt.cashierLabel('  Varun Shah  '), 'Varun Shah');
+var roster = [
+  'Allison Watkins', 'Cheyenne Williams', 'Felicity Moore', 'Freeda Woods', 'Jerrinesha Dixon',
+  'Keraw Bouler', 'Lakisha Lucy', 'Latrice Boykin', 'Letavia Evans', 'Miracle McRae',
+  'Natilie Chapman', 'Nicole Anderson', 'Nicole McCall', 'Porshia Robinson', 'Sabrina Williams',
+  'Tameka Williams', 'Terrina Welch', 'Tiffany Springer'
+];
+assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville Chevron', []), roster);
+assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville OutRun', []), roster);
+assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville OutRun', ['Varun Shah']), roster.concat(['Varun Shah']));
 assert.strictEqual(fmt.approvalBand(89).name, 'Needs attention');
 assert.strictEqual(fmt.approvalBand(89).color, '#e0a33a');
 assert.strictEqual(fmt.approvalBand(90).name, 'Great');

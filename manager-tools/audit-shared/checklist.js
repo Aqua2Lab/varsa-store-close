@@ -9,6 +9,26 @@
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.AUDIT_CHECKLIST = api;
 })(typeof self !== 'undefined' ? self : this, function () {
+  var cashiers = [
+    'Allison Watkins',
+    'Cheyenne Williams',
+    'Felicity Moore',
+    'Freeda Woods',
+    'Jerrinesha Dixon',
+    'Keraw Bouler',
+    'Lakisha Lucy',
+    'Latrice Boykin',
+    'Letavia Evans',
+    'Miracle McRae',
+    'Natilie Chapman',
+    'Nicole Anderson',
+    'Nicole McCall',
+    'Porshia Robinson',
+    'Sabrina Williams',
+    'Tameka Williams',
+    'Terrina Welch',
+    'Tiffany Springer'
+  ];
   return {
     timezone: 'America/Chicago',
     auditor: { name: 'Jonathan Cowan', short: 'JC', greetingName: 'Jonathan' },
@@ -42,7 +62,7 @@
         deadlineLabel: '12:00 PM',
         pumps: 8,
         coolerDoors: 12,
-        cashiers: ['Avery Brooks', 'Riley Nguyen', 'Morgan Ellis']
+        cashiers: cashiers
       },
       {
         id: 'outrun',
@@ -51,7 +71,7 @@
         deadlineLabel: '10:00 AM',
         pumps: 8,
         coolerDoors: 12,
-        cashiers: ['Jordan Hale', 'Casey Patel', 'Drew Singh', 'Quinn Adams']
+        cashiers: cashiers
       }
     ],
     sections: [

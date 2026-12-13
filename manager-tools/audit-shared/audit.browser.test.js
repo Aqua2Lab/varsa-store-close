@@ -139,7 +139,7 @@ async function liveTour(browser, origin, errors) {
   await shot(page, 'live-home');
 
   await page.click('[data-store="Thomasville OutRun"]');
-  await page.selectOption('#cashierPick', 'Casey Patel');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
   await waitReady(page);
   var first = await current(page);
@@ -215,9 +215,9 @@ async function testTour(browser, origin, errors) {
   assert.strictEqual(await page.locator('#startBtn').isDisabled(), true);
   await page.selectOption('#cashierPick', '__other');
   assert.strictEqual(await page.locator('#startBtn').isDisabled(), true);
-  await page.fill('#cashierOther', 'Sam Ortiz');
+  await page.fill('#cashierOther', 'Varun Shah');
   assert.strictEqual(await page.locator('#startBtn').isDisabled(), false);
-  await page.selectOption('#cashierPick', 'Casey Patel');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
   await waitReady(page);
   assert.strictEqual((await current(page)).prompt, 'Walk around the building');
@@ -355,11 +355,11 @@ async function testTour(browser, origin, errors) {
   assert.ok(share.indexOf('Score: ') !== -1 && share.indexOf('/100') !== -1);
   assert.ok(share.indexOf('*Not OK*') !== -1);
   assert.ok(share.indexOf('Pump 4 out of paper') !== -1);
-  assert.ok(summary.indexOf('Cashier on previous shift: Casey Patel') !== -1);
-  assert.ok(share.indexOf('Cashier on previous shift: Casey Patel') !== -1);
+  assert.ok(summary.indexOf('Cashier on previous shift: Allison Watkins') !== -1);
+  assert.ok(share.indexOf('Cashier on previous shift: Allison Watkins') !== -1);
   await page.selectOption('#cashierEdit', '__other');
-  await page.fill('#cashierOtherEdit', 'Sam Ortiz');
-  await page.waitForFunction(function () { return AuditApp.shareText().indexOf('Sam Ortiz') !== -1; });
+  await page.fill('#cashierOtherEdit', 'Varun Shah');
+  await page.waitForFunction(function () { return AuditApp.shareText().indexOf('Varun Shah') !== -1; });
   assert.ok(await page.locator('.ring').count() > 0);
   assert.ok(await page.locator('[data-score]').getAttribute('data-score') !== '');
   await page.click('#submitBtn');
@@ -381,7 +381,7 @@ async function testTour(browser, origin, errors) {
   await review.waitForSelector('[data-screen="review"]');
   var reviewText = await review.locator('#screen').innerText();
   assert.ok(reviewText.indexOf('Thomasville OutRun') !== -1);
-  assert.ok(reviewText.indexOf('Sam Ortiz') !== -1);
+  assert.ok(reviewText.indexOf('Varun Shah') !== -1);
   assert.ok(reviewText.indexOf('Done') !== -1);
   await shot(review, 'test-review');
   var paperCard = review.locator('.prob', { hasText: 'Receipt paper loaded' });
@@ -396,7 +396,7 @@ async function testTour(browser, origin, errors) {
 
   await page.bringToFront();
   await page.click('[data-store="Thomasville OutRun"]');
-  await page.selectOption('#cashierPick', 'Casey Patel');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
   await page.waitForSelector('[data-item^="carry__"]');
   var carryText = await page.locator('#screen').innerText();
@@ -590,7 +590,7 @@ async function scoresTour(browser, origin, errors) {
     };
     var pending = {
       id: 'aud_pending', store: 'Thomasville OutRun', date: '2026-12-11', status: 'complete',
-      finishedAt: '2026-12-11T16:00:00Z', score: 70, cashier: 'Casey Patel', onTime: 'On time', deadline: '10:00',
+      finishedAt: '2026-12-11T16:00:00Z', score: 70, cashier: 'Allison Watkins', onTime: 'On time', deadline: '10:00',
       updatedAt: '2026-12-11T16:00:00Z'
     };
     var done = {
@@ -600,7 +600,7 @@ async function scoresTour(browser, origin, errors) {
     };
     var older = {
       id: 'aud_nov', store: 'Thomasville OutRun', date: '2026-11-02', status: 'complete',
-      finishedAt: '2026-11-02T18:00:00Z', score: 80, cashier: 'Casey Patel', onTime: 'Late', deadline: '10:00',
+      finishedAt: '2026-11-02T18:00:00Z', score: 80, cashier: 'Allison Watkins', onTime: 'Late', deadline: '10:00',
       updatedAt: '2026-11-02T18:00:00Z'
     };
     await AUDIT_MOCK.handle({ action: 'save', audit: waiting });
@@ -621,7 +621,7 @@ async function scoresTour(browser, origin, errors) {
     });
     await AUDIT_MOCK.handle({
       action: 'saveApproval', pin: '2468',
-      approval: { id: 'apv_pending', auditId: 'aud_pending', status: 'in_progress', score: 41, reviewer: 'Hidden Reviewer', startedAt: '2026-12-11T19:00:00Z', updatedAt: '2026-12-11T19:00:00Z' }
+      approval: { id: 'apv_pending', auditId: 'aud_pending', status: 'in_progress', score: 41, reviewer: 'NOT_SENT', startedAt: '2026-12-11T19:00:00Z', updatedAt: '2026-12-11T19:00:00Z' }
     });
     await AUDIT_MOCK.handle({
       action: 'saveApproval', pin: '2468',
@@ -650,7 +650,7 @@ async function scoresTour(browser, origin, errors) {
   assert.ok(daily.indexOf('Needs attention') !== -1);
   assert.ok(daily.indexOf('89') !== -1);
   assert.strictEqual(daily.indexOf('41'), -1);
-  assert.strictEqual(daily.indexOf('Hidden Reviewer'), -1);
+  assert.strictEqual(daily.indexOf('NOT_SENT'), -1);
   await page.click('[data-locked="1"][data-id="aud_wait"]');
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'daily');
   var lockedDetail = await page.evaluate(function () {
