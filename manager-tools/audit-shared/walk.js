@@ -360,20 +360,50 @@
     if (answer.result === 'not_ok' || answer.result === 'fixed') return followHtml(item, answer);
     var sub = item.detail || (item.sectionIndex === 1 ? item.sectionDetail : '');
     var offline = Fmt.offlineBanner(AuditSync.getStatus());
+    var src = answer.result ? thumbSrc(answer) : '';
     return '<div class="screen" data-screen="question" data-ready="' + (state.audit.carryApplied ? '1' : '0') + '" data-item="' + Fmt.esc(item.id) + '" data-prompt="' + Fmt.esc(item.prompt) + '">' +
       progressHead(item) +
       '<div class="qcard"><div class="tag">' + (item.carry ? 'Follow-up' : 'Check') + '</div><h3>' + Fmt.esc(item.prompt) + '</h3>' +
       (sub ? '<div class="sub">' + Fmt.esc(sub) + '</div>' : '') +
       '<div class="hintbox' + (offline ? ' warn' : '') + '">' + Fmt.esc(offline || hint(item)) + '</div></div>' +
-      '<div class="answers">' + big('ok') + big('not_ok') + big('fixed') +
-      '<button class="back-link" type="button" data-act="back">‹ Back to previous question</button></div></div>';
+      (answer.note ? '<div class="card" style="padding:12px;margin-top:10px">' + Fmt.esc(answer.note) + '</div>' : '') +
+      (src ? '<div class="thumb" style="margin-top:10px"><img alt="Saved photo" src="' + Fmt.esc(src) + '"></div>' : '') +
+      '<div class="answers">' + big('ok', answer) + big('not_ok', answer) + big('fixed', answer) +
+      navRow() + '</div></div>';
   }
 
-  function big(kind) {
+  function answerSaved(item) {
+    if (!item) return false;
+    return canAdvance(item, state.answers[item.id]);
+  }
+
+  function firstOpenIndex() {
+    for (var i = 0; i < state.items.length; i++) {
+      if (!answerSaved(state.items[i])) return i;
+    }
+    return state.items.length;
+  }
+
+  function forwardIndex() {
+    var item = itemNow();
+    if (!answerSaved(item)) return null;
+    var dest = state.index + 1;
+    if (dest > firstOpenIndex()) return null;
+    if (dest > state.items.length) return null;
+    return dest;
+  }
+
+  function navRow() {
+    var next = forwardIndex() == null ? '' : '<button class="back-link next" type="button" data-act="forward">Next question ›</button>';
+    return '<div class="qnav"><button class="back-link" type="button" data-act="back">‹ Back to previous question</button>' + next + '</div>';
+  }
+
+  function big(kind, answer) {
     var label = kind === 'ok' ? 'OK' : kind === 'not_ok' ? 'Not OK' : 'Fixed';
     var cls = kind === 'ok' ? 'ok' : kind === 'not_ok' ? 'nok' : 'fix';
     var glyph = kind === 'ok' ? 'check' : kind === 'not_ok' ? 'alert' : 'fixed';
-    return '<button class="ans ' + cls + '" type="button" data-act="choose" data-result="' + kind + '"><span class="bub">' + icon(glyph) + '</span>' + label + '</button>';
+    var on = answer && answer.result === kind ? ' on' : '';
+    return '<button class="ans ' + cls + on + '" type="button" data-act="choose" data-result="' + kind + '"><span class="bub">' + icon(glyph) + '</span>' + label + '</button>';
   }
 
   function hint(item) {
@@ -401,7 +431,7 @@
       '</div>' +
       (item.photo === 'issue' && !(answer.photoIds || []).length ? '<div class="hint">' + icon('camera') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' : '') +
       '<div class="stack-bottom"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (canAdvance(item, answer) ? '' : ' disabled') + '>Next ›</button>' +
-      '<button class="back-link" type="button" data-act="back">‹ Back to previous question</button></div>' +
+      navRow() + '</div>' +
       '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
   }
 
@@ -445,7 +475,7 @@
       (item.locator ? locatorHtml(item, answer) : '') +
       '<div class="hint">' + icon('alert') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' +
       '<div style="margin-top:12px"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (ready ? '' : ' disabled') + '>Next ›</button></div>' +
-      '<button class="back-link" type="button" data-act="back">‹ Back to previous question</button>' +
+      navRow() +
       '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment">' +
       '<input id="lib" class="hidden-file" type="file" accept="image/*"></div>';
   }
@@ -469,7 +499,7 @@
       (src ? '<div class="thumb"><img alt="Temperature reading" src="' + Fmt.esc(src) + '"></div>' : '') + '</div>' +
       '<div class="hint">' + icon('alert') + ' Take a photo of the reading to continue.</div>' +
       '<div class="stack-bottom"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (ready ? '' : ' disabled') + '>Next ›</button>' +
-      '<button class="back-link" type="button" data-act="back">‹ Back to previous question</button></div>' +
+      navRow() + '</div>' +
       '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
   }
 
@@ -567,6 +597,20 @@
   function goHome() {
     state.screen = 'home';
     loadAudits().then(paint);
+  }
+
+  function goForward() {
+    var dest = forwardIndex();
+    if (dest == null) return;
+    if (dest >= state.items.length) {
+      state.screen = 'summary';
+      paint();
+      return;
+    }
+    state.index = dest;
+    state.screen = 'question';
+    state.audit.cursor = state.index;
+    AuditDB.put('audits', state.audit).then(paint);
   }
 
   function next() {
@@ -785,6 +829,7 @@
     }
     if (act === 'choose') { choose(el.getAttribute('data-result')); return; }
     if (act === 'next') { next(); return; }
+    if (act === 'forward') { goForward(); return; }
     if (act === 'back') { back(); return; }
     if (act === 'mic') { speak(); return; }
     if (act === 'loc') { toggleLoc(Number(el.getAttribute('data-n'))); return; }

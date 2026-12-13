@@ -223,6 +223,19 @@ async function testTour(browser, origin, errors) {
   assert.strictEqual((await current(page)).prompt, 'Walk around the building');
   await answerOk(page);
 
+  assert.strictEqual(await page.locator('[data-act="forward"]').count(), 0);
+  await page.click('[data-act="back"]');
+  await page.waitForSelector('[data-prompt="Walk around the building"]');
+  assert.ok((await page.locator('[data-result="ok"]').getAttribute('class')).indexOf('on') !== -1);
+  assert.strictEqual(await page.locator('[data-result="not_ok"].on').count(), 0);
+  assert.strictEqual(await page.locator('[data-act="forward"]').innerText(), 'Next question ›');
+  await page.click('[data-act="forward"]');
+  await page.waitForFunction(function () {
+    var el = document.querySelector('#screen [data-screen]');
+    return el && (el.getAttribute('data-prompt') || '').indexOf('main trash bin') !== -1;
+  });
+  assert.strictEqual(await page.locator('[data-act="forward"]').count(), 0);
+
   var trash = await current(page);
   assert.ok(trash.prompt.indexOf('main trash bin') !== -1);
   assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
@@ -238,6 +251,24 @@ async function testTour(browser, origin, errors) {
   var noteItem = (await current(page)).item;
   await page.click('#nextBtn');
   await waitItemChange(page, noteItem, 'follow');
+  assert.strictEqual(await page.locator('[data-act="forward"]').count(), 0);
+  await page.click('[data-act="back"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  assert.strictEqual(await page.locator('#note').inputValue(), 'Litter near the entrance');
+  assert.ok((await page.locator('.sel.nok').getAttribute('class')).indexOf('on') !== -1);
+  await page.click('[data-act="forward"]');
+  await page.waitForFunction(function () {
+    var el = document.querySelector('#screen [data-screen]');
+    return el && el.getAttribute('data-screen') !== 'follow';
+  });
+  await page.click('[data-act="back"]');
+  await page.waitForSelector('#note');
+  assert.strictEqual(await page.locator('#note').inputValue(), 'Litter near the entrance');
+  await page.click('[data-act="forward"]');
+  await page.waitForFunction(function () {
+    var el = document.querySelector('#screen [data-screen]');
+    return el && el.getAttribute('data-screen') !== 'follow';
+  });
 
   await answerOk(page);
   var resumed = await current(page);
