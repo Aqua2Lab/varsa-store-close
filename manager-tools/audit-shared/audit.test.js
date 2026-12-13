@@ -213,6 +213,60 @@ assert.ok(text.indexOf('Score: 86/100 – Needs attention') !== -1);
 assert.ok(text.indexOf('40 OK · 1 Fixed · 0 Not OK') !== -1);
 assert.ok(text.indexOf('*Fixed*') !== -1);
 assert.ok(text.indexOf('Receipt paper loaded in every pump (refill if low)') !== -1);
+var chevronSaturday = fmt.visibleItems(checklist, 'Thomasville Chevron', 6);
+assert.strictEqual(chevronSaturday.length, 46);
+var approvalRows = chevronSaturday.map(function (item, index) {
+  return {
+    itemId: item.id,
+    prompt: item.prompt,
+    result: item.kind === 'photo' ? 'photo' : 'ok',
+    photo1: index === 1 ? 'https://drive.google.com/file/d/trashPhotoId/view?usp=drivesdk' : '',
+    photo2: index === 1 ? 'https://drive.google.com/open?id=signPhotoId' : ''
+  };
+});
+var noneYet = fmt.approvalProgress(approvalRows, {});
+assert.strictEqual(noneYet.total, 46);
+assert.strictEqual(noneYet.decided, 0);
+assert.strictEqual(noneYet.openIndex, 0);
+assert.strictEqual(noneYet.complete, false);
+var afterFirst = {};
+afterFirst[approvalRows[0].itemId] = { itemId: approvalRows[0].itemId, decision: 'approved', queued: true };
+var oneDecided = fmt.approvalProgress(approvalRows, afterFirst);
+assert.strictEqual(oneDecided.decided, 1);
+assert.strictEqual(oneDecided.openIndex, 1);
+assert.strictEqual(oneDecided.complete, false);
+afterFirst[approvalRows[0].itemId].queued = false;
+assert.strictEqual(fmt.approvalProgress(approvalRows, afterFirst).decided, 0);
+afterFirst[approvalRows[0].itemId].queued = true;
+var collapsed = { '': { itemId: '', decision: 'approved', queued: true } };
+assert.strictEqual(fmt.approvalProgress(approvalRows, collapsed).complete, false);
+assert.strictEqual(fmt.approvalProgress(approvalRows, collapsed).decided, 0);
+var resumed = {};
+approvalRows.forEach(function (row, index) {
+  if (index < 10) resumed[row.itemId] = { itemId: row.itemId, decision: 'approved', queued: true };
+});
+var midReview = fmt.approvalProgress(approvalRows, resumed);
+assert.strictEqual(midReview.decided, 10);
+assert.strictEqual(midReview.openIndex, 10);
+assert.strictEqual(midReview.complete, false);
+approvalRows.forEach(function (row) {
+  resumed[row.itemId] = { itemId: row.itemId, decision: 'approved', queued: true };
+});
+var allDecided = fmt.approvalProgress(approvalRows, resumed);
+assert.strictEqual(allDecided.complete, true);
+assert.strictEqual(allDecided.openIndex, -1);
+var driveView = 'https://drive.google.com/file/d/AbC_123/view?usp=drivesdk';
+assert.strictEqual(fmt.driveFileId(driveView), 'AbC_123');
+assert.strictEqual(fmt.driveThumb(driveView), 'https://drive.google.com/thumbnail?id=AbC_123&sz=w1200');
+assert.strictEqual(fmt.driveFallback(driveView), 'https://lh3.googleusercontent.com/d/AbC_123');
+assert.strictEqual(fmt.driveFileId('https://drive.google.com/open?id=signPhotoId'), 'signPhotoId');
+var photoHtml = fmt.photoSet([driveView, approvalRows[1].photo2], "Jonathan's photo");
+assert.strictEqual((photoHtml.match(/Open photo/g) || []).length, 2);
+assert.ok(photoHtml.indexOf('https://drive.google.com/thumbnail?id=AbC_123&amp;sz=w1200') !== -1);
+assert.ok(photoHtml.indexOf('https://lh3.googleusercontent.com/d/AbC_123') !== -1);
+assert.ok(photoHtml.indexOf('https://drive.google.com/thumbnail?id=signPhotoId&amp;sz=w1200') !== -1);
+assert.ok(photoHtml.indexOf(driveView) !== -1);
+assert.strictEqual(fmt.photoSet([], 'Photo'), '');
 assert.strictEqual(fmt.isConfiguredUrl(''), false);
 assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
 assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);

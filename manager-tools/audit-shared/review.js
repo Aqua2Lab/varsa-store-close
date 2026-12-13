@@ -17,7 +17,8 @@
     carryOn: true,
     message: '',
     lockedUntil: 0,
-    fails: 0
+    fails: 0,
+    zoom: ''
   };
   var commentTimer = null;
 
@@ -146,18 +147,18 @@
     });
   }
 
-  function side(who, result, note, photo) {
-    var src = photoSrc({ photo1: photo });
+  function side(who, result, note, photos) {
+    var list = Object.prototype.toString.call(photos) === '[object Array]' ? photos : (photos ? [photos] : []);
+    var shots = Fmt.photoSet(list, who + ' photo');
     return '<div style="flex:1"><div class="small" style="font-weight:800">' + Fmt.esc(who) + ' · ' + Fmt.esc(Fmt.resultLabel(result)) + '</div>' +
-      (src ? '<img alt="" src="' + Fmt.esc(src) + '" style="width:100%;height:72px;object-fit:cover;border-radius:10px;margin-top:4px">' : '') +
+      (shots ? '<div class="shots">' + shots + '</div>' : '<p class="no-photo">No photo taken</p>') +
       (note ? '<div class="small muted" style="margin-top:4px">' + Fmt.esc(note) + '</div>' : '') + '</div>';
   }
 
-  function photoSrc(answer) {
-    var url = answer.photo1 || answer.photo2 || '';
-    if (!url) return '';
-    if (String(url).indexOf('data:') === 0) return url;
-    return Fmt.driveThumb(url) || url;
+  function thumbHtml(url) {
+    var view = Fmt.photoView(url);
+    if (!view) return '';
+    return '<img alt="" src="' + Fmt.esc(view.src) + '"' + (view.fallback ? ' data-fallback="' + Fmt.esc(view.fallback) + '"' : '') + '>';
   }
 
   function statusLine(audit) {
@@ -250,20 +251,22 @@
         });
         html += '<article class="prob"><b>' + Fmt.esc((jon && jon.prompt) || row.itemId) + '</b><div class="small muted" style="margin-top:4px">' +
           Fmt.esc(row.reasons || '') + (row.details ? ' · ' + Fmt.esc(row.details) : '') + '</div><div class="pair">' +
-          side('Jonathan', jon && jon.result, jon && jon.note, jon && jon.photo1) +
-          side('Manager', 'not_ok', row.details, row.photo) + '</div></article>';
+          side('Jonathan', jon && jon.result, jon && jon.note, jon ? [jon.photo1, jon.photo2] : []) +
+          side('Manager', 'not_ok', row.details, [row.photo]) + '</div></article>';
       });
     }
     rows.forEach(function (answer) {
       var action = reviewFor(audit.id, answer.itemId);
-      var src = photoSrc(answer);
+      var thumb = thumbHtml(answer.photo1 || answer.photo2 || '');
+      var shots = Fmt.photoSet([answer.photo1, answer.photo2], "Jonathan's photo");
       var note = answer.note || '';
       if (answer.tempF !== '' && answer.tempF != null) note = (note ? note + ' · ' : '') + answer.tempF + '°F';
       html += '<article class="prob" data-item="' + Fmt.esc(answer.itemId) + '"><div class="top"><div class="th">' +
-        (src ? '<img alt="" src="' + Fmt.esc(src) + '">' : '') + '</div><div style="flex:1"><div class="row-between"><div style="font-size:14px;font-weight:800;line-height:1.25">' +
-        Fmt.esc(answer.prompt || answer.itemId) + '</div><span class="badge' + (answer.result === 'fixed' ? ' fixed' : '') + '">' +
+        thumb + '</div><div style="flex:1"><div class="row-between"><div style="font-size:14px;font-weight:800;line-height:1.25">' +
+        Fmt.esc(answer.prompt || answer.itemId) + '</div><span class="badge' + (answer.result === 'fixed' ? ' fixed' : answer.result === 'photo' ? ' photo' : '') + '">' +
         Fmt.esc(Fmt.resultLabel(answer.tempFlag && answer.result !== 'fixed' ? 'not_ok' : answer.result)) + '</span></div>' +
         '<div class="small muted" style="margin-top:3px">' + Fmt.esc(CL.auditor.greetingName) + ': “' + Fmt.esc(note) + '”</div></div></div>' +
+        (shots ? '<div class="shots">' + shots + '</div>' : '') +
         '<div class="acts">' + actBtn('resolved', 'Resolved', action) + actBtn('follow_up', 'Follow up', action) + actBtn('assigned', 'Assign', action) + '</div>' +
         (action && action.actionName === 'assigned' ? assignSelect(action) : '') +
         '<input class="cmt" data-comment="' + Fmt.esc(answer.itemId) + '" placeholder="Add a comment…" value="' + Fmt.esc(action && action.comment || '') + '"></article>';
@@ -272,6 +275,7 @@
       '<div style="font-size:12px;color:#6B7887">Follow-up items show on the next audit</div></div><span class="toggle' + (state.carryOn ? ' on' : '') + '"><i></i></span></button>' +
       '<a class="btn outline" style="margin-top:9px" href="check.html">Manager approval</a>' +
       '<button class="btn navy" style="height:48px;font-size:16px;margin-top:9px" type="button" data-act="meeting">Meeting summary</button></div></div>';
+    if (state.zoom) html += Fmt.zoomMarkup(state.zoom);
     return html;
   }
 
@@ -459,6 +463,8 @@
       paint();
       return;
     }
+    if (name === 'zoom') { state.zoom = act.getAttribute('data-src') || ''; paint(); return; }
+    if (name === 'close-zoom') { state.zoom = ''; paint(); return; }
     if (name === 'meeting') { meeting(); return; }
     if (name === 'resolved' || name === 'follow_up' || name === 'assigned') {
       var cardEl = act.closest('[data-item]');
@@ -501,6 +507,15 @@
       AuditSync.onStatus(chrome);
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
+      $('screen').addEventListener('error', function (event) {
+        var img = event.target;
+        if (!img || img.tagName !== 'IMG') return;
+        var next = img.getAttribute('data-fallback');
+        if (!next || img.getAttribute('data-fell') === '1') return;
+        img.setAttribute('data-fell', '1');
+        img.removeAttribute('data-fallback');
+        img.src = next;
+      }, true);
       $('screen').addEventListener('input', onInput);
       $('screen').addEventListener('change', onChange);
       var saved = sessionStorage.getItem(pinKey) || '';

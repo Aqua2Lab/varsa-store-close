@@ -113,6 +113,7 @@ async function main() {
   try {
     await liveTour(browser, origin, errors);
     await testTour(browser, origin, errors);
+    await approvalTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -392,6 +393,159 @@ async function testTour(browser, origin, errors) {
   await live.waitForSelector('[data-screen="home"]');
   assert.strictEqual(await live.locator('.resume').count(), 0);
   assert.strictEqual(await live.locator('#testBanner').isVisible(), false);
+  await context.close();
+}
+
+async function enterManagerPin(page, pin) {
+  await page.waitForSelector('[data-screen="pin"]');
+  for (var i = 0; i < pin.length; i++) await page.click('[data-key="' + pin.charAt(i) + '"]');
+}
+
+async function approvalTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  var pixel = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  await page.route('**/*', function (route) {
+    var url = route.request().url();
+    if (url.indexOf('id=missingPhoto') !== -1) return route.abort();
+    if (url.indexOf('drive.google.com/thumbnail') !== -1 || url.indexOf('googleusercontent.com') !== -1) {
+      return route.fulfill({ status: 200, contentType: 'image/gif', body: pixel });
+    }
+    return route.continue();
+  });
+  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  assert.strictEqual(await page.locator('#testBanner').isVisible(), true);
+  var seeded = await page.evaluate(async function () {
+    await AUDIT_MOCK.setManagerPin('2468');
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, 'Thomasville Chevron', 6);
+    var audit = {
+      id: 'aud_sample1212ch',
+      store: 'Thomasville Chevron',
+      auditor: 'Jonathan Cowan',
+      date: '2026-12-12',
+      status: 'complete',
+      finishedAt: '2026-12-12T17:30:00Z',
+      score: 90,
+      updatedAt: '2026-12-12T17:30:00Z'
+    };
+    await AUDIT_MOCK.handle({ action: 'save', audit: audit });
+    for (var i = 0; i < items.length; i++) {
+      var item = items[i];
+      var answer = {
+        itemId: item.id,
+        prompt: item.prompt,
+        section: item.sectionTitle,
+        result: item.kind === 'photo' ? 'photo' : 'ok',
+        note: '',
+        updatedAt: '2026-12-12T17:00:00Z'
+      };
+      if (item.id === 'outside-trash-photo') {
+        answer.photo1 = 'https://drive.google.com/file/d/trashPhotoId/view?usp=drivesdk';
+        answer.photo2 = 'https://drive.google.com/file/d/signPhotoId/view?usp=drivesdk';
+      }
+      await AUDIT_MOCK.handle({ action: 'save', audit: audit, answer: answer });
+    }
+    var source = await AUDIT_MOCK.handle({ action: 'approvalSource', pin: '2468', auditId: audit.id });
+    return { count: items.length, sourceItems: source.items.length, firstId: source.items[0].itemId, hasId: Object.prototype.hasOwnProperty.call(source.items[0], 'id') };
+  });
+  assert.strictEqual(seeded.count, 46);
+  assert.strictEqual(seeded.sourceItems, 46);
+  assert.strictEqual(seeded.firstId, 'outside-walk');
+  assert.strictEqual(seeded.hasId, false);
+
+  await enterManagerPin(page, '2468');
+  await page.waitForSelector('[data-screen="list"]');
+  await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
+  await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
+  await page.waitForSelector('[data-item="outside-walk"]');
+  var firstText = await page.locator('#screen').innerText();
+  assert.ok(firstText.indexOf('Item 1 of 46') !== -1);
+  assert.ok(firstText.indexOf('Walk around the building') !== -1);
+  assert.ok(firstText.indexOf('No photo taken') !== -1);
+  assert.strictEqual(await page.locator('.badge').innerText(), 'OK');
+  await page.click('[data-act="approve-ok"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Approve every remaining OK item that already has a photo?') !== -1);
+  assert.strictEqual(await page.locator('[data-screen="item"]').getAttribute('data-item'), 'outside-walk');
+  var beforeBulk = await page.evaluate(function () {
+    return AUDIT_MOCK.handle({ action: 'approvalSource', pin: '2468', auditId: 'aud_sample1212ch' });
+  });
+  assert.strictEqual(beforeBulk.decisions.length, 0);
+  await page.click('[data-act="confirm-no"]');
+  assert.strictEqual((await page.locator('#screen').innerText()).indexOf('Approve every remaining OK item'), -1);
+
+  await page.click('[data-act="approved"]');
+  await page.waitForSelector('[data-item="outside-trash-photo"]');
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
+  var secondText = await page.locator('#screen').innerText();
+  assert.ok(secondText.indexOf('Item 2 of 46') !== -1);
+  assert.strictEqual(await page.locator('.badge').innerText(), 'Photo');
+  var photos = await page.locator('.shot img').evaluateAll(function (nodes) {
+    return nodes.map(function (node) {
+      return { src: node.getAttribute('src'), fallback: node.getAttribute('data-fallback') };
+    });
+  });
+  assert.strictEqual(photos.length, 2);
+  assert.strictEqual(photos[0].src, 'https://drive.google.com/thumbnail?id=trashPhotoId&sz=w1200');
+  assert.strictEqual(photos[0].fallback, 'https://lh3.googleusercontent.com/d/trashPhotoId');
+  assert.strictEqual(photos[1].src, 'https://drive.google.com/thumbnail?id=signPhotoId&sz=w1200');
+  var links = await page.locator('.shot-open').evaluateAll(function (nodes) { return nodes.map(function (node) { return node.getAttribute('href'); }); });
+  assert.deepStrictEqual(links, [
+    'https://drive.google.com/file/d/trashPhotoId/view?usp=drivesdk',
+    'https://drive.google.com/file/d/signPhotoId/view?usp=drivesdk'
+  ]);
+  await page.locator('.shot-btn').first().click();
+  await page.waitForSelector('.zoom img');
+  assert.strictEqual(await page.locator('.zoom img').getAttribute('src'), 'https://drive.google.com/thumbnail?id=trashPhotoId&sz=w1200');
+  await shot(page, 'approval-item-2-photos');
+  await page.click('[data-act="close-zoom"]');
+  await page.evaluate(function () {
+    var img = document.createElement('img');
+    img.setAttribute('data-fallback', 'https://lh3.googleusercontent.com/d/fallbackTest');
+    img.alt = 'Fallback check';
+    img.src = 'https://drive.google.com/thumbnail?id=missingPhoto&sz=w1200';
+    document.getElementById('screen').appendChild(img);
+  });
+  await page.waitForFunction(function () {
+    var img = document.querySelector('img[alt="Fallback check"]');
+    return img && img.getAttribute('src') === 'https://lh3.googleusercontent.com/d/fallbackTest';
+  });
+  await page.waitForFunction(function () { return AuditSync.getStatus().pending === 0; });
+  var saved = await page.evaluate(function () {
+    return AUDIT_MOCK.handle({ action: 'approvalSource', pin: '2468', auditId: 'aud_sample1212ch' });
+  });
+  assert.strictEqual(saved.decisions.length, 1);
+  assert.strictEqual(saved.decisions[0].itemId, 'outside-walk');
+  assert.strictEqual(saved.decisions[0].decision, 'approved');
+  assert.strictEqual(saved.approvals.length, 1);
+  assert.notStrictEqual(saved.approvals[0].status, 'complete');
+
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await enterManagerPin(page, '2468');
+  await page.waitForSelector('[data-screen="list"]');
+  await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
+  await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
+  await page.waitForSelector('[data-item="outside-trash-photo"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 2 of 46') !== -1);
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
+  await shot(page, 'approval-resume');
+
+  await page.evaluate(function () { return AUDIT_MOCK.setFailApprovalItems(1); });
+  await page.click('[data-act="approved"]');
+  await page.waitForFunction(function () {
+    var el = document.querySelector('#screen [data-screen]');
+    return el && el.getAttribute('data-screen') === 'item' && el.getAttribute('data-item') === 'outside-sign-photo' && AuditSync.getStatus().pending >= 1;
+  });
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 3 of 46') !== -1);
+  assert.strictEqual(await page.locator('.badge').innerText(), 'Photo');
+  await page.waitForFunction(function () { return AuditSync.getStatus().pending === 0; }, null, { timeout: 15000 });
+  var retried = await page.evaluate(function () {
+    return AUDIT_MOCK.handle({ action: 'approvalSource', pin: '2468', auditId: 'aud_sample1212ch' });
+  });
+  assert.strictEqual(retried.decisions.length, 2);
+  assert.ok(retried.decisions.some(function (row) { return row.itemId === 'outside-trash-photo' && row.decision === 'approved'; }));
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
   await context.close();
 }
 
