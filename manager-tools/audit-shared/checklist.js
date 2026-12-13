@@ -11,12 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   var cashiers = [
     'Allison Watkins',
-    'Cheyenne Williams',
     'Felicity Moore',
-    'Freeda Woods',
-    'Jerrinesha Dixon',
-    'Keraw Bouler',
-    'Lakisha Lucy',
     'Latrice Boykin',
     'Letavia Evans',
     'Miracle McRae',
@@ -24,10 +19,7 @@
     'Nicole Anderson',
     'Nicole McCall',
     'Porshia Robinson',
-    'Sabrina Williams',
-    'Tameka Williams',
-    'Terrina Welch',
-    'Tiffany Springer'
+    'Sabrina Williams'
   ];
   return {
     timezone: 'America/Chicago',
