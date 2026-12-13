@@ -315,6 +315,25 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 16px calc(18px
 .toggle.on i { left: 23px; }
 .datebtn { width: 36px; height: 36px; }
 .hidden-file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.score-wrap { display: flex; flex-direction: column; align-items: center; margin: 8px 0 4px; }
+.ring { width: 168px; height: 168px; }
+.band-label { font-size: 18px; font-weight: 800; margin-top: 2px; }
+.score-stats .stat b { font-size: 22px; }
+.score-stats .stat span { font-size: 11px; }
+.lost {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; text-align: left; background: #fff; border: 0; border-radius: 14px;
+  box-shadow: var(--shadow); padding: 12px; margin-bottom: 8px;
+}
+.lost .t { font-size: 14px; font-weight: 700; line-height: 1.3; }
+.lost .cost { flex: none; font-size: 13px; font-weight: 800; color: #1f3a5f; }
+.big-score { font-size: 36px; font-weight: 800; line-height: 1; margin-top: 6px; }
+.scard { cursor: pointer; }
+.trend { display: flex; align-items: flex-end; gap: 3px; margin-top: 10px; }
+.barcol { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; }
+.barlab { font-size: 8px; font-weight: 800; color: #1f3a5f; line-height: 1; min-height: 9px; }
+.bar { width: 100%; max-width: 16px; border-radius: 4px 4px 2px 2px; display: block; }
+.day { font-size: 9px; font-weight: 700; color: #718096; margin-top: 3px; }
 .review-head h1 { font-size: 21px; font-weight: 800; margin: 0; }
 svg { display: block; }
 @media (max-height: 700px) {

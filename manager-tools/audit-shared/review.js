@@ -70,8 +70,63 @@
     });
   }
 
-  function latest(store) {
-    return auditsFor(store)[0] || null;
+  function finished(audit) {
+    return !!(audit && (audit.status === 'complete' || audit.finishedAt));
+  }
+
+  function featured(store) {
+    var list = auditsFor(store);
+    var done = list.filter(finished);
+    return done[0] || list[0] || null;
+  }
+
+  function alsoOpen(store, main) {
+    if (!main) return false;
+    return auditsFor(store).some(function (audit) { return audit.id !== main.id && !finished(audit); });
+  }
+
+  function answersFor(auditId) {
+    var map = {};
+    var items = [];
+    (state.historyAnswers || []).concat(state.answers || []).forEach(function (answer) {
+      if (!answer || answer.auditId !== auditId || map[answer.itemId]) return;
+      map[answer.itemId] = answer;
+      items.push({ id: answer.itemId, prompt: answer.prompt || answer.itemId, sectionTitle: answer.section || '', sectionNumber: 0 });
+    });
+    return { items: items, map: map };
+  }
+
+  function auditScore(audit) {
+    if (!audit) return { score: null, band: null, soFar: true, late: false };
+    if (finished(audit) && audit.score !== '' && audit.score != null && !isNaN(Number(audit.score))) {
+      var stored = Number(audit.score);
+      return { score: stored, band: Fmt.scoreBand(stored), soFar: false, late: false };
+    }
+    var pack = answersFor(audit.id);
+    return Fmt.scoreAudit(CL, pack.items, pack.map, audit);
+  }
+
+  function dayScore(store, date) {
+    var list = (state.historyAudits || []).filter(function (audit) {
+      return audit.store === store && String(audit.date || '').slice(0, 10) === date;
+    }).sort(function (a, b) { return (a.startedAt || '') < (b.startedAt || '') ? 1 : -1; });
+    var audit = list.filter(finished)[0] || list[0];
+    if (!audit) return null;
+    return auditScore(audit).score;
+  }
+
+  function trendHtml(store) {
+    var html = '<div class="trend" aria-label="Scores for the last 7 days">';
+    Fmt.recentDates(state.date, 7).forEach(function (date) {
+      var score = dayScore(store, date);
+      var band = Fmt.scoreBand(score);
+      var color = band ? band.color : Fmt.SCORE_GRAY;
+      var height = score == null ? 4 : Math.max(6, Math.round((score / 100) * 36));
+      html += '<div class="barcol"><span class="barlab">' + (score == null ? '' : score) + '</span>' +
+        '<span class="bar" style="height:' + height + 'px;background:' + color + '"></span>' +
+        '<span class="day">' + Fmt.esc(Fmt.weekdayShort(date)) + '</span></div>';
+    });
+    return html + '</div>';
   }
 
   function reviewFor(auditId, itemId) {
@@ -113,28 +168,33 @@
   }
 
   function card(storeName) {
-    var audit = latest(storeName);
+    var audit = featured(storeName);
     var on = state.store === storeName ? ' on' : '';
     var store = Fmt.storeByName(CL, storeName);
     var label = store ? store.deadlineLabel : '';
-    var html = '<button class="scard' + on + '" type="button" data-store="' + Fmt.esc(storeName) + '"><h3>' + Fmt.esc(storeName) + '</h3>';
+    var scored = audit ? auditScore(audit) : null;
+    var band = scored && scored.band;
+    var html = '<div class="scard' + on + '" data-store="' + Fmt.esc(storeName) + '"><div class="row-between"><h3>' + Fmt.esc(storeName) + '</h3>' +
+      (band ? '<span class="pill" style="background:' + band.color + '22;color:' + band.color + '">' + Fmt.esc(band.name) + '</span>' : '') + '</div>';
     if (!audit) {
       html += '<div style="margin-top:7px"><span class="pill prog">Not started</span></div><div class="small muted" style="margin-top:6px">Due ' + Fmt.esc(label) + '</div>';
-    } else if (audit.status === 'complete' || audit.finishedAt) {
-      var st = Fmt.onTimeState(audit.finishedAt, audit.date, audit.deadline || (store && store.deadline));
-      html += '<div style="margin-top:7px"><span class="pill ' + (st === 'late' ? 'late' : 'done') + '">' + icon('check') + ' Done · ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) + '</span></div>' +
-        '<div style="margin-top:6px;font-size:12.5px;font-weight:700;color:' + (st === 'late' ? '#8A5A00' : '#2E7D4F') + '">' + Fmt.esc(Fmt.onTimeText(st, label)) + '</div>' +
-        '<div class="small muted" style="margin-top:2px">' + (audit.ok || 0) + ' OK · ' + (audit.issues || 0) + ' issues · ' + (audit.fixed || 0) + ' fixed</div>';
     } else {
-      html += '<div style="margin-top:7px"><span class="pill prog">In progress</span></div>' +
-        '<div style="margin-top:6px;font-size:12.5px;color:#8A5A00;font-weight:700">' + Fmt.esc(audit.currentItem || 'Started') + '</div>' +
-        '<div class="small muted" style="margin-top:2px">Due ' + Fmt.esc(label) + ' · ' + (audit.answered || 0) + ' of ' + (audit.total || 0) + '</div>';
+      html += '<div class="big-score" style="color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + (scored.score == null ? '–' : scored.score) + '</div>';
+      if (scored.soFar) html += '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';font-weight:700">so far</div>';
+      html += '<div class="small muted" style="margin-top:2px">' + (audit.ok || 0) + ' OK · ' + (audit.fixed || 0) + ' fixed · ' + (audit.issues || 0) + ' not OK</div>';
+      if (finished(audit)) {
+        var st = Fmt.onTimeState(audit.finishedAt, audit.date, audit.deadline || (store && store.deadline));
+        html += '<div style="margin-top:6px"><span class="pill ' + (st === 'late' ? 'late' : 'done') + '">' + icon('check') + ' Done · ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) + '</span></div>';
+      } else {
+        html += '<div style="margin-top:6px"><span class="pill prog">In progress</span></div>';
+      }
+      if (alsoOpen(storeName, audit)) html += '<div class="small" style="margin-top:4px;color:#8A5A00;font-weight:700">Also in progress</div>';
     }
-    return html + '</button>';
+    return html + trendHtml(storeName) + '</div>';
   }
 
   function boardHtml() {
-    var audit = latest(state.store);
+    var audit = featured(state.store);
     var rows = problems(audit);
     var html = '<div class="screen" data-screen="review"><div class="review-head row-between"><div><h1>Review · 2 PM meeting</h1>' +
       '<div class="small muted">' + Fmt.esc(Fmt.formatShort(state.date) + ' · ' + CL.auditor.greetingName + "'s audits") + '</div></div>' +
@@ -230,6 +290,8 @@
       return a;
     });
     state.review = res.review || [];
+    state.historyAudits = (res.history && res.history.audits) || res.audits || [];
+    state.historyAnswers = (res.history && res.history.answers) || res.answers || [];
     if (!state.store || !CL.stores.some(function (s) { return s.name === state.store; })) {
       var outrun = state.audits.some(function (a) { return a.store === 'Thomasville OutRun'; });
       var withWork = CL.stores.filter(function (s) { return latestWould(s.name); })[0];
@@ -249,7 +311,7 @@
     });
   }
 
-  function currentAudit() { return latest(state.store); }
+  function currentAudit() { return featured(state.store); }
 
   function saveReview(itemId, patch) {
     var audit = currentAudit();
@@ -289,7 +351,7 @@
 
   function meeting() {
     var blocks = CL.stores.map(function (store) {
-      var audit = latest(store.name);
+      var audit = featured(store.name);
       var issues = audit ? problems(audit).map(function (answer) {
         var action = reviewFor(audit.id, answer.itemId);
         var review = '';
@@ -308,7 +370,11 @@
         };
       }) : [];
       var counts = '';
-      if (audit) counts = (audit.ok || 0) + ' OK · ' + (audit.issues || 0) + ' issues · ' + (audit.fixed || 0) + ' fixed';
+      if (audit) {
+        var scored = auditScore(audit);
+        counts = (scored.score == null ? '–' : scored.score) + '/100' + (scored.band ? ' · ' + scored.band.name : '') +
+          ' · ' + (audit.ok || 0) + ' OK · ' + (audit.issues || 0) + ' not OK · ' + (audit.fixed || 0) + ' fixed';
+      }
       return { store: store.name, statusLine: audit ? statusLine(audit) : 'No audit yet · Due ' + store.deadlineLabel, countsLine: counts, issues: issues };
     });
     var text = Fmt.meetingText(Fmt.formatDay(state.date), blocks);

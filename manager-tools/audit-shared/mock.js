@@ -4,7 +4,7 @@
 (function (root) {
   if (!/(?:\?|&)mock=1(?:&|$)/.test(location.search)) return;
   var env = root.AUDIT_ENV || {};
-  if (root.AuditFormat.isConfiguredUrl(env.webAppUrl)) return;
+  if (root.AuditFormat.isConfiguredUrl(env.webAppUrl) && !env.testMode) return;
   env.storage = (env.storage || 'varsa-audit') + '-mock';
   env.mock = true;
 

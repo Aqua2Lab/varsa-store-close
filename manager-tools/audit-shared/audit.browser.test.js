@@ -338,12 +338,15 @@ async function testTour(browser, origin, errors) {
 
   await shot(page, 'test-summary');
   var summary = await page.locator('#screen').innerText();
-  assert.ok(summary.indexOf('Issues') !== -1);
+  assert.ok(/points lost/i.test(summary));
   assert.ok(summary.indexOf('Receipt paper') !== -1);
   var share = await page.evaluate(function () { return AuditApp.shareText(); });
-  assert.ok(share.indexOf('*Varsa Group · Store Audit*') === 0);
-  assert.ok(share.indexOf('• ') !== -1);
+  assert.ok(share.indexOf('*Thomasville OutRun*') === 0);
+  assert.ok(share.indexOf('Score: ') !== -1 && share.indexOf('/100') !== -1);
+  assert.ok(share.indexOf('*Not OK*') !== -1);
   assert.ok(share.indexOf('Pump 4 out of paper') !== -1);
+  assert.ok(await page.locator('.ring').count() > 0);
+  assert.ok(await page.locator('[data-score]').getAttribute('data-score') !== '');
   await page.click('#submitBtn');
   await page.waitForSelector('[data-screen="home"]');
   assert.ok((await page.locator('[data-store="Thomasville OutRun"]').innerText()).indexOf('done') !== -1);

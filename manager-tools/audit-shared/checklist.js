@@ -15,6 +15,24 @@
     reviewer: { short: 'VS' },
     assignees: ['Jonathan Cowan', 'Varun', 'Sanchari', 'Cashier on duty'],
     cooler: { min: 33, max: 40 },
+    /* Point weights. Everything else is worth 1.
+       These are the cash and safety items, worth 3.
+       Edit this list to move an item in or out. */
+    critical: [
+      'cash-change',
+      'cash-lockbox',
+      'pumps-working',
+      'pumps-spills',
+      'pumps-paper',
+      'floor-atm',
+      'cooler-temp',
+      'fountain-co2',
+      'office-order',
+      'office-checks',
+      'office-keys',
+      'after-report',
+      'vendor-sign'
+    ],
     stores: [
       { id: 'chevron', name: 'Thomasville Chevron', deadline: '12:00', deadlineLabel: '12:00 PM', pumps: 8, coolerDoors: 12 },
       { id: 'outrun', name: 'Thomasville OutRun', deadline: '10:00', deadlineLabel: '10:00 AM', pumps: 8, coolerDoors: 12 }

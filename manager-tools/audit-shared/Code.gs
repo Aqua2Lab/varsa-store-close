@@ -16,9 +16,16 @@
  * Saving the same audit id + item id updates that row. It does not add another.
  */
 var AUDIT_TABS = {
-  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Updated'],
+  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Score', 'Updated'],
   Answers: ['Audit ID', 'Item ID', 'Store', 'Date', 'Section', 'Item', 'Result', 'Note', 'Pumps', 'Doors', 'Temp F', 'Temp Flag', 'Time In', 'Time Out', 'Photo 1', 'Photo 2', 'Source Audit', 'Source Item', 'Updated'],
   Review: ['Audit ID', 'Item ID', 'Store', 'Date', 'Action', 'Assignee', 'Comment', 'Carry Over', 'Updated']
+};
+
+// Plain text columns. Sheets otherwise turns dates, deadlines, cooler times, and door lists into date values.
+var TEXT_COLUMNS = {
+  Audits: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Deadline': 'time', 'Updated': 'stamp' },
+  Answers: { 'Date': 'date', 'Pumps': 'list', 'Doors': 'list', 'Time In': 'time', 'Time Out': 'time', 'Updated': 'stamp' },
+  Review: { 'Date': 'date', 'Updated': 'stamp' }
 };
 
 function doGet(e) {
@@ -101,6 +108,7 @@ function sheet_(name) {
     sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
     sh.setFrozenRows(1);
+    textFormats_(sh, name);
     return sh;
   }
   var width = Math.max(sh.getLastColumn(), 1);
@@ -112,6 +120,7 @@ function sheet_(name) {
     }
   });
   if (sh.getFrozenRows() < 1) sh.setFrozenRows(1);
+  textFormats_(sh, name);
   return sh;
 }
 
@@ -144,13 +153,124 @@ function findRow_(sh, auditId, itemId) {
   return 0;
 }
 
-function write_(sh, rowNumber, obj) {
+function textFormats_(sh, name) {
   var headers = headers_(sh);
-  var line = headers.map(function (header) {
-    return obj[header] == null ? '' : obj[header];
+  var spec = TEXT_COLUMNS[name] || {};
+  Object.keys(spec).forEach(function (header) {
+    var col = headers.indexOf(header);
+    if (col < 0) return;
+    sh.getRange(2, col + 1, Math.max(sh.getMaxRows() - 1, 1), 1).setNumberFormat('@');
   });
-  if (rowNumber) sh.getRange(rowNumber, 1, 1, headers.length).setValues([line]);
-  else sh.appendRow(line);
+}
+
+function write_(sh, rowNumber, obj, tab) {
+  var headers = headers_(sh);
+  var row = rowNumber || sh.getLastRow() + 1;
+  var spec = TEXT_COLUMNS[tab] || {};
+  headers.forEach(function (header, i) {
+    if (spec[header]) sh.getRange(row, i + 1).setNumberFormat('@');
+  });
+  var line = headers.map(function (header) {
+    var value = obj[header];
+    return value == null ? '' : value;
+  });
+  sh.getRange(row, 1, 1, headers.length).setValues([line]);
+}
+
+function isDate_(value) {
+  return Object.prototype.toString.call(value) === '[object Date]' && !isNaN(value.getTime());
+}
+
+function timeValue_(value) {
+  if (isDate_(value)) return value.getTime();
+  var parsed = Date.parse(text_(value));
+  return isNaN(parsed) ? 0 : parsed;
+}
+
+function readCell_(value, kind) {
+  if (value == null || value === '') return '';
+  if (kind === 'date') {
+    if (isDate_(value)) return Utilities.formatDate(value, 'America/Chicago', 'yyyy-MM-dd');
+    var dated = text_(value).match(/^(\d{4}-\d{2}-\d{2})/);
+    return dated ? dated[1] : text_(value);
+  }
+  if (kind === 'time') {
+    if (isDate_(value)) return Utilities.formatDate(value, 'America/Chicago', 'HH:mm');
+    var timed = text_(value).match(/(\d{1,2}):(\d{2})/);
+    return timed ? ('0' + timed[1]).slice(-2) + ':' + timed[2] : text_(value);
+  }
+  if (kind === 'stamp') {
+    if (isDate_(value)) return Utilities.formatDate(value, 'UTC', "yyyy-MM-dd'T'HH:mm:ss'Z'");
+    return text_(value);
+  }
+  if (kind === 'list') {
+    if (isDate_(value)) return Utilities.formatDate(value, 'America/Chicago', 'HH:mm');
+    if (typeof value === 'number') return String(value);
+    return text_(value);
+  }
+  return text_(value);
+}
+
+function newer_(existing, incoming) {
+  var left = timeValue_(existing);
+  var right = timeValue_(incoming);
+  return !!(left && right && left > right);
+}
+
+function matchingRows_(sh, auditId, itemId) {
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var width = itemId == null ? 1 : 2;
+  var values = sh.getRange(2, 1, last - 1, width).getValues();
+  var rows = [];
+  for (var i = 0; i < values.length; i++) {
+    if (String(values[i][0]) !== String(auditId)) continue;
+    if (width === 1 || String(values[i][1]) === String(itemId)) rows.push(i + 2);
+  }
+  return rows;
+}
+
+function rowObject_(sh, rowNumber) {
+  var headers = headers_(sh);
+  var line = sh.getRange(rowNumber, 1, 1, headers.length).getValues()[0];
+  var obj = { _row: rowNumber };
+  headers.forEach(function (header, i) { obj[header] = line[i]; });
+  return obj;
+}
+
+function setHeader_(sh, row, header, value) {
+  var col = headers_(sh).indexOf(header);
+  if (col < 0) return;
+  var cell = sh.getRange(row, col + 1);
+  cell.setNumberFormat('@');
+  cell.setValue(value == null ? '' : value);
+}
+
+function keepOneRow_(sh, auditId, itemId) {
+  var rows = matchingRows_(sh, auditId, itemId);
+  if (!rows.length) return { row: 0, existing: null };
+  var merged = {};
+  rows.forEach(function (row) {
+    var obj = rowObject_(sh, row);
+    Object.keys(obj).forEach(function (key) {
+      if (key === '_row') return;
+      if (obj[key] !== '' && obj[key] != null) merged[key] = obj[key];
+    });
+  });
+  var keep = rows[rows.length - 1];
+  var removed = 0;
+  for (var i = rows.length - 2; i >= 0; i--) {
+    sh.deleteRow(rows[i]);
+    removed++;
+  }
+  keep -= removed;
+  merged._row = keep;
+  return { row: keep, existing: merged };
+}
+
+function partialAnswer_(answer) {
+  if (!answer) return true;
+  return answer.result == null && answer.prompt == null && answer.section == null && answer.note == null;
 }
 
 function text_(value) {
@@ -179,11 +299,14 @@ function save_(data) {
 
 function upsertAudit_(audit) {
   var sh = sheet_('Audits');
-  var row = findRow_(sh, audit.id, null);
-  var existing = row ? objects_(sh).filter(function (r) { return r._row === row; })[0] : null;
-  if (existing && text_(existing.Updated) > text_(audit.updatedAt || '')) return;
+  var kept = keepOneRow_(sh, audit.id, null);
+  var existing = kept.existing;
+  if (existing && newer_(existing.Updated, audit.updatedAt || '')) return;
   var finished = text_(audit.finishedAt || '');
-  write_(sh, row, {
+  var score = '';
+  if (String(audit.status || '') === 'complete' && audit.score != null && audit.score !== '') score = num_(audit.score);
+  else if (existing && existing.Score != null && existing.Score !== '') score = existing.Score;
+  write_(sh, kept.row, {
     'Audit ID': text_(audit.id),
     'Store': text_(audit.store),
     'Auditor': text_(audit.auditor),
@@ -199,32 +322,33 @@ function upsertAudit_(audit) {
     'Answered': num_(audit.answered),
     'Total': num_(audit.total),
     'Current Item': text_(audit.currentItem),
+    'Score': score,
     'Updated': text_(audit.updatedAt)
-  });
+  }, 'Audits');
 }
 
 function upsertAnswer_(audit, answer, photo) {
   var sh = sheet_('Answers');
-  var row = findRow_(sh, audit.id, answer.itemId);
-  var existing = row ? objects_(sh).filter(function (r) { return r._row === row; })[0] : null;
-  var stale = existing && text_(existing.Updated) > text_(answer.updatedAt || '');
+  var kept = keepOneRow_(sh, audit.id, answer.itemId);
+  var existing = kept.existing;
+  var partial = partialAnswer_(answer);
+  var stale = existing && newer_(existing.Updated, answer.updatedAt || '');
   var photo1 = existing ? text_(existing['Photo 1']) : '';
   var photo2 = existing ? text_(existing['Photo 2']) : '';
   if (photo && photo.dataUrl) {
     var slot = Number(photo.slot) === 2 ? 2 : 1;
-    var url = savePhoto_(text_(audit.store), text_(audit.date), text_(audit.id), text_(answer.itemId), slot, photo.dataUrl);
+    var url = savePhoto_(text_(audit.store), readCell_(audit.date, 'date'), text_(audit.id), text_(answer.itemId), slot, photo.dataUrl);
     if (url) {
       if (slot === 2) photo2 = url;
       else photo1 = url;
     }
   }
-  if (stale) {
-    if (row && (photo1 !== text_(existing['Photo 1']) || photo2 !== text_(existing['Photo 2']))) {
-      write_(sh, row, objectFromAnswer_(existing, photo1, photo2));
-    }
+  if (existing && (partial || stale)) {
+    if (photo1 !== text_(existing['Photo 1'])) setHeader_(sh, kept.row, 'Photo 1', photo1);
+    if (photo2 !== text_(existing['Photo 2'])) setHeader_(sh, kept.row, 'Photo 2', photo2);
     return { photo1: photo1, photo2: photo2 };
   }
-  write_(sh, row, {
+  write_(sh, kept.row, {
     'Audit ID': text_(audit.id),
     'Item ID': text_(answer.itemId),
     'Store': text_(audit.store),
@@ -244,24 +368,16 @@ function upsertAnswer_(audit, answer, photo) {
     'Source Audit': text_(answer.sourceAuditId),
     'Source Item': text_(answer.sourceItemId),
     'Updated': text_(answer.updatedAt)
-  });
+  }, 'Answers');
   return { photo1: photo1, photo2: photo2 };
-}
-
-function objectFromAnswer_(existing, photo1, photo2) {
-  var copy = {};
-  Object.keys(existing).forEach(function (key) { if (key !== '_row') copy[key] = existing[key]; });
-  copy['Photo 1'] = photo1;
-  copy['Photo 2'] = photo2;
-  return copy;
 }
 
 function saveReview_(data) {
   var sh = sheet_('Review');
-  var row = findRow_(sh, data.auditId, data.itemId);
-  var existing = row ? objects_(sh).filter(function (r) { return r._row === row; })[0] : null;
-  if (existing && text_(existing.Updated) > text_(data.updatedAt || '')) return { ok: true, stale: true };
-  write_(sh, row, {
+  var kept = keepOneRow_(sh, data.auditId, data.itemId);
+  var existing = kept.existing;
+  if (existing && newer_(existing.Updated, data.updatedAt || '')) return { ok: true, stale: true };
+  write_(sh, kept.row, {
     'Audit ID': text_(data.auditId),
     'Item ID': text_(data.itemId),
     'Store': text_(data.store),
@@ -271,7 +387,7 @@ function saveReview_(data) {
     'Comment': text_(data.comment),
     'Carry Over': data.carryOver ? 'yes' : 'no',
     'Updated': text_(data.updatedAt)
-  });
+  }, 'Review');
   return { ok: true };
 }
 
@@ -280,24 +396,26 @@ function confirm_(p) {
     var review = objects_(sheet_('Review')).filter(function (r) {
       return String(r['Audit ID']) === String(p.auditId) && String(r['Item ID']) === String(p.itemId);
     })[0];
-    return { ok: true, found: !!(review && text_(review.Updated) >= text_(p.updatedAt || '')) };
+    return { ok: true, found: !!(review && timeValue_(review.Updated) >= timeValue_(p.updatedAt || '')) };
   }
   var audits = objects_(sheet_('Audits'));
   var audit = audits.filter(function (r) { return String(r['Audit ID']) === String(p.auditId); })[0];
-  if (!p.itemId) return { ok: true, found: !!(audit && text_(audit.Updated) >= text_(p.updatedAt || '')) };
+  if (!p.itemId) return { ok: true, found: !!(audit && timeValue_(audit.Updated) >= timeValue_(p.updatedAt || '')) };
   var answer = objects_(sheet_('Answers')).filter(function (r) {
     return String(r['Audit ID']) === String(p.auditId) && String(r['Item ID']) === String(p.itemId);
   })[0];
   return {
     ok: true,
-    found: !!(answer && text_(answer.Updated) >= text_(p.updatedAt || '')),
+    found: !!(answer && timeValue_(answer.Updated) >= timeValue_(p.updatedAt || '')),
     photo1: answer ? text_(answer['Photo 1']) : '',
     photo2: answer ? text_(answer['Photo 2']) : ''
   };
 }
 
 function reviewList_(date) {
-  var audits = objects_(sheet_('Audits')).filter(function (r) { return text_(r.Date) === text_(date); });
+  var want = readCell_(date, 'date');
+  var all = objects_(sheet_('Audits'));
+  var audits = all.filter(function (r) { return readCell_(r.Date, 'date') === want; });
   var ids = {};
   audits.forEach(function (r) { ids[String(r['Audit ID'])] = true; });
   var answers = objects_(sheet_('Answers')).filter(function (r) { return ids[String(r['Audit ID'])]; });
@@ -306,8 +424,38 @@ function reviewList_(date) {
     ok: true,
     audits: audits.map(auditJson_),
     answers: answers.map(answerJson_),
-    review: review.map(reviewJson_)
+    review: review.map(reviewJson_),
+    history: history_(all, want)
   };
+}
+
+function addDays_(iso, days) {
+  var parts = String(iso || '').split('-');
+  var d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+  d.setUTCDate(d.getUTCDate() + days);
+  return Utilities.formatDate(d, 'UTC', 'yyyy-MM-dd');
+}
+
+function history_(allAudits, endDate) {
+  var start = addDays_(endDate, -6);
+  var picked = allAudits.filter(function (r) {
+    var day = readCell_(r.Date, 'date');
+    return day >= start && day <= endDate;
+  });
+  var ids = {};
+  picked.forEach(function (r) { ids[String(r['Audit ID'])] = true; });
+  var answers = [];
+  objects_(sheet_('Answers')).forEach(function (r) {
+    if (!ids[String(r['Audit ID'])]) return;
+    answers.push({
+      auditId: text_(r['Audit ID']),
+      itemId: text_(r['Item ID']),
+      result: text_(r.Result),
+      tempFlag: text_(r['Temp Flag']) === 'yes',
+      prompt: text_(r.Item)
+    });
+  });
+  return { audits: picked.map(auditJson_), answers: answers };
 }
 
 function carryover_(store) {
@@ -327,7 +475,7 @@ function carryover_(store) {
       if (text_(answer['Item ID']) !== text_(review['Item ID'])) return false;
       var audit = auditById[String(answer['Audit ID'])];
       var source = auditById[String(review['Audit ID'])];
-      return audit && source && text_(audit['Audit ID']) !== text_(source['Audit ID']) && text_(audit.Started) > text_(review.Updated || source.Started);
+      return audit && source && text_(audit['Audit ID']) !== text_(source['Audit ID']) && timeValue_(audit.Started) > timeValue_(review.Updated || source.Started);
     });
   }).map(function (review) {
     var source = answers.filter(function (answer) {
@@ -353,11 +501,11 @@ function auditJson_(r) {
     id: text_(r['Audit ID']),
     store: text_(r.Store),
     auditor: text_(r.Auditor),
-    date: text_(r.Date),
-    startedAt: text_(r.Started),
-    finishedAt: text_(r.Finished),
+    date: readCell_(r.Date, 'date'),
+    startedAt: readCell_(r.Started, 'stamp'),
+    finishedAt: readCell_(r.Finished, 'stamp'),
     status: text_(r.Status),
-    deadline: text_(r.Deadline),
+    deadline: readCell_(r.Deadline, 'time'),
     onTime: text_(r['On Time']),
     ok: num_(r.OK),
     issues: num_(r.Issues),
@@ -365,7 +513,8 @@ function auditJson_(r) {
     answered: num_(r.Answered),
     total: num_(r.Total),
     currentItem: text_(r['Current Item']),
-    updatedAt: text_(r.Updated)
+    score: (r.Score === '' || r.Score == null) ? '' : num_(r.Score),
+    updatedAt: readCell_(r.Updated, 'stamp')
   };
 }
 
@@ -374,17 +523,17 @@ function answerJson_(r) {
     auditId: text_(r['Audit ID']),
     itemId: text_(r['Item ID']),
     store: text_(r.Store),
-    date: text_(r.Date),
+    date: readCell_(r.Date, 'date'),
     section: text_(r.Section),
     prompt: text_(r.Item),
     result: text_(r.Result),
     note: text_(r.Note),
-    pumps: text_(r.Pumps),
-    doors: text_(r.Doors),
+    pumps: readCell_(r.Pumps, 'list'),
+    doors: readCell_(r.Doors, 'list'),
     tempF: r['Temp F'] === '' ? '' : r['Temp F'],
     tempFlag: text_(r['Temp Flag']) === 'yes',
-    timeIn: text_(r['Time In']),
-    timeOut: text_(r['Time Out']),
+    timeIn: readCell_(r['Time In'], 'time'),
+    timeOut: readCell_(r['Time Out'], 'time'),
     photo1: text_(r['Photo 1']),
     photo2: text_(r['Photo 2']),
     sourceAuditId: text_(r['Source Audit']),
@@ -398,12 +547,12 @@ function reviewJson_(r) {
     auditId: text_(r['Audit ID']),
     itemId: text_(r['Item ID']),
     store: text_(r.Store),
-    date: text_(r.Date),
+    date: readCell_(r.Date, 'date'),
     actionName: text_(r.Action),
     assignee: text_(r.Assignee),
     comment: text_(r.Comment),
     carryOver: text_(r['Carry Over']),
-    updatedAt: text_(r.Updated)
+    updatedAt: readCell_(r.Updated, 'stamp')
   };
 }
 
