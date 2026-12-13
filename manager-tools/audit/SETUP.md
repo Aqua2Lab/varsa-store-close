@@ -32,15 +32,16 @@ The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meet
 6. Open the spreadsheet. Click **Extensions → Apps Script**.
 7. Delete the sample code in the editor (`function myFunction`).
 8. Open `manager-tools/audit-shared/Code.gs` from this project. Select all of it, copy, and paste it into the script editor. Click the save icon.
-9. Click the gear (**Project Settings**). Under **Script properties**, click **Add script property** three times:
+9. Click the gear (**Project Settings**). Under **Script properties**, click **Add script property** four times:
 
    | Property | Value |
    |---|---|
    | SHEET_ID | the spreadsheet id from step 4 |
    | DRIVE_FOLDER_ID | the folder id from step 5 |
    | REVIEW_PIN | a 4-digit PIN you choose for the 2 PM review |
+   | MANAGER_PIN | a different 4-digit PIN for Varun and Sanchari's manager check |
 
-   Do not use 1234. Do not text the PIN to the store. Only the person who runs the 2 PM meeting needs it. Changing the PIN later does not need a new deploy. Edit this property and save.
+   Do not use 1234. Do not use the same number for both PINs. Do not text either PIN to the store. REVIEW_PIN is for the 2 PM meeting. MANAGER_PIN is only for Varun and Sanchari when they check Jonathan's audit. Changing a PIN later does not need a new deploy. Edit the property and save.
 
 10. Click **Deploy → New deployment**.
 11. Click the gear next to "Select type" and choose **Web app**.
@@ -48,7 +49,7 @@ The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meet
 13. Google asks for permission. Click **Allow**. The script needs the spreadsheet and the photo folder.
 14. Copy the **Web app URL**. It ends in `/exec`.
 15. Paste that URL into the config file from the table, between the quotes on the `webAppUrl` line. If you do not edit the site yourself, send the URL to Varun and say whether it is TEST or LIVE.
-16. Open the `/exec` URL in a browser. You should see `"ok": true` and `"ready": true`. If it says `"ready": false`, one of the three script properties is missing.
+16. Open the `/exec` URL in a browser. You should see `"ok": true` and `"ready": true`. If it says `"ready": false`, SHEET_ID, DRIVE_FOLDER_ID, or REVIEW_PIN is missing. Manager check also needs MANAGER_PIN. Without that PIN the check screen says the PIN is not right.
 17. On the phone, open the phone link from the table. In the browser menu, tap **Add to Home Screen**. The test app is named **Audit TEST** and has a different icon. The real app is named **Store Audit**.
 
 ## After it is connected

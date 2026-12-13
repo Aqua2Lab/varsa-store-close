@@ -30,6 +30,8 @@
           if (!mem.audits) mem.audits = {};
           if (!mem.answers) mem.answers = {};
           if (!mem.review) mem.review = {};
+          if (!mem.checks) mem.checks = {};
+          if (!mem.checkAnswers) mem.checkAnswers = {};
           if (!mem.saves) mem.saves = 0;
           resolve();
         };
@@ -58,7 +60,29 @@
       if (!mem.pin || String(payload.pin || '') !== String(mem.pin)) return { ok: false, error: 'PIN required', pin: true };
     }
     if (payload.action === 'reviewList') {
-      return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date) };
+      return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date), checks: checksNear(payload.date) };
+    }
+    if (payload.action === 'checkAuth' || payload.action === 'checkSource' || payload.action === 'checkResults' || payload.action === 'saveCheck' || payload.action === 'saveCheckAnswer') {
+      if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
+    }
+    if (payload.action === 'checkAuth') return { ok: true };
+    if (payload.action === 'checkSource') return checkSource(payload);
+    if (payload.action === 'checkResults') {
+      return { ok: true, answers: Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) { return row.auditId === payload.auditId; }) };
+    }
+    if (payload.action === 'saveCheck') {
+      var check = payload.check || {};
+      mem.checks[check.id] = root.AuditFormat.mergeAudit(mem.checks[check.id], check);
+      mem.saves++;
+      return persist().then(function () { return { ok: true }; });
+    }
+    if (payload.action === 'saveCheckAnswer') {
+      var ck = (payload.check || {}).id + '|' + (payload.answer || {}).itemId;
+      var incoming = Object.assign({}, payload.answer || {}, { checkId: payload.check.id, auditId: payload.check.auditId });
+      if (payload.photo && payload.photo.dataUrl) incoming.photo1 = payload.photo.dataUrl;
+      mem.checkAnswers[ck] = root.AuditFormat.mergeAnswer(mem.checkAnswers[ck], incoming);
+      mem.saves++;
+      return persist().then(function () { return { ok: true, photo1: mem.checkAnswers[ck].photo1 || '' }; });
     }
     if (payload.action === 'review') {
       var rk = key(payload.auditId, payload.itemId);
@@ -131,6 +155,29 @@
     return Object.keys(mem.review).map(function (k) { return mem.review[k]; }).filter(function (r) { return ids[r.auditId]; });
   }
 
+  function checksNear(date) {
+    var checks = Object.keys(mem.checks).map(function (id) { return mem.checks[id]; }).filter(function (row) { return row.date === date; });
+    var answers = Object.keys(mem.checkAnswers).map(function (id) { return mem.checkAnswers[id]; }).filter(function (row) {
+      return checks.some(function (check) { return check.id === row.checkId; });
+    });
+    return { checks: checks, answers: answers };
+  }
+
+  function checkSource(payload) {
+    var rows = Object.keys(mem.audits).map(function (id) { return mem.audits[id]; }).filter(function (row) {
+      return row.store === payload.store && row.date === payload.date && row.status === 'complete';
+    });
+    rows.sort(function (a, b) { return (a.finishedAt || '') < (b.finishedAt || '') ? 1 : -1; });
+    if (!rows.length) return { ok: true, audit: null, items: [] };
+    var audit = rows[0];
+    var items = Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) {
+      return row.auditId === audit.id && row.result;
+    }).map(function (row) {
+      return { itemId: row.itemId, prompt: row.prompt, section: row.section };
+    });
+    return { ok: true, audit: audit, items: items };
+  }
+
   function carryItems(store) {
     var out = [];
     Object.keys(mem.review).forEach(function (k) {
@@ -168,6 +215,12 @@
 
   root.AUDIT_MOCK = {
     ready: ready,
+    setManagerPin: function (pin) {
+      return ready.then(load).then(function () {
+        mem.managerPin = String(pin);
+        return persist();
+      });
+    },
     setPin: function (pin) {
       return ready.then(load).then(function () {
         mem.pin = String(pin);
