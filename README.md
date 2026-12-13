@@ -40,6 +40,21 @@ The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, 
 
 Open hours and shift times are edited in `manager-tools/config.js`. The base pay rate starts at $10.00 and is saved on `Schedule_Settings`. More detail is in `manager-tools/README.md`. Check the date math with `node manager-tools/schedule.test.js`.
 
+## Store Audit
+
+Jonathan's daily opening walkthrough for Thomasville Chevron (by 12:00 PM CT) and Thomasville OutRun (by 10:00 AM CT).
+
+- Live: https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/
+- Live review (2 PM, PIN): https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/review.html
+- Test (separate sheet, amber TEST banner): https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/
+- Test review: https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/review.html
+
+The questions are in `manager-tools/audit-shared/checklist.js`. The phone saves each answer locally and sends it to a Google Sheet. Connect the sheet with `manager-tools/audit/SETUP.md`. Use a separate spreadsheet, photo folder, and Apps Script deployment for TEST and for LIVE. Do not paste `manager-tools/audit-shared/Code.gs` over the Cashier Tools script.
+
+Until `webAppUrl` is filled in, the audit still runs on the phone and the corner says Not connected yet.
+
+Checks: `node manager-tools/audit-shared/audit.test.js` and `node manager-tools/audit-shared/audit.browser.test.js`.
+
 ## Employee portal
 
 Phase 1 of the unified portal is in `portal/`. It is a static app for GitHub Pages. On this repo that address is https://aqua2lab.github.io/varsa-store-close/portal/ . A host such as https://portal.varsagroupllc.com can serve the same `portal/` files. Add `?demo=1` to try every role without the live sheet.

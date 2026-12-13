@@ -1,0 +1,378 @@
+/* Shared text, time, and merge rules for the store audit. No network and no DOM. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.AuditFormat = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  var WEEKDAYS = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+  function ctParts(date) {
+    var d = date instanceof Date ? date : new Date(date || Date.now());
+    var parts = {};
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Chicago',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+      weekday: 'short'
+    }).formatToParts(d).forEach(function (p) {
+      if (p.type !== 'literal') parts[p.type] = p.value;
+    });
+    var hour = parts.hour === '24' ? '00' : parts.hour;
+    var weekdayName = parts.weekday;
+    return {
+      year: parts.year,
+      month: parts.month,
+      day: parts.day,
+      hour: hour,
+      minute: parts.minute,
+      weekdayName: weekdayName,
+      weekday: WEEKDAYS[weekdayName],
+      date: parts.year + '-' + parts.month + '-' + parts.day,
+      minutes: parseInt(hour, 10) * 60 + parseInt(parts.minute, 10)
+    };
+  }
+
+  function formatTime(iso) {
+    if (!iso) return '';
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Chicago',
+      hour: 'numeric',
+      minute: '2-digit'
+    }).format(new Date(iso));
+  }
+
+  function formatDay(input) {
+    var d = input instanceof Date ? input : new Date(input);
+    if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)) {
+      d = new Date(input + 'T16:00:00Z');
+    }
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Chicago',
+      weekday: 'long',
+      month: 'short',
+      day: 'numeric'
+    }).format(d);
+  }
+
+  function formatShort(input) {
+    var d = typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)
+      ? new Date(input + 'T16:00:00Z')
+      : new Date(input);
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Chicago',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric'
+    }).format(d);
+  }
+
+  function greeting(date) {
+    var hour = ctParts(date || new Date()).minutes / 60;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  function storeByName(checklist, name) {
+    return (checklist.stores || []).filter(function (s) { return s.name === name; })[0] || null;
+  }
+
+  function visibleItems(checklist, storeName, weekday) {
+    var out = [];
+    (checklist.sections || []).forEach(function (section) {
+      var items = section.items.filter(function (item) {
+        if (item.stores && item.stores.indexOf(storeName) === -1) return false;
+        if (item.days && item.days.indexOf(weekday) === -1) return false;
+        return true;
+      });
+      items.forEach(function (item, i) {
+        out.push({
+          id: item.id,
+          prompt: item.prompt,
+          detail: item.detail || '',
+          kind: item.kind || 'check',
+          photo: item.photo || '',
+          locator: item.locator || '',
+          locatorOptional: !!item.locatorOptional,
+          sectionId: section.id,
+          sectionTitle: section.title,
+          sectionNumber: section.number || 0,
+          sectionDetail: section.detail || '',
+          sectionIndex: i + 1,
+          sectionCount: items.length
+        });
+      });
+    });
+    return out;
+  }
+
+  function sectionHeading(item) {
+    if (!item) return '';
+    return item.sectionNumber ? (item.sectionNumber + '. ' + item.sectionTitle) : item.sectionTitle;
+  }
+
+  function locatorCount(store, kind) {
+    if (!store) return kind === 'door' ? 12 : 8;
+    if (kind === 'door') return store.coolerDoors || 12;
+    return store.pumps || 8;
+  }
+
+  function numbers(n) {
+    var out = [];
+    for (var i = 1; i <= n; i++) out.push(i);
+    return out;
+  }
+
+  function onTimeState(finishedIso, auditDate, deadline) {
+    if (!finishedIso) {
+      var now = ctParts(new Date());
+      if (now.date > auditDate) return 'late';
+      if (now.date < auditDate) return 'due';
+      return now.minutes <= hhmmToMinutes(deadline) ? 'due' : 'late';
+    }
+    var fin = ctParts(finishedIso);
+    if (fin.date !== auditDate) return fin.date > auditDate ? 'late' : 'on_time';
+    return fin.minutes <= hhmmToMinutes(deadline) ? 'on_time' : 'late';
+  }
+
+  function hhmmToMinutes(hhmm) {
+    var bits = String(hhmm || '00:00').split(':');
+    return parseInt(bits[0], 10) * 60 + parseInt(bits[1] || '0', 10);
+  }
+
+  function onTimeText(state, deadlineLabel) {
+    if (state === 'on_time') return 'On time (by ' + deadlineLabel + ')';
+    if (state === 'late') return 'Late (due ' + deadlineLabel + ')';
+    return 'Due ' + deadlineLabel;
+  }
+
+  function chipText(st, where) {
+    if (!st || !st.configured) return { text: 'Not connected yet', tone: 'wait' };
+    if (!st.online) {
+      return { text: st.pending ? 'Saved on phone' : 'Offline', tone: 'wait' };
+    }
+    if (st.pending) return { text: 'Saved on phone, ' + st.pending + ' waiting', tone: 'wait' };
+    if (where === 'summary') return { text: 'All saved', tone: 'ok' };
+    return { text: 'Saved', tone: 'ok' };
+  }
+
+  function offlineBanner(st) {
+    if (!st || !st.configured || st.online) return '';
+    var n = st.pending || 0;
+    if (!n) return 'Offline · answers stay on this phone and upload when the signal is back';
+    return 'Offline · ' + n + (n === 1 ? ' answer' : ' answers') + ' waiting to upload, will sync automatically';
+  }
+
+  function resultLabel(result) {
+    if (result === 'ok') return 'OK';
+    if (result === 'not_ok') return 'Not OK';
+    if (result === 'fixed') return 'Fixed';
+    if (result === 'photo') return 'Photo';
+    return '';
+  }
+
+  function isIssue(answer) {
+    if (!answer) return false;
+    return answer.result === 'not_ok' || answer.result === 'fixed' || answer.tempFlag === true;
+  }
+
+  function countsOf(items, answersById) {
+    var ok = 0, issues = 0, fixed = 0, answered = 0;
+    items.forEach(function (item) {
+      var a = answersById[item.id];
+      if (!a || !a.result) return;
+      if (item.kind === 'temp') {
+        if (a.tempF === '' || a.tempF == null) return;
+        answered++;
+        if (a.tempFlag) issues++;
+        else ok++;
+        return;
+      }
+      if (item.kind === 'photo') {
+        answered++;
+        ok++;
+        return;
+      }
+      answered++;
+      if (a.result === 'fixed') fixed++;
+      else if (a.result === 'not_ok') issues++;
+      else ok++;
+    });
+    return { ok: ok, issues: issues, fixed: fixed, answered: answered, total: items.length };
+  }
+
+  function issueLines(items, answersById) {
+    var out = [];
+    items.forEach(function (item) {
+      var a = answersById[item.id];
+      if (!a) return;
+      var flagged = item.kind === 'temp' && a.tempFlag;
+      if (a.result !== 'not_ok' && a.result !== 'fixed' && !flagged) return;
+      out.push({
+        itemId: item.id,
+        section: sectionHeading(item),
+        prompt: item.prompt,
+        result: flagged && a.result !== 'fixed' ? 'not_ok' : a.result,
+        note: a.note || '',
+        pumps: a.pumps || [],
+        doors: a.doors || [],
+        tempF: a.tempF,
+        photo1: a.photo1 || '',
+        photo2: a.photo2 || ''
+      });
+    });
+    out.sort(function (a, b) {
+      if (a.result === b.result) return 0;
+      return a.result === 'not_ok' ? -1 : 1;
+    });
+    return out;
+  }
+
+  function detailBits(issue) {
+    var bits = [];
+    if (issue.pumps && issue.pumps.length) bits.push('Pump ' + issue.pumps.join(', '));
+    if (issue.doors && issue.doors.length) bits.push('Door ' + issue.doors.join(', '));
+    if (issue.tempF != null && issue.tempF !== '') bits.push(issue.tempF + '°F');
+    if (issue.note) bits.push(issue.note);
+    return bits.join(' · ');
+  }
+
+  function summaryText(audit, counts, issues) {
+    var when = onTimeText(onTimeState(audit.finishedAt, audit.date, audit.deadline), audit.deadlineLabel);
+    var lines = [
+      '*Varsa Group · Store Audit*',
+      '*' + audit.store + '* · ' + formatShort(audit.date),
+      'Started ' + formatTime(audit.startedAt) + (audit.finishedAt ? ' · Finished ' + formatTime(audit.finishedAt) : '') + ' · ' + when,
+      '',
+      '• OK: ' + counts.ok,
+      '• Issues: ' + counts.issues,
+      '• Fixed: ' + counts.fixed
+    ];
+    if (issues.length) {
+      lines.push('', '*Issues*');
+      issues.forEach(function (issue) {
+        var extra = detailBits(issue);
+        lines.push('• ' + issue.section + ' — ' + issue.prompt + ' (' + resultLabel(issue.result) + ')' + (extra ? ': ' + extra : ''));
+      });
+    } else {
+      lines.push('', 'No issues.');
+    }
+    return lines.join('\n');
+  }
+
+  function meetingText(dateLabel, storeBlocks) {
+    var lines = ['*Varsa Group · 2 PM audit review*', dateLabel, ''];
+    storeBlocks.forEach(function (block) {
+      lines.push('*' + block.store + '*');
+      lines.push(block.statusLine);
+      if (block.countsLine) lines.push(block.countsLine);
+      (block.issues || []).forEach(function (issue) {
+        var extra = detailBits(issue);
+        var review = issue.review ? ' — Review: ' + issue.review : '';
+        lines.push('• ' + issue.prompt + ' (' + resultLabel(issue.result) + ')' + (extra ? ' — ' + extra : '') + review);
+      });
+      lines.push('');
+    });
+    return lines.join('\n').replace(/\n+$/, '');
+  }
+
+  function mergeAnswer(existing, incoming) {
+    existing = existing || {};
+    var stale = !!(existing.updatedAt && incoming.updatedAt && existing.updatedAt > incoming.updatedAt);
+    var next = {};
+    Object.keys(existing).forEach(function (k) { next[k] = existing[k]; });
+    if (!stale) {
+      ['auditId', 'itemId', 'store', 'date', 'section', 'prompt', 'result', 'note', 'pumps', 'doors', 'tempF', 'tempFlag', 'timeIn', 'timeOut', 'sourceAuditId', 'sourceItemId', 'updatedAt'].forEach(function (k) {
+        if (incoming[k] !== undefined) next[k] = incoming[k];
+      });
+    }
+    if (incoming.photo1) next.photo1 = incoming.photo1;
+    if (incoming.photo2) next.photo2 = incoming.photo2;
+    next.auditId = next.auditId || incoming.auditId || existing.auditId;
+    next.itemId = next.itemId || incoming.itemId || existing.itemId;
+    return next;
+  }
+
+  function mergeAudit(existing, incoming) {
+    if (existing && existing.updatedAt && incoming.updatedAt && existing.updatedAt > incoming.updatedAt) return existing;
+    var next = {};
+    Object.keys(existing || {}).forEach(function (k) { next[k] = existing[k]; });
+    Object.keys(incoming || {}).forEach(function (k) { next[k] = incoming[k]; });
+    return next;
+  }
+
+  function mergeReview(existing, incoming) {
+    if (existing && existing.updatedAt && incoming.updatedAt && existing.updatedAt > incoming.updatedAt) return existing;
+    var next = {};
+    Object.keys(existing || {}).forEach(function (k) { next[k] = existing[k]; });
+    Object.keys(incoming || {}).forEach(function (k) { next[k] = incoming[k]; });
+    return next;
+  }
+
+  function answerKey(auditId, itemId) {
+    return auditId + '|' + itemId;
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function driveThumb(url) {
+    var m = String(url || '').match(/\/d\/([^/]+)/);
+    if (!m) return '';
+    return 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400';
+  }
+
+  function isConfiguredUrl(url) {
+    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url || '');
+  }
+
+  function tempFlag(value, min, max) {
+    if (value === '' || value == null || isNaN(Number(value))) return false;
+    var n = Number(value);
+    return n < min || n > max;
+  }
+
+  function uid(prefix) {
+    return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  }
+
+  return {
+    ctParts: ctParts,
+    formatTime: formatTime,
+    formatDay: formatDay,
+    formatShort: formatShort,
+    greeting: greeting,
+    storeByName: storeByName,
+    visibleItems: visibleItems,
+    sectionHeading: sectionHeading,
+    locatorCount: locatorCount,
+    numbers: numbers,
+    onTimeState: onTimeState,
+    onTimeText: onTimeText,
+    chipText: chipText,
+    offlineBanner: offlineBanner,
+    resultLabel: resultLabel,
+    isIssue: isIssue,
+    countsOf: countsOf,
+    issueLines: issueLines,
+    detailBits: detailBits,
+    summaryText: summaryText,
+    meetingText: meetingText,
+    mergeAnswer: mergeAnswer,
+    mergeAudit: mergeAudit,
+    mergeReview: mergeReview,
+    answerKey: answerKey,
+    esc: esc,
+    driveThumb: driveThumb,
+    isConfiguredUrl: isConfiguredUrl,
+    tempFlag: tempFlag,
+    uid: uid
+  };
+});
