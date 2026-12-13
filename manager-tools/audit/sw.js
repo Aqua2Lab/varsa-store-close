@@ -1,4 +1,4 @@
-var AUDIT_CACHE = 'varsa-audit-live-v6';
+var AUDIT_CACHE = 'varsa-audit-live-v7';
 var AUDIT_CACHE_PREFIX = 'varsa-audit-live-';
 var AUDIT_ASSETS = [
   'index.html',

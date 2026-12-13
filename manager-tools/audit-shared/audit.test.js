@@ -270,10 +270,8 @@ assert.strictEqual(fmt.photoSet([], 'Photo'), '');
 assert.strictEqual(fmt.cashierLabel(''), 'Not recorded');
 assert.strictEqual(fmt.cashierLabel('  Varun Shah  '), 'Varun Shah');
 var roster = [
-  'Allison Watkins', 'Cheyenne Williams', 'Felicity Moore', 'Freeda Woods', 'Jerrinesha Dixon',
-  'Keraw Bouler', 'Lakisha Lucy', 'Latrice Boykin', 'Letavia Evans', 'Miracle McRae',
-  'Natilie Chapman', 'Nicole Anderson', 'Nicole McCall', 'Porshia Robinson', 'Sabrina Williams',
-  'Tameka Williams', 'Terrina Welch', 'Tiffany Springer'
+  'Allison Watkins', 'Felicity Moore', 'Latrice Boykin', 'Letavia Evans', 'Miracle McRae',
+  'Natilie Chapman', 'Nicole Anderson', 'Nicole McCall', 'Porshia Robinson', 'Sabrina Williams'
 ];
 assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville Chevron', []), roster);
 assert.deepStrictEqual(fmt.cashiersFor(checklist, 'Thomasville OutRun', []), roster);
