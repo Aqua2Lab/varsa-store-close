@@ -146,6 +146,13 @@
     });
   }
 
+  function side(who, result, note, photo) {
+    var src = photoSrc({ photo1: photo });
+    return '<div style="flex:1"><div class="small" style="font-weight:800">' + Fmt.esc(who) + ' · ' + Fmt.esc(Fmt.resultLabel(result)) + '</div>' +
+      (src ? '<img alt="" src="' + Fmt.esc(src) + '" style="width:100%;height:72px;object-fit:cover;border-radius:10px;margin-top:4px">' : '') +
+      (note ? '<div class="small muted" style="margin-top:4px">' + Fmt.esc(note) + '</div>' : '') + '</div>';
+  }
+
   function photoSrc(answer) {
     var url = answer.photo1 || answer.photo2 || '';
     if (!url) return '';
@@ -190,7 +197,69 @@
       }
       if (alsoOpen(storeName, audit)) html += '<div class="small" style="margin-top:4px;color:#8A5A00;font-weight:700">Also in progress</div>';
     }
-    return html + trendHtml(storeName) + '</div>';
+    var check = checkOn(storeName, state.date);
+    var accuracy = check ? accuracyOf(check) : null;
+    if (audit && accuracy && accuracy.score != null) {
+      html += '<div class="row-between" style="margin-top:6px"><span class="small" style="color:' + Fmt.SCORE_GRAY + '">Audit ' + (scored.score == null ? '–' : scored.score) + '</span>' +
+        '<span class="small" style="font-weight:800;color:' + (accuracy.band ? accuracy.band.color : Fmt.SCORE_GRAY) + '">Accuracy ' + accuracy.score + '</span></div>';
+    }
+    html += trendHtml(storeName);
+    html += '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';margin-top:6px">Accuracy</div>' + accuracyTrend(storeName);
+    return html + '</div>';
+  }
+
+  function checkOn(store, date) {
+    var list = (state.checks || []).filter(function (check) {
+      return check.store === store && String(check.date || '').slice(0, 10) === String(date || '').slice(0, 10);
+    });
+    var done = list.filter(function (check) { return check.status === 'complete' || check.finishedAt; });
+    return (done[0] || list[0] || null);
+  }
+
+  function accuracyOf(check) {
+    if (!check) return null;
+    if ((check.status === 'complete' || check.finishedAt) && check.accuracy !== '' && check.accuracy != null && !isNaN(Number(check.accuracy))) {
+      var stored = Number(check.accuracy);
+      return { score: stored, band: Fmt.scoreBand(stored), mismatches: mismatchPairs(check), checker: check.checker };
+    }
+    var scored = Fmt.accuracyScore(CL, mismatchPairs(check));
+    scored.checker = check.checker;
+    return scored;
+  }
+
+  function mismatchPairs(check) {
+    return (state.checkAnswers || []).filter(function (answer) { return answer.checkId === check.id; }).map(function (answer) {
+      var jon = null;
+      (state.historyAnswers || []).concat(state.answers || []).forEach(function (row) {
+        if (row.auditId === check.auditId && row.itemId === answer.itemId) jon = row;
+      });
+      return {
+        itemId: answer.itemId,
+        prompt: (jon && jon.prompt) || answer.itemId,
+        jonathan: jon && jon.result,
+        manager: answer.result,
+        jonathanNote: (jon && jon.note) || '',
+        managerNote: answer.note || '',
+        jonathanPhoto: (jon && jon.photo1) || '',
+        managerPhoto: answer.photo1 || ''
+      };
+    });
+  }
+
+  function accuracyTrend(store) {
+    var html = '<div class="trend" aria-label="Accuracy for the last 7 days">';
+    Fmt.recentDates(state.date, 7).forEach(function (date) {
+      var check = checkOn(store, date);
+      var scored = check ? accuracyOf(check) : null;
+      var score = scored ? scored.score : null;
+      var band = Fmt.scoreBand(score);
+      var color = band ? band.color : Fmt.SCORE_GRAY;
+      var height = score == null ? 4 : Math.max(6, Math.round((score / 100) * 28));
+      html += '<div class="barcol"><span class="barlab">' + (score == null ? '' : score) + '</span>' +
+        '<span class="bar" style="height:' + height + 'px;background:' + color + '"></span>' +
+        '<span class="day">' + Fmt.esc(Fmt.weekdayShort(date)) + '</span></div>';
+    });
+    return html + '</div>';
   }
 
   function boardHtml() {
@@ -206,6 +275,18 @@
       '<div class="small muted">' + rows.length + ' items</div></div>';
     if (!audit) html += '<div class="card" style="padding:14px">No audit for this store on this date.</div>';
     else if (!rows.length) html += '<div class="card" style="padding:14px">No problems on this audit.</div>';
+    var storeCheck = checkOn(state.store, state.date);
+    var compared = storeCheck ? accuracyOf(storeCheck) : null;
+    if (compared && compared.mismatches && compared.mismatches.length) {
+      html += '<div class="label">Mismatches · ' + Fmt.esc(storeCheck.checker || '') + '</div>';
+      compared.mismatches.forEach(function (row) {
+        html += '<article class="prob"><b>' + Fmt.esc(row.prompt) + '</b><div class="pair">' +
+          side('Jonathan', row.jonathan, row.jonathanNote, row.jonathanPhoto) +
+          side('Manager', row.manager, row.managerNote, row.managerPhoto) +
+          '</div><div class="small" style="margin-top:6px;font-weight:800;color:' + Fmt.SCORE_NAVY + '">' +
+          Fmt.esc(row.kind === 'missed' ? 'Missed issue' : 'False alarm') + '</div></article>';
+      });
+    }
     rows.forEach(function (answer) {
       var action = reviewFor(audit.id, answer.itemId);
       var src = photoSrc(answer);
@@ -222,6 +303,7 @@
     });
     html += '<div class="stack-bottom"><button class="card toggle-row" type="button" data-act="carry"><div><div style="font-size:14px;font-weight:800">Carry over to tomorrow</div>' +
       '<div style="font-size:12px;color:#6B7887">Follow-up items show on the next audit</div></div><span class="toggle' + (state.carryOn ? ' on' : '') + '"><i></i></span></button>' +
+      '<a class="btn outline" style="margin-top:9px" href="check.html">Manager check</a>' +
       '<button class="btn navy" style="height:48px;font-size:16px;margin-top:9px" type="button" data-act="meeting">Meeting summary</button></div></div>';
     return html;
   }
@@ -292,6 +374,8 @@
     state.review = res.review || [];
     state.historyAudits = (res.history && res.history.audits) || res.audits || [];
     state.historyAnswers = (res.history && res.history.answers) || res.answers || [];
+    state.checks = (res.checks && res.checks.checks) || [];
+    state.checkAnswers = (res.checks && res.checks.answers) || [];
     if (!state.store || !CL.stores.some(function (s) { return s.name === state.store; })) {
       var outrun = state.audits.some(function (a) { return a.store === 'Thomasville OutRun'; });
       var withWork = CL.stores.filter(function (s) { return latestWould(s.name); })[0];

@@ -306,6 +306,51 @@
     };
   }
 
+  function sameResult(jonathan, manager) {
+    var left = jonathan === 'photo' ? 'ok' : jonathan;
+    var right = manager === 'photo' ? 'ok' : manager;
+    if (!left || !right) return 'skip';
+    if (left === right) return 'match';
+    if (left === 'fixed' && right === 'ok') return 'match';
+    if (left === 'not_ok' && right === 'fixed') return 'match';
+    if ((left === 'ok' || left === 'fixed') && right === 'not_ok') return 'missed';
+    if (left === 'not_ok' && right === 'ok') return 'false';
+    if (left === 'ok' && right === 'fixed') return 'missed';
+    return 'match';
+  }
+
+  function accuracyScore(checklist, pairs) {
+    var penalty = 0;
+    var max = 0;
+    var mismatches = [];
+    (pairs || []).forEach(function (pair) {
+      var kind = sameResult(pair.jonathan, pair.manager);
+      if (kind === 'skip') return;
+      var weight = itemWeight(checklist, pair.itemId);
+      max += weight * 2;
+      var cost = kind === 'missed' ? weight * 2 : kind === 'false' ? weight / 2 : 0;
+      penalty += cost;
+      if (kind !== 'match') {
+        mismatches.push({
+          itemId: pair.itemId,
+          prompt: pair.prompt || pair.itemId,
+          section: pair.section || '',
+          jonathan: pair.jonathan,
+          manager: pair.manager,
+          kind: kind,
+          cost: cost,
+          critical: weight === 3,
+          jonathanPhoto: pair.jonathanPhoto || '',
+          managerPhoto: pair.managerPhoto || '',
+          jonathanNote: pair.jonathanNote || '',
+          managerNote: pair.managerNote || ''
+        });
+      }
+    });
+    var score = max ? Math.max(0, Math.round(100 * (1 - penalty / max))) : null;
+    return { score: score, penalty: penalty, max: max, mismatches: mismatches, band: scoreBand(score) };
+  }
+
   function shiftDate(isoDate, days) {
     var d = new Date(isoDate + 'T12:00:00Z');
     d.setUTCDate(d.getUTCDate() + days);
@@ -458,6 +503,8 @@
     pointsLostLabel: pointsLostLabel,
     scoreBand: scoreBand,
     scoreAudit: scoreAudit,
+    sameResult: sameResult,
+    accuracyScore: accuracyScore,
     shiftDate: shiftDate,
     recentDates: recentDates,
     weekdayShort: weekdayShort,

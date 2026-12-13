@@ -14,6 +14,7 @@
     auditor: { name: 'Jonathan Cowan', short: 'JC', greetingName: 'Jonathan' },
     reviewer: { short: 'VS' },
     assignees: ['Jonathan Cowan', 'Varun', 'Sanchari', 'Cashier on duty'],
+    checkers: ['Varun Shah', 'Sanchari Shah'],
     cooler: { min: 33, max: 40 },
     /* Point weights. Everything else is worth 1.
        These are the cash and safety items, worth 3.

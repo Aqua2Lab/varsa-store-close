@@ -159,6 +159,26 @@ assert.strictEqual(mixed.band.name, 'Poor');
 assert.strictEqual(mixed.soFar, true);
 assert.strictEqual(fmt.pointsLostLabel(mixed.lost[0].cost, mixed.lost[0].critical), '−3 (critical)');
 
+var matched = fmt.accuracyScore(checklist, [
+  { itemId: 'outside-walk', jonathan: 'ok', manager: 'ok' },
+  { itemId: 'pumps-paper', jonathan: 'fixed', manager: 'ok' }
+]);
+assert.strictEqual(matched.score, 100);
+assert.strictEqual(matched.mismatches.length, 0);
+var missed = fmt.accuracyScore(checklist, [
+  { itemId: 'cooler-temp', jonathan: 'ok', manager: 'not_ok', prompt: 'Temp' }
+]);
+assert.strictEqual(missed.penalty, 6);
+assert.strictEqual(missed.score, 0);
+assert.strictEqual(missed.mismatches[0].kind, 'missed');
+var alarm = fmt.accuracyScore(checklist, [
+  { itemId: 'outside-walk', jonathan: 'not_ok', manager: 'ok' }
+]);
+assert.strictEqual(alarm.penalty, 0.5);
+assert.strictEqual(alarm.max, 2);
+assert.strictEqual(alarm.score, 75);
+assert.strictEqual(alarm.band.name, 'Needs attention');
+
 var text = fmt.summaryText({
   store: 'Thomasville OutRun',
   date: '2026-12-12',

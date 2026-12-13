@@ -1,8 +1,9 @@
-var AUDIT_CACHE = 'varsa-audit-test-v3';
+var AUDIT_CACHE = 'varsa-audit-test-v4';
 var AUDIT_CACHE_PREFIX = 'varsa-audit-test-';
 var AUDIT_ASSETS = [
   'index.html',
   'review.html',
+  'check.html',
   'env.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
@@ -17,6 +18,7 @@ var AUDIT_ASSETS = [
   '../audit-shared/icons.js',
   '../audit-shared/mock.js',
   '../audit-shared/walk.js',
-  '../audit-shared/review.js'
+  '../audit-shared/review.js',
+  '../audit-shared/check.js'
 ];
 importScripts('../audit-shared/sw-core.js');
