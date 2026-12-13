@@ -241,25 +241,116 @@
     return bits.join(' · ');
   }
 
-  function summaryText(audit, counts, issues) {
+  var SCORE_GREEN = '#48a36e';
+  var SCORE_AMBER = '#e0a33a';
+  var SCORE_NAVY = '#1f3a5f';
+  var SCORE_GRAY = '#718096';
+
+  function itemWeight(checklist, itemId) {
+    var list = (checklist && checklist.critical) || [];
+    return list.indexOf(itemId) === -1 ? 1 : 3;
+  }
+
+  function pointsLostLabel(cost, critical) {
+    var label = cost === 0.5 ? '−½' : cost === 1.5 ? '−1½' : '−' + cost;
+    if (critical) label += ' (critical)';
+    return label;
+  }
+
+  function scoreBand(score) {
+    if (score == null || isNaN(score)) return null;
+    if (score >= 90) return { name: 'Great', color: SCORE_GREEN };
+    if (score >= 75) return { name: 'Needs attention', color: SCORE_AMBER };
+    return { name: 'Poor', color: SCORE_NAVY };
+  }
+
+  function scoreAudit(checklist, items, answersById, audit) {
+    var earned = 0;
+    var possible = 0;
+    var lost = [];
+    (items || []).forEach(function (item) {
+      var answer = answersById[item.id];
+      if (!answer || !answer.result) return;
+      var weight = itemWeight(checklist, item.id);
+      var got = weight;
+      if (answer.result === 'not_ok') got = 0;
+      else if (answer.result === 'fixed') got = weight / 2;
+      earned += got;
+      possible += weight;
+      if (got < weight) {
+        lost.push({
+          id: item.id,
+          prompt: item.prompt || item.id,
+          section: sectionHeading(item),
+          result: answer.result,
+          cost: weight - got,
+          critical: weight === 3
+        });
+      }
+    });
+    var score = possible ? Math.round((earned / possible) * 100) : null;
+    var late = false;
+    var finished = audit && (audit.finishedAt || audit.status === 'complete');
+    if (finished && audit.finishedAt && audit.date && audit.deadline && score != null) {
+      late = onTimeState(audit.finishedAt, audit.date, audit.deadline) === 'late';
+      if (late) score = Math.max(0, score - 5);
+    }
+    return {
+      score: score,
+      earned: earned,
+      possible: possible,
+      lost: lost,
+      late: late,
+      soFar: !finished,
+      band: scoreBand(score)
+    };
+  }
+
+  function shiftDate(isoDate, days) {
+    var d = new Date(isoDate + 'T12:00:00Z');
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function recentDates(end, count) {
+    var out = [];
+    var n = count || 7;
+    for (var i = n - 1; i >= 0; i--) out.push(shiftDate(end, -i));
+    return out;
+  }
+
+  function weekdayShort(isoDate) {
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(new Date(isoDate + 'T12:00:00Z')).slice(0, 2);
+  }
+
+  function summaryText(audit, counts, issues, score) {
     var when = onTimeText(onTimeState(audit.finishedAt, audit.date, audit.deadline), audit.deadlineLabel);
+    var scoreLine = 'Score';
+    if (score && score.soFar) scoreLine += ' so far';
+    scoreLine += ': ' + (score && score.score != null ? score.score : '–') + '/100 – ' + (score && score.band ? score.band.name : '');
     var lines = [
-      '*Varsa Group · Store Audit*',
-      '*' + audit.store + '* · ' + formatShort(audit.date),
-      'Started ' + formatTime(audit.startedAt) + (audit.finishedAt ? ' · Finished ' + formatTime(audit.finishedAt) : '') + ' · ' + when,
+      '*' + audit.store + '*',
+      formatDay(audit.date),
       '',
-      '• OK: ' + counts.ok,
-      '• Issues: ' + counts.issues,
-      '• Fixed: ' + counts.fixed
+      scoreLine,
+      (counts.ok || 0) + ' OK · ' + (counts.fixed || 0) + ' Fixed · ' + (counts.issues || 0) + ' Not OK',
+      when
     ];
-    if (issues.length) {
-      lines.push('', '*Issues*');
-      issues.forEach(function (issue) {
+    var notOk = (issues || []).filter(function (issue) { return issue.result === 'not_ok'; });
+    var fixed = (issues || []).filter(function (issue) { return issue.result === 'fixed'; });
+    if (notOk.length) {
+      lines.push('', '*Not OK*');
+      notOk.forEach(function (issue) {
         var extra = detailBits(issue);
-        lines.push('• ' + issue.section + ' — ' + issue.prompt + ' (' + resultLabel(issue.result) + ')' + (extra ? ': ' + extra : ''));
+        lines.push('• ' + issue.prompt + (extra ? ': ' + extra : ''));
       });
-    } else {
-      lines.push('', 'No issues.');
+    }
+    if (fixed.length) {
+      lines.push('', '*Fixed*');
+      fixed.forEach(function (issue) {
+        var extra = detailBits(issue);
+        lines.push('• ' + issue.prompt + (extra ? ': ' + extra : ''));
+      });
     }
     return lines.join('\n');
   }
@@ -363,6 +454,17 @@
     countsOf: countsOf,
     issueLines: issueLines,
     detailBits: detailBits,
+    itemWeight: itemWeight,
+    pointsLostLabel: pointsLostLabel,
+    scoreBand: scoreBand,
+    scoreAudit: scoreAudit,
+    shiftDate: shiftDate,
+    recentDates: recentDates,
+    weekdayShort: weekdayShort,
+    SCORE_GREEN: SCORE_GREEN,
+    SCORE_AMBER: SCORE_AMBER,
+    SCORE_NAVY: SCORE_NAVY,
+    SCORE_GRAY: SCORE_GRAY,
     summaryText: summaryText,
     meetingText: meetingText,
     mergeAnswer: mergeAnswer,

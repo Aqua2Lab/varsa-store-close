@@ -100,13 +100,29 @@
   }
 
   function auditBody(audit) {
-    return {
+    var body = {
       id: audit.id, store: audit.store, auditor: audit.auditor, date: audit.date,
       startedAt: audit.startedAt, finishedAt: audit.finishedAt || '', status: audit.status,
       deadline: audit.deadline, ok: audit.ok || 0, issues: audit.issues || 0, fixed: audit.fixed || 0,
       answered: audit.answered || 0, total: audit.total || 0, currentItem: audit.currentItem || '',
       updatedAt: audit.updatedAt
     };
+    if (audit.status === 'complete' && audit.score != null && audit.score !== '') body.score = audit.score;
+    return body;
+  }
+
+  function viewAudit() {
+    var copy = {};
+    Object.keys(state.audit || {}).forEach(function (key) { copy[key] = state.audit[key]; });
+    if (state.screen === 'summary' && !copy.finishedAt) {
+      copy.finishedAt = new Date().toISOString();
+      copy.status = 'complete';
+    }
+    return copy;
+  }
+
+  function currentScore() {
+    return Fmt.scoreAudit(CL, state.items, state.answers, viewAudit());
   }
 
   function answerBody(item, answer) {
@@ -400,26 +416,45 @@
       '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
   }
 
+  function ringHtml(scored) {
+    var band = scored.band || { name: '', color: Fmt.SCORE_GRAY };
+    var pct = scored.score == null ? 0 : scored.score;
+    var radius = 52;
+    var circ = 2 * Math.PI * radius;
+    var dash = (pct / 100) * circ;
+    return '<div class="score-wrap" data-score="' + (scored.score == null ? '' : scored.score) + '">' +
+      '<svg class="ring" viewBox="0 0 120 120" role="img" aria-label="Score ' + pct + ' out of 100">' +
+      '<circle cx="60" cy="60" r="52" fill="none" stroke="#e6ebf2" stroke-width="10"/>' +
+      '<circle cx="60" cy="60" r="52" fill="none" stroke="' + band.color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' +
+      dash.toFixed(1) + ' ' + circ.toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
+      '<text x="60" y="58" text-anchor="middle" font-size="32" font-weight="800" fill="' + band.color + '">' + (scored.score == null ? '–' : scored.score) + '</text>' +
+      '<text x="60" y="76" text-anchor="middle" font-size="13" fill="' + Fmt.SCORE_GRAY + '">/100</text></svg>' +
+      '<div class="band-label" style="color:' + band.color + '">' + Fmt.esc(band.name || '') + '</div>' +
+      (scored.late ? '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';font-weight:700;margin-top:4px">5 off for finishing late</div>' : '') +
+      '</div>';
+  }
+
   function summaryHtml() {
+    var view = viewAudit();
     var counts = Fmt.countsOf(state.items, state.answers);
-    var issues = Fmt.issueLines(state.items, state.answers);
-    var timing = Fmt.onTimeState(state.audit.finishedAt, state.audit.date, state.audit.deadline);
-    var html = '<div class="screen" data-screen="summary" data-ready="1" data-item="summary"><div><div style="font-size:26px;font-weight:800">Audit summary</div>' +
-      '<div style="margin-top:6px"><span class="store-chip">' + Fmt.esc(state.audit.store + ' · ' + Fmt.formatShort(state.audit.date)) + '</span></div>' +
-      '<div class="small muted" style="margin-top:6px;font-weight:600">Started ' + Fmt.esc(Fmt.formatTime(state.audit.startedAt)) +
-      (state.audit.finishedAt ? ' · Finished ' + Fmt.esc(Fmt.formatTime(state.audit.finishedAt)) : '') + ' · ' + Fmt.esc(Fmt.onTimeText(timing, state.audit.deadlineLabel)) + '</div></div>' +
-      '<div class="stats"><div class="stat" style="border-color:#2E7D4F"><b style="color:#2E7D4F">' + counts.ok + '</b><span>OK</span></div>' +
-      '<div class="stat" style="border-color:#D69A1E"><b style="color:#9A6A08">' + counts.issues + '</b><span>Issues</span></div>' +
-      '<div class="stat" style="border-color:#8B98A8"><b style="color:#4A586A">' + counts.fixed + '</b><span>Fixed</span></div></div>' +
-      '<div class="label">Issues found (' + issues.length + ')</div>';
-    if (!issues.length) html += '<div class="card" style="padding:14px">No issues.</div>';
-    issues.forEach(function (issue) {
-      var answer = state.answers[issue.itemId];
-      var src = thumbSrc(answer);
-      html += '<button class="issue" type="button" data-act="jump" data-id="' + Fmt.esc(issue.itemId) + '">' +
-        '<span class="th">' + (src ? '<img alt="" src="' + Fmt.esc(src) + '">' : '') + '</span><span style="flex:1"><span class="t">' +
-        Fmt.esc(issue.section + ' · ' + issue.prompt) + '</span><span class="n">' + Fmt.esc(Fmt.detailBits(issue) || 'Tap to edit') +
-        '</span></span><span class="badge' + (issue.result === 'fixed' ? ' fixed' : '') + '">' + Fmt.esc(Fmt.resultLabel(issue.result)) + '</span></button>';
+    var scored = Fmt.scoreAudit(CL, state.items, state.answers, view);
+    var timing = Fmt.onTimeState(view.finishedAt, view.date, view.deadline);
+    var timingLabel = timing === 'late' ? 'Late' : 'On time';
+    var timingColor = timing === 'late' ? Fmt.SCORE_AMBER : Fmt.SCORE_GREEN;
+    var html = '<div class="screen" data-screen="summary" data-ready="1" data-item="summary">' +
+      '<div class="store-chip">' + Fmt.esc(state.audit.store + ' · ' + Fmt.formatShort(state.audit.date)) + '</div>' +
+      ringHtml(scored) +
+      '<div class="stats score-stats">' +
+      '<div class="stat" style="border-color:' + Fmt.SCORE_GREEN + '"><b style="color:' + Fmt.SCORE_GREEN + '">' + counts.ok + '</b><span>OK</span></div>' +
+      '<div class="stat" style="border-color:' + Fmt.SCORE_GRAY + '"><b style="color:' + Fmt.SCORE_NAVY + '">' + counts.fixed + '</b><span>Fixed</span></div>' +
+      '<div class="stat" style="border-color:' + Fmt.SCORE_AMBER + '"><b style="color:#9A6A08">' + counts.issues + '</b><span>Not OK</span></div>' +
+      '<div class="stat" style="border-color:' + timingColor + '"><b style="color:' + timingColor + ';font-size:15px;padding-top:8px">' + timingLabel + '</b><span>Deadline</span></div></div>';
+    html += '<div class="label">Points lost</div>';
+    if (!scored.lost.length) html += '<div class="card" style="padding:14px;color:' + Fmt.SCORE_GRAY + '">Nothing lost.</div>';
+    scored.lost.forEach(function (row) {
+      html += '<button class="lost" type="button" data-act="jump" data-id="' + Fmt.esc(row.id) + '"><span class="t">' +
+        Fmt.esc((row.section ? row.section + ' · ' : '') + row.prompt) + '</span><span class="cost">' +
+        Fmt.esc(Fmt.pointsLostLabel(row.cost, row.critical)) + '</span></button>';
     });
     html += '<div class="stack-bottom gap"><button class="btn green" type="button" id="submitBtn" data-act="submit">' + icon('check') + ' Submit audit</button>' +
       '<button class="btn wa" type="button" data-act="share">' + icon('wa') + ' Share summary to WhatsApp</button>' +
@@ -511,7 +546,7 @@
 
   function share() {
     var counts = Fmt.countsOf(state.items, state.answers);
-    var text = Fmt.summaryText(state.audit, counts, Fmt.issueLines(state.items, state.answers));
+    var text = Fmt.summaryText(viewAudit(), counts, Fmt.issueLines(state.items, state.answers), currentScore());
     shareText(text);
   }
 
@@ -535,6 +570,7 @@
     recount();
     state.audit.status = 'complete';
     state.audit.finishedAt = state.audit.updatedAt;
+    state.audit.score = Fmt.scoreAudit(CL, state.items, state.answers, state.audit).score;
     AuditDB.put('audits', state.audit).then(function () {
       return AuditSync.enqueue({
         dedupeKey: 'audit:' + state.audit.id,
@@ -792,7 +828,7 @@
   window.AuditApp = {
     shareText: function () {
       if (!state.audit) return '';
-      return Fmt.summaryText(state.audit, Fmt.countsOf(state.items, state.answers), Fmt.issueLines(state.items, state.answers));
+      return Fmt.summaryText(viewAudit(), Fmt.countsOf(state.items, state.answers), Fmt.issueLines(state.items, state.answers), currentScore());
     }
   };
 

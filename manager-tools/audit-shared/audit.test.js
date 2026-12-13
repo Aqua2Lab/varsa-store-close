@@ -119,6 +119,46 @@ var stale = fmt.mergeAnswer(again, { auditId: 'a', itemId: 'pumps-paper', note: 
 assert.strictEqual(stale.note, 'Pump 4');
 assert.strictEqual(stale.photo1, 'https://drive.google.com/file/d/abc/view');
 
+assert.ok(checklist.critical.indexOf('cash-lockbox') !== -1);
+assert.ok(checklist.critical.indexOf('cooler-temp') !== -1);
+assert.ok(checklist.critical.indexOf('office-keys') !== -1);
+assert.ok(checklist.critical.indexOf('floor-atm') !== -1);
+assert.ok(checklist.critical.indexOf('pumps-paper') !== -1);
+assert.strictEqual(fmt.itemWeight(checklist, 'cooler-temp'), 3);
+assert.strictEqual(fmt.itemWeight(checklist, 'outside-walk'), 1);
+assert.strictEqual(fmt.pointsLostLabel(3, true), '−3 (critical)');
+assert.strictEqual(fmt.pointsLostLabel(0.5, false), '−½');
+assert.strictEqual(fmt.pointsLostLabel(1.5, true), '−1½ (critical)');
+
+var onTimeScore = fmt.scoreAudit(checklist, [{ id: 'outside-walk', prompt: 'Walk around the building' }], {
+  'outside-walk': { result: 'ok' }
+}, { date: '2026-12-12', deadline: '10:00', finishedAt: '2026-12-12T15:00:00Z', status: 'complete' });
+assert.strictEqual(onTimeScore.score, 100);
+assert.strictEqual(onTimeScore.band.name, 'Great');
+assert.strictEqual(onTimeScore.late, false);
+
+var lateScore = fmt.scoreAudit(checklist, [{ id: 'outside-walk', prompt: 'Walk around the building' }], {
+  'outside-walk': { result: 'ok' }
+}, { date: '2026-12-12', deadline: '10:00', finishedAt: '2026-12-12T16:30:00Z', status: 'complete' });
+assert.strictEqual(lateScore.late, true);
+assert.strictEqual(lateScore.score, 95);
+
+var mixed = fmt.scoreAudit(checklist, [
+  { id: 'outside-walk', prompt: 'Walk around the building' },
+  { id: 'cash-lockbox', prompt: 'OutRun: lock box code rotated by the morning cashier' },
+  { id: 'pumps-paper', prompt: 'Receipt paper loaded in every pump (refill if low)' }
+], {
+  'outside-walk': { result: 'ok' },
+  'cash-lockbox': { result: 'not_ok' },
+  'pumps-paper': { result: 'fixed' }
+}, { status: 'in_progress' });
+assert.strictEqual(mixed.possible, 7);
+assert.strictEqual(mixed.earned, 2.5);
+assert.strictEqual(mixed.score, 36);
+assert.strictEqual(mixed.band.name, 'Poor');
+assert.strictEqual(mixed.soFar, true);
+assert.strictEqual(fmt.pointsLostLabel(mixed.lost[0].cost, mixed.lost[0].critical), '−3 (critical)');
+
 var text = fmt.summaryText({
   store: 'Thomasville OutRun',
   date: '2026-12-12',
@@ -126,17 +166,19 @@ var text = fmt.summaryText({
   finishedAt: '2026-12-12T15:42:00Z',
   deadline: '10:00',
   deadlineLabel: '10:00 AM'
-}, { ok: 40, issues: 1, fixed: 1 }, [{
+}, { ok: 40, issues: 0, fixed: 1 }, [{
   section: '3. Pumps',
   prompt: 'Receipt paper loaded in every pump (refill if low)',
   result: 'fixed',
   note: 'Pump 4 out of paper',
   pumps: [4],
   doors: []
-}]);
-assert.ok(text.indexOf('*Varsa Group · Store Audit*') === 0);
-assert.ok(text.indexOf('• OK: 40') !== -1);
-assert.ok(text.indexOf('• 3. Pumps — Receipt paper loaded in every pump (refill if low) (Fixed)') !== -1);
+}], { score: 86, soFar: false, band: { name: 'Needs attention' }, late: false });
+assert.ok(text.indexOf('*Thomasville OutRun*') === 0);
+assert.ok(text.indexOf('Score: 86/100 – Needs attention') !== -1);
+assert.ok(text.indexOf('40 OK · 1 Fixed · 0 Not OK') !== -1);
+assert.ok(text.indexOf('*Fixed*') !== -1);
+assert.ok(text.indexOf('Receipt paper loaded in every pump (refill if low)') !== -1);
 assert.strictEqual(fmt.isConfiguredUrl(''), false);
 assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
 assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);
