@@ -19,8 +19,8 @@ var AUDIT_TABS = {
   Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Score', 'Updated'],
   Answers: ['Audit ID', 'Item ID', 'Store', 'Date', 'Section', 'Item', 'Result', 'Note', 'Pumps', 'Doors', 'Temp F', 'Temp Flag', 'Time In', 'Time Out', 'Photo 1', 'Photo 2', 'Source Audit', 'Source Item', 'Updated'],
   Review: ['Audit ID', 'Item ID', 'Store', 'Date', 'Action', 'Assignee', 'Comment', 'Carry Over', 'Updated'],
-  Checks: ['Check ID', 'Audit ID', 'Store', 'Date', 'Checker', 'Mode', 'Started', 'Finished', 'Status', 'Accuracy', 'Updated'],
-  CheckAnswers: ['Check ID', 'Item ID', 'Audit ID', 'Result', 'Note', 'Photo 1', 'Photo 2', 'Updated']
+  Approvals: ['Approval ID', 'Audit ID', 'Store', 'Audit Date', 'Reviewer', 'Started', 'Finished', 'Status', 'Score', 'Approved Count', 'Not Approved Count'],
+  ApprovalItems: ['Approval ID', 'Audit ID', 'Item ID', 'Decision', 'Reasons', 'Details', 'Manager Photo URL', 'Timestamp']
 };
 
 // Plain text columns. Sheets otherwise turns dates, deadlines, cooler times, and door lists into date values.
@@ -28,8 +28,8 @@ var TEXT_COLUMNS = {
   Audits: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Deadline': 'time', 'Updated': 'stamp' },
   Answers: { 'Date': 'date', 'Pumps': 'list', 'Doors': 'list', 'Time In': 'time', 'Time Out': 'time', 'Updated': 'stamp' },
   Review: { 'Date': 'date', 'Updated': 'stamp' },
-  Checks: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Updated': 'stamp' },
-  CheckAnswers: { 'Updated': 'stamp' }
+  Approvals: { 'Audit Date': 'date', 'Started': 'stamp', 'Finished': 'stamp' },
+  ApprovalItems: { 'Timestamp': 'stamp', 'Reasons': 'list' }
 };
 
 function doGet(e) {
@@ -43,11 +43,11 @@ function doGet(e) {
       if (!pinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
       return out_(reviewList_(p.date), p.callback);
     }
-    if (p.action === 'checkAuth' || p.action === 'checkSource' || p.action === 'checkResults') {
+    if (p.action === 'checkAuth' || p.action === 'approvalList' || p.action === 'approvalSource') {
       if (!managerPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
       if (p.action === 'checkAuth') return out_({ ok: true }, p.callback);
-      if (p.action === 'checkSource') return out_(checkSource_(p), p.callback);
-      return out_(checkResults_(p), p.callback);
+      if (p.action === 'approvalList') return out_(approvalList_(), p.callback);
+      return out_(approvalSource_(p), p.callback);
     }
     return out_({ ok: false, error: 'Unknown action' }, p.callback);
   } catch (err) {
@@ -66,10 +66,10 @@ function doPost(e) {
       if (!pinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
       return json_(saveReview_(data));
     }
-    if (data.action === 'saveCheck' || data.action === 'saveCheckAnswer') {
+    if (data.action === 'saveApproval' || data.action === 'saveApprovalItem') {
       if (!managerPinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
-      if (data.action === 'saveCheck') return json_(saveCheck_(data));
-      return json_(saveCheckAnswer_(data));
+      if (data.action === 'saveApproval') return json_(saveApproval_(data));
+      return json_(saveApprovalItem_(data));
     }
     if (data.action === 'ping') return json_(ping_());
     return json_({ ok: false, error: 'Unknown action' });
@@ -288,6 +288,40 @@ function keepOneRow_(sh, auditId, itemId) {
   return { row: keep, existing: merged };
 }
 
+function keepMatching_(sh, pairs) {
+  var headers = headers_(sh);
+  var last = sh.getLastRow();
+  if (last < 2) return { row: 0, existing: null };
+  var values = sh.getRange(2, 1, last - 1, headers.length).getValues();
+  var rows = [];
+  for (var i = 0; i < values.length; i++) {
+    var ok = true;
+    Object.keys(pairs).forEach(function (header) {
+      var col = headers.indexOf(header);
+      if (col < 0 || String(values[i][col]) !== String(pairs[header])) ok = false;
+    });
+    if (ok) rows.push(i + 2);
+  }
+  if (!rows.length) return { row: 0, existing: null };
+  var merged = {};
+  rows.forEach(function (row) {
+    var obj = rowObject_(sh, row);
+    Object.keys(obj).forEach(function (key) {
+      if (key === '_row') return;
+      if (obj[key] !== '' && obj[key] != null) merged[key] = obj[key];
+    });
+  });
+  var keep = rows[rows.length - 1];
+  var removed = 0;
+  for (var n = rows.length - 2; n >= 0; n--) {
+    sh.deleteRow(rows[n]);
+    removed++;
+  }
+  keep -= removed;
+  merged._row = keep;
+  return { row: keep, existing: merged };
+}
+
 function partialAnswer_(answer) {
   if (!answer) return true;
   return answer.result == null && answer.prompt == null && answer.section == null && answer.note == null;
@@ -446,143 +480,154 @@ function reviewList_(date) {
     answers: answers.map(answerJson_),
     review: review.map(reviewJson_),
     history: history_(all, want),
-    checks: checksFor_(want)
+    approvals: approvalsFor_(want)
   };
 }
 
-function checksFor_(endDate) {
-  var start = addDays_(endDate, -6);
-  var sh = sheet_('Checks');
-  var checks = objects_(sh).filter(function (row) {
-    var day = readCell_(row.Date, 'date');
-    return day >= start && day <= endDate;
-  }).map(function (row) {
-    return {
-      id: text_(row['Check ID']),
-      auditId: text_(row['Audit ID']),
-      store: text_(row.Store),
-      date: readCell_(row.Date, 'date'),
-      checker: text_(row.Checker),
-      mode: text_(row.Mode),
-      startedAt: readCell_(row.Started, 'stamp'),
-      finishedAt: readCell_(row.Finished, 'stamp'),
-      status: text_(row.Status),
-      accuracy: (row.Accuracy === '' || row.Accuracy == null) ? '' : num_(row.Accuracy),
-      updatedAt: readCell_(row.Updated, 'stamp')
-    };
-  });
-  var ids = {};
-  checks.forEach(function (check) { ids[check.id] = true; });
-  var answers = objects_(sheet_('CheckAnswers')).filter(function (row) {
-    return ids[text_(row['Check ID'])];
-  }).map(function (row) {
-    return {
-      checkId: text_(row['Check ID']),
-      auditId: text_(row['Audit ID']),
-      itemId: text_(row['Item ID']),
-      result: text_(row.Result),
-      note: text_(row.Note),
-      photo1: text_(row['Photo 1']),
-      photo2: text_(row['Photo 2'])
-    };
-  });
-  return { checks: checks, answers: answers };
+function approvalJson_(row) {
+  return {
+    id: text_(row['Approval ID']),
+    auditId: text_(row['Audit ID']),
+    store: text_(row.Store),
+    date: readCell_(row['Audit Date'], 'date'),
+    reviewer: text_(row.Reviewer),
+    startedAt: readCell_(row.Started, 'stamp'),
+    finishedAt: readCell_(row.Finished, 'stamp'),
+    status: text_(row.Status),
+    score: (row.Score === '' || row.Score == null) ? '' : num_(row.Score),
+    approvedCount: num_(row['Approved Count']),
+    notApprovedCount: num_(row['Not Approved Count'])
+  };
 }
 
-function checkSource_(p) {
-  var day = readCell_(p.date, 'date');
+function approvalItemJson_(row) {
+  return {
+    approvalId: text_(row['Approval ID']),
+    auditId: text_(row['Audit ID']),
+    itemId: text_(row['Item ID']),
+    decision: text_(row.Decision),
+    reasons: text_(row.Reasons),
+    details: text_(row.Details),
+    photo: text_(row['Manager Photo URL']),
+    updatedAt: readCell_(row.Timestamp, 'stamp')
+  };
+}
+
+function approvalsFor_(endDate) {
+  var start = addDays_(endDate, -6);
+  var approvals = objects_(sheet_('Approvals')).filter(function (row) {
+    var day = readCell_(row['Audit Date'], 'date');
+    return day >= start && day <= endDate;
+  }).map(approvalJson_);
+  var ids = {};
+  approvals.forEach(function (row) { ids[row.id] = true; });
+  var items = objects_(sheet_('ApprovalItems')).filter(function (row) {
+    return ids[text_(row['Approval ID'])];
+  }).map(approvalItemJson_);
+  return { approvals: approvals, items: items };
+}
+
+function approvalList_() {
+  var audits = objects_(sheet_('Audits')).filter(function (row) {
+    return text_(row.Status) === 'complete';
+  }).map(auditJson_);
+  audits.sort(function (a, b) { return (a.finishedAt || '') < (b.finishedAt || '') ? 1 : -1; });
+  return {
+    ok: true,
+    audits: audits,
+    approvals: objects_(sheet_('Approvals')).map(approvalJson_),
+    items: objects_(sheet_('ApprovalItems')).map(approvalItemJson_)
+  };
+}
+
+function approvalSource_(p) {
   var rows = objects_(sheet_('Audits')).filter(function (row) {
-    return text_(row.Store) === text_(p.store) && readCell_(row.Date, 'date') === day && text_(row.Status) === 'complete';
+    return text_(row['Audit ID']) === text_(p.auditId) && text_(row.Status) === 'complete';
   });
-  rows.sort(function (a, b) { return timeValue_(a.Finished) < timeValue_(b.Finished) ? 1 : -1; });
-  if (!rows.length) return { ok: true, audit: null, items: [] };
+  if (!rows.length) return { ok: false, error: 'Audit not found' };
   var audit = auditJson_(rows[0]);
   var items = objects_(sheet_('Answers')).filter(function (row) {
     return text_(row['Audit ID']) === audit.id && text_(row.Result);
   }).map(function (row) {
-    return { itemId: text_(row['Item ID']), prompt: text_(row.Item), section: text_(row.Section) };
-  });
-  return { ok: true, audit: audit, items: items };
-}
-
-function checkResults_(p) {
-  var answers = objects_(sheet_('Answers')).filter(function (row) {
-    return text_(row['Audit ID']) === text_(p.auditId);
-  }).map(function (row) {
     return {
       itemId: text_(row['Item ID']),
+      prompt: text_(row.Item),
+      section: text_(row.Section),
       result: text_(row.Result),
       note: text_(row.Note),
       photo1: text_(row['Photo 1']),
       photo2: text_(row['Photo 2']),
-      prompt: text_(row.Item),
-      section: text_(row.Section)
+      updatedAt: readCell_(row.Updated, 'stamp')
     };
   });
-  return { ok: true, answers: answers };
+  var approvals = objects_(sheet_('Approvals')).filter(function (row) {
+    return text_(row['Audit ID']) === audit.id;
+  }).map(approvalJson_);
+  var ids = {};
+  approvals.forEach(function (row) { ids[row.id] = true; });
+  var decisions = objects_(sheet_('ApprovalItems')).filter(function (row) {
+    return ids[text_(row['Approval ID'])];
+  }).map(approvalItemJson_);
+  return { ok: true, audit: audit, items: items, approvals: approvals, decisions: decisions };
 }
 
-function saveCheck_(data) {
-  var check = data.check || {};
-  if (!check.id) return { ok: false, error: 'Missing check id' };
-  var sh = sheet_('Checks');
-  var kept = keepOneRow_(sh, check.id, null);
+function saveApproval_(data) {
+  var approval = data.approval || {};
+  if (!approval.id) return { ok: false, error: 'Missing approval id' };
+  var sh = sheet_('Approvals');
+  var kept = keepMatching_(sh, { 'Approval ID': approval.id });
   var existing = kept.existing;
-  if (existing && newer_(existing.Updated, check.updatedAt || '')) return { ok: true, stale: true };
-  var accuracy = '';
-  if (String(check.status || '') === 'complete' && check.accuracy != null && check.accuracy !== '') accuracy = num_(check.accuracy);
-  else if (existing && existing.Accuracy != null && existing.Accuracy !== '') accuracy = existing.Accuracy;
+  if (existing && newer_(existing.Finished || existing.Started, approval.updatedAt || '')) return { ok: true, stale: true };
+  var score = '';
+  if (String(approval.status || '') === 'complete' && approval.score != null && approval.score !== '') score = num_(approval.score);
+  else if (existing && existing.Score != null && existing.Score !== '') score = existing.Score;
   write_(sh, kept.row, {
-    'Check ID': text_(check.id),
-    'Audit ID': text_(check.auditId),
-    'Store': text_(check.store),
-    'Date': text_(check.date),
-    'Checker': text_(check.checker),
-    'Mode': text_(check.mode),
-    'Started': text_(check.startedAt),
-    'Finished': text_(check.finishedAt),
-    'Status': text_(check.status || 'in_progress'),
-    'Accuracy': accuracy,
-    'Updated': text_(check.updatedAt)
-  }, 'Checks');
+    'Approval ID': text_(approval.id),
+    'Audit ID': text_(approval.auditId),
+    'Store': text_(approval.store),
+    'Audit Date': text_(approval.date),
+    'Reviewer': text_(approval.reviewer),
+    'Started': text_(approval.startedAt),
+    'Finished': text_(approval.finishedAt),
+    'Status': text_(approval.status || 'in_progress'),
+    'Score': score,
+    'Approved Count': num_(approval.approvedCount),
+    'Not Approved Count': num_(approval.notApprovedCount)
+  }, 'Approvals');
   return { ok: true };
 }
 
-function saveCheckAnswer_(data) {
-  var answer = data.answer || {};
-  var check = data.check || {};
-  if (!check.id || !answer.itemId) return { ok: false, error: 'Missing check answer' };
-  var sh = sheet_('CheckAnswers');
-  var kept = keepOneRow_(sh, check.id, answer.itemId);
+function saveApprovalItem_(data) {
+  var item = data.item || {};
+  var approval = data.approval || {};
+  if (!approval.id || !item.itemId) return { ok: false, error: 'Missing approval item' };
+  var sh = sheet_('ApprovalItems');
+  var kept = keepMatching_(sh, { 'Approval ID': approval.id, 'Item ID': item.itemId });
   var existing = kept.existing;
-  var partial = partialAnswer_(answer);
-  var stale = existing && newer_(existing.Updated, answer.updatedAt || '');
-  var photo1 = existing ? text_(existing['Photo 1']) : '';
-  var photo2 = existing ? text_(existing['Photo 2']) : '';
+  var partial = item.decision == null && item.reasons == null && item.details == null;
+  var stale = existing && newer_(existing.Timestamp, item.updatedAt || '');
+  var photo = existing ? text_(existing['Manager Photo URL']) : '';
   if (data.photo && data.photo.dataUrl) {
-    var slot = Number(data.photo.slot) === 2 ? 2 : 1;
-    var url = savePhoto_(text_(check.store), readCell_(check.date, 'date'), text_(check.id), text_(answer.itemId), slot, data.photo.dataUrl);
-    if (url) {
-      if (slot === 2) photo2 = url;
-      else photo1 = url;
-    }
+    var url = savePhoto_(text_(approval.store), readCell_(approval.date, 'date'), text_(approval.auditId), text_(item.itemId), 1, data.photo.dataUrl, text_(approval.id));
+    if (url) photo = url;
   }
   if (existing && (partial || stale)) {
-    if (photo1 !== text_(existing['Photo 1'])) setHeader_(sh, kept.row, 'Photo 1', photo1);
-    if (photo2 !== text_(existing['Photo 2'])) setHeader_(sh, kept.row, 'Photo 2', photo2);
-    return { ok: true, photo1: photo1, photo2: photo2 };
+    if (photo !== text_(existing['Manager Photo URL'])) setHeader_(sh, kept.row, 'Manager Photo URL', photo);
+    return { ok: true, photo: photo };
   }
+  var reasons = item.reasons;
+  if (Object.prototype.toString.call(reasons) === '[object Array]') reasons = reasons.join(' | ');
   write_(sh, kept.row, {
-    'Check ID': text_(check.id),
-    'Item ID': text_(answer.itemId),
-    'Audit ID': text_(check.auditId),
-    'Result': text_(answer.result),
-    'Note': text_(answer.note),
-    'Photo 1': photo1,
-    'Photo 2': photo2,
-    'Updated': text_(answer.updatedAt)
-  }, 'CheckAnswers');
-  return { ok: true, photo1: photo1, photo2: photo2 };
+    'Approval ID': text_(approval.id),
+    'Audit ID': text_(approval.auditId),
+    'Item ID': text_(item.itemId),
+    'Decision': text_(item.decision),
+    'Reasons': text_(reasons),
+    'Details': text_(item.details),
+    'Manager Photo URL': photo,
+    'Timestamp': text_(item.updatedAt)
+  }, 'ApprovalItems');
+  return { ok: true, photo: photo };
 }
 
 function addDays_(iso, days) {
@@ -727,11 +772,11 @@ function onTime_(finishedIso, date, deadline) {
   return hm <= deadline ? 'On time' : 'Late';
 }
 
-function savePhoto_(store, date, auditId, itemId, slot, dataUrl) {
+function savePhoto_(store, date, auditId, itemId, slot, dataUrl, namePrefix) {
   var match = String(dataUrl || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
   if (!match || !store || !date) return '';
   var folder = dateFolder_(store, date);
-  var name = auditId + '_' + itemId + '_' + slot + '.jpg';
+  var name = (namePrefix ? String(namePrefix) + '_' : '') + auditId + '_' + itemId + '_' + slot + '.jpg';
   var existing = folder.getFilesByName(name);
   while (existing.hasNext()) existing.next().setTrashed(true);
   var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(match[1]), 'image/jpeg', name));

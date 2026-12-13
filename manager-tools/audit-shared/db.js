@@ -6,10 +6,10 @@
   function open(dbName) {
     name = dbName;
     return new Promise(function (resolve, reject) {
-      var req = indexedDB.open(dbName, 2);
+      var req = indexedDB.open(dbName, 3);
       req.onupgradeneeded = function () {
         var base = req.result;
-        ['audits', 'answers', 'photos', 'queue', 'meta', 'review', 'checks', 'checkAnswers'].forEach(function (store) {
+        ['audits', 'answers', 'photos', 'queue', 'meta', 'review', 'checks', 'checkAnswers', 'approvals', 'approvalItems'].forEach(function (store) {
           if (!base.objectStoreNames.contains(store)) base.createObjectStore(store, { keyPath: 'id' });
         });
       };

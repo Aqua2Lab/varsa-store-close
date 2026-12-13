@@ -159,6 +159,20 @@ assert.strictEqual(mixed.band.name, 'Poor');
 assert.strictEqual(mixed.soFar, true);
 assert.strictEqual(fmt.pointsLostLabel(mixed.lost[0].cost, mixed.lost[0].critical), '−3 (critical)');
 
+var approved = fmt.approvalScore(checklist, [
+  { id: 'outside-walk', prompt: 'Walk' },
+  { id: 'cooler-temp', prompt: 'Temp' }
+], {
+  'outside-walk': { decision: 'approved' },
+  'cooler-temp': { decision: 'not_approved', reasons: ['Not actually done'] }
+});
+assert.strictEqual(approved.possible, 4);
+assert.strictEqual(approved.approvedWeight, 1);
+assert.strictEqual(approved.score, 25);
+assert.strictEqual(approved.band.name, 'Poor');
+assert.strictEqual(approved.band.color, '#718096');
+assert.strictEqual(approved.notApproved[0].prompt, 'Temp');
+
 var matched = fmt.accuracyScore(checklist, [
   { itemId: 'outside-walk', jonathan: 'ok', manager: 'ok' },
   { itemId: 'pumps-paper', jonathan: 'fixed', manager: 'ok' }
