@@ -317,6 +317,105 @@ var withCashier = fmt.summaryText({
   cashier: ''
 }, { ok: 1, issues: 0, fixed: 0 }, [], { score: 100, band: { name: 'Great' }, soFar: false });
 assert.ok(withCashier.indexOf('Cashier on previous shift: Not recorded') !== -1);
+assert.ok(withCashier.indexOf('Current cashier: Not recorded') !== -1);
+
+var prevIds = fmt.taggedItems(checklist, 'prev').map(function (item) { return item.id; });
+assert.deepStrictEqual(prevIds, [
+  'outside-litter', 'cash-registers', 'cash-change', 'pumps-spills', 'pumps-paper', 'floor-clean',
+  'shelves-facing', 'cooler-stocked', 'cooler-empty', 'cooler-ice', 'fountain-test', 'fountain-cups',
+  'fountain-clean', 'back-front', 'back-clean'
+]);
+assert.deepStrictEqual(fmt.taggedItems(checklist, 'opening').map(function (item) { return item.id; }), ['cash-lockbox']);
+var bothList = fmt.taggedItems({
+  sections: [{ items: [
+    { id: 'floor-clean', cashier: 'both', prompt: 'Floor' },
+    { id: 'cash-lockbox', cashier: 'opening', prompt: 'Lock' }
+  ] }],
+  critical: ['cash-lockbox']
+}, 'prev');
+assert.deepStrictEqual(bothList.map(function (item) { return item.id; }), ['floor-clean']);
+assert.deepStrictEqual(fmt.taggedItems({
+  sections: [{ items: [{ id: 'floor-clean', cashier: 'both', prompt: 'Floor' }] }],
+  critical: []
+}, 'opening').map(function (item) { return item.id; }), ['floor-clean']);
+
+var cashierAudit = {
+  id: 'aud1', store: 'Thomasville Chevron', date: '2026-12-12',
+  cashier: 'Allison Watkins', openingCashier: 'Felicity Moore',
+  finishedAt: '2026-12-12T18:00:00Z', status: 'complete', deadline: '12:00'
+};
+var cashierAnswers = [
+  { itemId: 'outside-litter', prompt: 'Litter', result: 'ok' },
+  { itemId: 'cash-change', prompt: 'Change', result: 'ok' },
+  { itemId: 'pumps-paper', prompt: 'Paper', result: 'fixed' }
+];
+var scoredPeople = fmt.scoreAuditCashiers(checklist, cashierAudit, cashierAnswers, [
+  { itemId: 'cash-change', decision: 'not_approved', reasons: 'Not actually done', details: 'Drawer was short' }
+]);
+assert.strictEqual(scoredPeople.length, 2);
+assert.strictEqual(scoredPeople[0].name, 'Allison Watkins');
+assert.strictEqual(scoredPeople[0].possible, 7);
+assert.strictEqual(scoredPeople[0].earned, 2.5);
+assert.strictEqual(scoredPeople[0].score, 36);
+assert.strictEqual(scoredPeople[0].band.name, 'Poor');
+assert.strictEqual(scoredPeople[0].lost[0].id, 'cash-change');
+assert.strictEqual(scoredPeople[0].lost[0].critical, true);
+assert.strictEqual(scoredPeople[1].name, 'Felicity Moore');
+assert.strictEqual(scoredPeople[1].score, null);
+var samePerson = fmt.scoreAuditCashiers(checklist, {
+  cashier: 'Allison Watkins', openingCashier: 'Allison Watkins', store: 'Thomasville OutRun'
+}, [
+  { itemId: 'outside-litter', result: 'ok', prompt: 'Litter' },
+  { itemId: 'cash-lockbox', result: 'not_ok', prompt: 'Lock box' }
+], []);
+assert.strictEqual(samePerson.length, 1);
+assert.strictEqual(samePerson[0].possible, 4);
+assert.strictEqual(samePerson[0].earned, 1);
+assert.strictEqual(samePerson[0].score, 25);
+var moved = fmt.scoreAuditCashiers(checklist, {
+  cashier: 'Allison Watkins', openingCashier: 'Felicity Moore', store: 'Thomasville Chevron', date: '2026-12-12'
+}, [
+  { itemId: 'outside-litter', result: 'not_ok', prompt: 'Litter', responsible: 'current' },
+  { itemId: 'cash-lockbox', result: 'ok', prompt: 'Lock', responsible: 'both' }
+], []);
+var movedAllison = moved.filter(function (row) { return row.name === 'Allison Watkins'; })[0];
+var movedFelicity = moved.filter(function (row) { return row.name === 'Felicity Moore'; })[0];
+assert.strictEqual(movedAllison.possible, 3);
+assert.strictEqual(movedAllison.score, 100);
+assert.strictEqual(movedFelicity.possible, 4);
+assert.strictEqual(movedFelicity.earned, 3);
+assert.strictEqual(movedFelicity.score, 75);
+assert.strictEqual(movedFelicity.lost[0].id, 'outside-litter');
+var lateSame = fmt.scoreCashierItems(checklist, fmt.taggedItems(checklist, 'prev').slice(0, 1), {
+  'outside-litter': { result: 'ok' }
+}, {});
+assert.strictEqual(lateSame.score, 100);
+var share = fmt.cashierShareText({
+  name: 'Allison Watkins', store: 'Thomasville Chevron', date: '2026-12-12', score: 30,
+  band: { name: 'Poor' }, ok: 1, fixed: 1, notOk: 1,
+  lost: [{ prompt: 'Enough change at register', cost: 3, critical: true }]
+}, 40);
+assert.ok(share.indexOf('Varsa Group – Cashier Shift Score') === 0);
+assert.ok(share.indexOf('Allison Watkins') !== -1);
+assert.ok(share.indexOf('Score: 30/100 – Poor') !== -1);
+assert.ok(share.indexOf('Month average: 40') !== -1);
+assert.ok(share.indexOf('Thank you for your work. – Varsa Group') !== -1);
+
+var gs = fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8');
+var rosterBlock = gs.slice(gs.indexOf('var ACTIVE_CASHIERS'), gs.indexOf('var CASHIER_TAGS'));
+checklist.stores[0].cashiers.forEach(function (name) {
+  assert.ok(rosterBlock.indexOf("'" + name + "'") !== -1, name);
+});
+['Freeda Woods', 'Terrina Welch', 'Tiffany Springer', 'Tameka Williams', 'Cheyenne Williams', 'Jerrinesha Dixon', 'Lakisha Lucy', 'Keraw Bouler'].forEach(function (name) {
+  assert.ok(gs.indexOf(name) === -1, name);
+});
+var tagBlock = gs.slice(gs.indexOf('var CASHIER_TAGS'), gs.indexOf('var CASHIER_CRITICAL'));
+fmt.taggedItems(checklist, 'prev').concat(fmt.taggedItems(checklist, 'opening')).forEach(function (item) {
+  assert.ok(tagBlock.indexOf("'" + item.id + "': '" + item.cashier + "'") !== -1, item.id);
+});
+checklist.critical.forEach(function (id) {
+  assert.ok(gs.indexOf("'" + id + "': 1") !== -1, id);
+});
 assert.strictEqual(fmt.isConfiguredUrl(''), false);
 assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
 assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);

@@ -215,6 +215,13 @@
     });
   }
 
+  var warmed = false;
+  function warm() {
+    if (warmed) return;
+    warmed = true;
+    read('ping', {});
+  }
+
   function read(action, params) {
     status.configured = configured();
     status.online = navigator.onLine;
@@ -247,6 +254,7 @@
 
   root.AuditSync = {
     start: start,
+    warm: warm,
     enqueue: enqueue,
     flush: flush,
     read: read,

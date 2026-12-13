@@ -98,6 +98,7 @@
           photo: item.photo || '',
           locator: item.locator || '',
           locatorOptional: !!item.locatorOptional,
+          cashier: item.cashier || '',
           sectionId: section.id,
           sectionTitle: section.title,
           sectionNumber: section.number || 0,
@@ -546,6 +547,185 @@
     return { score: scored.score, band: scored.band, notApproved: scored.notApproved, fromSheet: false };
   }
 
+  function taggedItems(checklist, role) {
+    var out = [];
+    (checklist.sections || []).forEach(function (section) {
+      (section.items || []).forEach(function (item) {
+        if (item.cashier === role || item.cashier === 'both') out.push(item);
+      });
+    });
+    return out;
+  }
+
+  function cashierPeople(audit) {
+    var map = {};
+    function add(name, role) {
+      var text = String(name || '').replace(/\s+/g, ' ').trim();
+      if (!text) return;
+      if (!map[text]) map[text] = { name: text, roles: [] };
+      if (map[text].roles.indexOf(role) === -1) map[text].roles.push(role);
+    }
+    add(audit && audit.cashier, 'prev');
+    add(audit && audit.openingCashier, 'opening');
+    return Object.keys(map).map(function (key) { return map[key]; });
+  }
+
+  function scoreCashierItems(checklist, items, answersById, decisionsById) {
+    var earned = 0;
+    var possible = 0;
+    var lost = [];
+    var ok = 0;
+    var fixed = 0;
+    var notOk = 0;
+    (items || []).forEach(function (item) {
+      var answer = answersById[item.id];
+      if (!answer || !answer.result) return;
+      var weight = itemWeight(checklist, item.id);
+      var decision = decisionsById && decisionsById[item.id];
+      var notApproved = !!(decision && decision.decision === 'not_approved');
+      var got = weight;
+      var effective = answer.result === 'not_ok' ? 'not_ok' : answer.result === 'fixed' ? 'fixed' : 'ok';
+      if (notApproved || answer.result === 'not_ok') {
+        got = 0;
+        effective = 'not_ok';
+      } else if (answer.result === 'fixed') {
+        got = weight / 2;
+      }
+      earned += got;
+      possible += weight;
+      if (effective === 'not_ok') notOk += 1;
+      else if (effective === 'fixed') fixed += 1;
+      else ok += 1;
+      if (got < weight) {
+        lost.push({
+          id: item.id,
+          prompt: answer.prompt || item.prompt || item.id,
+          result: effective,
+          jonathan: answer.result,
+          cost: weight - got,
+          critical: weight === 3,
+          note: answer.note || '',
+          photo1: answer.photo1 || '',
+          notApproved: notApproved,
+          reasons: notApproved ? (decision.reasons || '') : '',
+          details: notApproved ? (decision.details || '') : '',
+          managerPhoto: notApproved ? (decision.managerPhoto || decision.photo || '') : '',
+          responsible: answer.responsible || ''
+        });
+      }
+    });
+    var score = possible ? Math.round((earned / possible) * 100) : null;
+    return {
+      score: score,
+      band: approvalBand(score),
+      earned: earned,
+      possible: possible,
+      lost: lost,
+      ok: ok,
+      fixed: fixed,
+      notOk: notOk
+    };
+  }
+
+  function itemById(checklist, id) {
+    var found = null;
+    (checklist.sections || []).forEach(function (section) {
+      (section.items || []).forEach(function (item) {
+        if (item.id === id) found = item;
+      });
+    });
+    return found;
+  }
+
+  function defaultResponsible(item) {
+    if (item && (item.cashier === 'opening' || item.cashier === 'current')) return 'current';
+    if (item && item.cashier === 'both') return 'both';
+    return 'prev';
+  }
+
+  function responsibleValue(checklist, answer) {
+    var saved = answer && answer.responsible;
+    if (saved === 'prev' || saved === 'current' || saved === 'both') return saved;
+    var item = itemById(checklist, answer && (answer.itemId || answer.id));
+    if (!item && answer && answer.cashier) item = { cashier: answer.cashier };
+    return defaultResponsible(item);
+  }
+
+  function responsibleLabel(value) {
+    if (value === 'current') return 'Current';
+    if (value === 'both') return 'Both';
+    return 'Previous';
+  }
+
+  function scoreAuditCashiers(checklist, audit, answers, decisions) {
+    var decided = {};
+    (decisions || []).forEach(function (row) { decided[row.itemId] = row; });
+    var buckets = {};
+    function bucket(name) {
+      var text = String(name || '').replace(/\s+/g, ' ').trim();
+      if (!text) return null;
+      if (!buckets[text]) buckets[text] = { name: text, items: [], answers: {}, seen: {} };
+      return buckets[text];
+    }
+    (answers || []).forEach(function (answer) {
+      if (!answer || !answer.result) return;
+      var id = answer.itemId || answer.id;
+      var item = itemById(checklist, id) || { id: id, prompt: answer.prompt || id };
+      var role = responsibleValue(checklist, answer);
+      answer.responsible = role;
+      var names = [];
+      if (role === 'prev' || role === 'both') names.push(audit && audit.cashier);
+      if (role === 'current' || role === 'both') names.push(audit && audit.openingCashier);
+      var used = {};
+      names.forEach(function (raw) {
+        var key = String(raw || '').replace(/\s+/g, ' ').trim();
+        if (!key || used[key]) return;
+        used[key] = true;
+        var person = bucket(key);
+        if (!person || person.seen[id]) return;
+        person.seen[id] = true;
+        person.items.push(item);
+        person.answers[id] = answer;
+      });
+    });
+    (cashierPeople(audit) || []).forEach(function (person) { bucket(person.name); });
+    return Object.keys(buckets).map(function (key) {
+      var person = buckets[key];
+      var scored = scoreCashierItems(checklist, person.items, person.answers, decided);
+      scored.name = person.name;
+      scored.store = audit.store;
+      scored.date = audit.date;
+      scored.auditId = audit.id;
+      var roles = [];
+      if (person.name === String(audit.cashier || '').replace(/\s+/g, ' ').trim()) roles.push('prev');
+      if (person.name === String(audit.openingCashier || '').replace(/\s+/g, ' ').trim()) roles.push('current');
+      scored.roles = roles;
+      return scored;
+    });
+  }
+
+  function cashierShareText(shift, monthAverage) {
+    var band = shift.band || approvalBand(shift.score);
+    var lines = [
+      'Varsa Group – Cashier Shift Score',
+      shift.name || '',
+      shift.store || '',
+      formatDay(shift.date),
+      '',
+      'Score: ' + (shift.score == null ? '–' : shift.score) + '/100 – ' + (band ? band.name : ''),
+      (shift.ok || 0) + ' OK · ' + (shift.fixed || 0) + ' Fixed · ' + (shift.notOk || 0) + ' Not OK'
+    ];
+    if (shift.lost && shift.lost.length) {
+      lines.push('', 'Points lost');
+      shift.lost.forEach(function (row) {
+        lines.push('• ' + (row.prompt || row.id) + ' — ' + pointsLostLabel(row.cost, row.critical));
+      });
+    }
+    if (monthAverage != null && monthAverage !== '') lines.push('', 'Month average: ' + monthAverage);
+    lines.push('', 'Thank you for your work. – Varsa Group');
+    return lines.join('\n');
+  }
+
   function summaryText(audit, counts, issues, score) {
     var when = onTimeText(onTimeState(audit.finishedAt, audit.date, audit.deadline), audit.deadlineLabel);
     var scoreLine = 'Score';
@@ -555,6 +735,7 @@
       '*' + audit.store + '*',
       formatDay(audit.date),
       'Cashier on previous shift: ' + cashierLabel(audit.cashier),
+      'Current cashier: ' + cashierLabel(audit.openingCashier),
       '',
       scoreLine,
       (counts.ok || 0) + ' OK · ' + (counts.fixed || 0) + ' Fixed · ' + (counts.issues || 0) + ' Not OK',
@@ -601,7 +782,7 @@
     var next = {};
     Object.keys(existing).forEach(function (k) { next[k] = existing[k]; });
     if (!stale) {
-      ['auditId', 'itemId', 'store', 'date', 'section', 'prompt', 'result', 'note', 'pumps', 'doors', 'tempF', 'tempFlag', 'timeIn', 'timeOut', 'sourceAuditId', 'sourceItemId', 'updatedAt'].forEach(function (k) {
+      ['auditId', 'itemId', 'store', 'date', 'section', 'prompt', 'result', 'note', 'pumps', 'doors', 'tempF', 'tempFlag', 'timeIn', 'timeOut', 'sourceAuditId', 'sourceItemId', 'responsible', 'updatedAt'].forEach(function (k) {
         if (incoming[k] !== undefined) next[k] = incoming[k];
       });
     }
@@ -787,6 +968,15 @@
     monthShort: monthShort,
     resolvedStoreScore: resolvedStoreScore,
     resolvedApprovalScore: resolvedApprovalScore,
+    taggedItems: taggedItems,
+    cashierPeople: cashierPeople,
+    scoreCashierItems: scoreCashierItems,
+    scoreAuditCashiers: scoreAuditCashiers,
+    itemById: itemById,
+    defaultResponsible: defaultResponsible,
+    responsibleValue: responsibleValue,
+    responsibleLabel: responsibleLabel,
+    cashierShareText: cashierShareText,
     SCORE_GREEN: SCORE_GREEN,
     SCORE_AMBER: SCORE_AMBER,
     SCORE_NAVY: SCORE_NAVY,

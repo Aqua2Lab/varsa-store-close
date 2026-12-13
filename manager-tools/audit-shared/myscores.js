@@ -18,6 +18,7 @@
     if (ENV.testMode) $('testBanner').hidden = false;
     state.month = Fmt.ctParts(new Date()).date.slice(0, 7);
     AuditDB.open(ENV.storage).then(function () { return AuditSync.start(ENV); }).then(function () {
+      AuditSync.warm();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
       $('screen').addEventListener('change', onChange);
@@ -33,6 +34,8 @@
       var saved = sessionStorage.getItem(pinKey) || '';
       if (saved && AuditSync.getStatus().configured) {
         state.pin = saved;
+        state.screen = 'skeleton';
+        paint();
         return openList();
       }
       paint();
@@ -40,12 +43,33 @@
   }
 
   function paint() {
-    var html = state.screen === 'pin' ? pinHtml()
+    var html = state.screen === 'checking' ? waitHtml()
+      : state.screen === 'skeleton' ? skeletonHtml()
+      : state.screen === 'pin' ? pinHtml()
       : state.screen === 'audit' ? auditHtml()
       : state.screen === 'item' ? itemHtml()
       : state.tab === 'month' ? monthHtml()
       : dailyHtml();
     $('screen').innerHTML = html;
+  }
+
+  function waitHtml() {
+    return '<div class="screen" data-screen="checking" style="align-items:center"><div class="lock">' + icon('lock') + '</div><div class="pin-title">Checking…</div><div class="spin" role="status" aria-label="Checking"></div></div>';
+  }
+
+  function skeletonHtml() {
+    return '<div class="screen" data-screen="skeleton"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>';
+  }
+
+  function markPin() {
+    var dots = document.querySelectorAll('#screen .dot');
+    if (state.screen !== 'pin' || dots.length !== 4) return false;
+    for (var i = 0; i < 4; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
+    var msg = document.querySelector('#screen .pin-msg');
+    if (msg) msg.textContent = state.message || '';
+    var pad = document.querySelector('#screen .pad');
+    if (pad) pad.className = 'pad' + (state.shake ? ' shake' : '');
+    return true;
   }
 
   function pinHtml() {
@@ -61,6 +85,25 @@
       '<div class="pin-title">My scores</div><p class="muted" style="text-align:center">Enter your PIN</p><div class="dots">' + dots + '</div>' +
       '<p class="pin-msg">' + Fmt.esc(state.message) + '</p><div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
       '<a class="back-link" href="index.html">‹ Back to the audit</a></div>';
+  }
+
+  function authJonathan(pin) {
+    AuditSync.read('myScoresAuth', { pin: pin }).then(function (res) {
+      if (!res || res.pin || !res.ok) {
+        state.pin = '';
+        state.digits = '';
+        state.shake = true;
+        state.message = res && res.pin ? 'That PIN is not right.' : 'Not connected yet.';
+        state.screen = 'pin';
+        sessionStorage.removeItem(pinKey);
+        paint();
+        return;
+      }
+      sessionStorage.setItem(pinKey, pin);
+      state.screen = 'skeleton';
+      paint();
+      openList();
+    });
   }
 
   function openList() {
@@ -260,7 +303,7 @@
     var html = '<div class="screen" data-screen="audit" data-id="' + Fmt.esc(audit.id) + '"><button class="back-link" type="button" data-act="back-list">‹ My scores</button>' +
       '<h1 style="font-size:24px;margin:8px 0">' + Fmt.esc(audit.store) + '</h1>' +
       '<div class="small muted">' + Fmt.esc(Fmt.formatDay(audit.date) + ' · finished ' + Fmt.formatTime(audit.finishedAt)) + '</div>' +
-      '<div class="small" style="font-weight:800;margin-top:4px">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + '</div>' +
+      '<div class="small" style="font-weight:800;margin-top:4px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>' +
       '<div class="pair-rings">' + ring(store.score, store.band, 'Store') + ring(approval.score, approval.band, 'Approval') + '</div>' +
       '<div class="stats score-stats"><div class="stat" style="border-color:#48a36e"><b>' + ok + '</b><span>OK</span></div>' +
       '<div class="stat" style="border-color:#e0a33a"><b>' + notOk + '</b><span>Not OK</span></div>' +
@@ -350,10 +393,13 @@
       else if (state.digits.length < 4) state.digits += keyName;
       if (state.digits.length === 4) {
         state.pin = state.digits;
-        openList();
+        state.screen = 'checking';
+        paint();
+        var pin = state.pin;
+        setTimeout(function () { authJonathan(pin); }, 0);
         return;
       }
-      paint();
+      if (!markPin()) paint();
       return;
     }
     var act = event.target.closest('[data-act]');
