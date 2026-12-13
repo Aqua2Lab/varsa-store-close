@@ -306,6 +306,51 @@
     };
   }
 
+  function approvalBand(score) {
+    if (score == null || isNaN(score)) return null;
+    if (score >= 90) return { name: 'Great', color: '#48a36e' };
+    if (score >= 75) return { name: 'Needs attention', color: '#e0a33a' };
+    return { name: 'Poor', color: '#718096' };
+  }
+
+  function approvalScore(checklist, items, decisionsById) {
+    var approvedWeight = 0;
+    var possible = 0;
+    var approved = 0;
+    var notApproved = [];
+    (items || []).forEach(function (item) {
+      var weight = itemWeight(checklist, item.id);
+      possible += weight;
+      var decision = decisionsById[item.id];
+      if (!decision || !decision.decision) return;
+      if (decision.decision === 'approved') {
+        approvedWeight += weight;
+        approved += 1;
+      } else if (decision.decision === 'not_approved') {
+        notApproved.push({
+          id: item.id,
+          prompt: item.prompt || item.id,
+          section: sectionHeading(item),
+          reasons: decision.reasons || [],
+          details: decision.details || '',
+          photo: decision.photo || '',
+          jonathanPhoto: item.photo1 || decision.jonathanPhoto || '',
+          weight: weight
+        });
+      }
+    });
+    var score = possible ? Math.round((approvedWeight / possible) * 100) : null;
+    return {
+      score: score,
+      approved: approved,
+      notApprovedCount: notApproved.length,
+      approvedWeight: approvedWeight,
+      possible: possible,
+      notApproved: notApproved,
+      band: approvalBand(score)
+    };
+  }
+
   function sameResult(jonathan, manager) {
     var left = jonathan === 'photo' ? 'ok' : jonathan;
     var right = manager === 'photo' ? 'ok' : manager;
@@ -505,6 +550,8 @@
     scoreAudit: scoreAudit,
     sameResult: sameResult,
     accuracyScore: accuracyScore,
+    approvalBand: approvalBand,
+    approvalScore: approvalScore,
     shiftDate: shiftDate,
     recentDates: recentDates,
     weekdayShort: weekdayShort,

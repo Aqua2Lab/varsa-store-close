@@ -30,8 +30,8 @@
           if (!mem.audits) mem.audits = {};
           if (!mem.answers) mem.answers = {};
           if (!mem.review) mem.review = {};
-          if (!mem.checks) mem.checks = {};
-          if (!mem.checkAnswers) mem.checkAnswers = {};
+          if (!mem.approvals) mem.approvals = {};
+          if (!mem.approvalItems) mem.approvalItems = {};
           if (!mem.saves) mem.saves = 0;
           resolve();
         };
@@ -60,29 +60,32 @@
       if (!mem.pin || String(payload.pin || '') !== String(mem.pin)) return { ok: false, error: 'PIN required', pin: true };
     }
     if (payload.action === 'reviewList') {
-      return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date), checks: checksNear(payload.date) };
+      return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date), approvals: approvalsNear(payload.date) };
     }
-    if (payload.action === 'checkAuth' || payload.action === 'checkSource' || payload.action === 'checkResults' || payload.action === 'saveCheck' || payload.action === 'saveCheckAnswer') {
+    if (payload.action === 'checkAuth' || payload.action === 'approvalList' || payload.action === 'approvalSource' || payload.action === 'saveApproval' || payload.action === 'saveApprovalItem') {
       if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
     }
     if (payload.action === 'checkAuth') return { ok: true };
-    if (payload.action === 'checkSource') return checkSource(payload);
-    if (payload.action === 'checkResults') {
-      return { ok: true, answers: Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) { return row.auditId === payload.auditId; }) };
-    }
-    if (payload.action === 'saveCheck') {
-      var check = payload.check || {};
-      mem.checks[check.id] = root.AuditFormat.mergeAudit(mem.checks[check.id], check);
+    if (payload.action === 'approvalList') return approvalList();
+    if (payload.action === 'approvalSource') return approvalSource(payload);
+    if (payload.action === 'saveApproval') {
+      var approval = payload.approval || {};
+      mem.approvals[approval.id] = root.AuditFormat.mergeAudit(mem.approvals[approval.id], approval);
       mem.saves++;
       return persist().then(function () { return { ok: true }; });
     }
-    if (payload.action === 'saveCheckAnswer') {
-      var ck = (payload.check || {}).id + '|' + (payload.answer || {}).itemId;
-      var incoming = Object.assign({}, payload.answer || {}, { checkId: payload.check.id, auditId: payload.check.auditId });
-      if (payload.photo && payload.photo.dataUrl) incoming.photo1 = payload.photo.dataUrl;
-      mem.checkAnswers[ck] = root.AuditFormat.mergeAnswer(mem.checkAnswers[ck], incoming);
+    if (payload.action === 'saveApprovalItem') {
+      var ak = (payload.approval || {}).id + '|' + (payload.item || {}).itemId;
+      var incomingItem = Object.assign({}, payload.item || {}, { approvalId: payload.approval.id, auditId: payload.approval.auditId });
+      if (payload.photo && payload.photo.dataUrl) incomingItem.photo = payload.photo.dataUrl;
+      if (incomingItem.decision == null && mem.approvalItems[ak]) {
+        incomingItem.decision = mem.approvalItems[ak].decision;
+        incomingItem.reasons = mem.approvalItems[ak].reasons;
+        incomingItem.details = mem.approvalItems[ak].details;
+      }
+      mem.approvalItems[ak] = Object.assign({}, mem.approvalItems[ak] || {}, incomingItem);
       mem.saves++;
-      return persist().then(function () { return { ok: true, photo1: mem.checkAnswers[ck].photo1 || '' }; });
+      return persist().then(function () { return { ok: true, photo: mem.approvalItems[ak].photo || '' }; });
     }
     if (payload.action === 'review') {
       var rk = key(payload.auditId, payload.itemId);
@@ -155,27 +158,36 @@
     return Object.keys(mem.review).map(function (k) { return mem.review[k]; }).filter(function (r) { return ids[r.auditId]; });
   }
 
-  function checksNear(date) {
-    var checks = Object.keys(mem.checks).map(function (id) { return mem.checks[id]; }).filter(function (row) { return row.date === date; });
-    var answers = Object.keys(mem.checkAnswers).map(function (id) { return mem.checkAnswers[id]; }).filter(function (row) {
-      return checks.some(function (check) { return check.id === row.checkId; });
+  function approvalsNear(date) {
+    var approvals = Object.keys(mem.approvals).map(function (id) { return mem.approvals[id]; }).filter(function (row) { return row.date === date; });
+    var items = Object.keys(mem.approvalItems).map(function (id) { return mem.approvalItems[id]; }).filter(function (row) {
+      return approvals.some(function (approval) { return approval.id === row.approvalId; });
     });
-    return { checks: checks, answers: answers };
+    return { approvals: approvals, items: items };
   }
 
-  function checkSource(payload) {
-    var rows = Object.keys(mem.audits).map(function (id) { return mem.audits[id]; }).filter(function (row) {
-      return row.store === payload.store && row.date === payload.date && row.status === 'complete';
-    });
-    rows.sort(function (a, b) { return (a.finishedAt || '') < (b.finishedAt || '') ? 1 : -1; });
-    if (!rows.length) return { ok: true, audit: null, items: [] };
-    var audit = rows[0];
+  function approvalList() {
+    var audits = Object.keys(mem.audits).map(function (id) { return mem.audits[id]; }).filter(function (row) { return row.status === 'complete'; });
+    audits.sort(function (a, b) { return (a.finishedAt || '') < (b.finishedAt || '') ? 1 : -1; });
+    return {
+      ok: true,
+      audits: audits,
+      approvals: Object.keys(mem.approvals).map(function (id) { return mem.approvals[id]; }),
+      items: Object.keys(mem.approvalItems).map(function (id) { return mem.approvalItems[id]; })
+    };
+  }
+
+  function approvalSource(payload) {
+    var audit = mem.audits[payload.auditId];
+    if (!audit || audit.status !== 'complete') return { ok: false, error: 'Audit not found' };
     var items = Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) {
       return row.auditId === audit.id && row.result;
-    }).map(function (row) {
-      return { itemId: row.itemId, prompt: row.prompt, section: row.section };
     });
-    return { ok: true, audit: audit, items: items };
+    var approvals = Object.keys(mem.approvals).map(function (id) { return mem.approvals[id]; }).filter(function (row) { return row.auditId === audit.id; });
+    var decisions = Object.keys(mem.approvalItems).map(function (id) { return mem.approvalItems[id]; }).filter(function (row) {
+      return approvals.some(function (approval) { return approval.id === row.approvalId; });
+    });
+    return { ok: true, audit: audit, items: items, approvals: approvals, decisions: decisions };
   }
 
   function carryItems(store) {
