@@ -18,8 +18,8 @@
  * Saving the same audit id + item id updates that row. It does not add another.
  */
 var AUDIT_TABS = {
-  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Score', 'Updated', 'Cashier'],
-  Answers: ['Audit ID', 'Item ID', 'Store', 'Date', 'Section', 'Item', 'Result', 'Note', 'Pumps', 'Doors', 'Temp F', 'Temp Flag', 'Time In', 'Time Out', 'Photo 1', 'Photo 2', 'Source Audit', 'Source Item', 'Updated'],
+  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Score', 'Updated', 'Cashier', 'OpeningCashier'],
+  Answers: ['Audit ID', 'Item ID', 'Store', 'Date', 'Section', 'Item', 'Result', 'Note', 'Pumps', 'Doors', 'Temp F', 'Temp Flag', 'Time In', 'Time Out', 'Photo 1', 'Photo 2', 'Source Audit', 'Source Item', 'Updated', 'Responsible'],
   Review: ['Audit ID', 'Item ID', 'Store', 'Date', 'Action', 'Assignee', 'Comment', 'Carry Over', 'Updated'],
   Approvals: ['Approval ID', 'Audit ID', 'Store', 'Audit Date', 'Reviewer', 'Started', 'Finished', 'Status', 'Score', 'Approved Count', 'Not Approved Count'],
   ApprovalItems: ['Approval ID', 'Audit ID', 'Item ID', 'Decision', 'Reasons', 'Details', 'Manager Photo URL', 'Timestamp'],
@@ -28,8 +28,8 @@ var AUDIT_TABS = {
 
 // Plain text columns. Sheets otherwise turns dates, deadlines, cooler times, and door lists into date values.
 var TEXT_COLUMNS = {
-  Audits: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Deadline': 'time', 'Updated': 'stamp', 'Cashier': 'text' },
-  Answers: { 'Date': 'date', 'Pumps': 'list', 'Doors': 'list', 'Time In': 'time', 'Time Out': 'time', 'Updated': 'stamp' },
+  Audits: { 'Date': 'date', 'Started': 'stamp', 'Finished': 'stamp', 'Deadline': 'time', 'Updated': 'stamp', 'Cashier': 'text', 'OpeningCashier': 'text' },
+  Answers: { 'Date': 'date', 'Pumps': 'list', 'Doors': 'list', 'Time In': 'time', 'Time Out': 'time', 'Updated': 'stamp', 'Responsible': 'text' },
   Review: { 'Date': 'date', 'Updated': 'stamp' },
   Approvals: { 'Audit Date': 'date', 'Started': 'stamp', 'Finished': 'stamp' },
   ApprovalItems: { 'Timestamp': 'stamp', 'Reasons': 'list' },
@@ -43,6 +43,10 @@ function doGet(e) {
     if (!ready_()) return out_({ ok: false, error: 'Not connected yet', ready: false }, p.callback);
     if (p.action === 'confirm') return out_(confirm_(p), p.callback);
     if (p.action === 'carryover') return out_({ ok: true, items: carryover_(p.store) }, p.callback);
+    if (p.action === 'reviewAuth') {
+      if (!pinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
+      return out_({ ok: true }, p.callback);
+    }
     if (p.action === 'reviewList') {
       if (!pinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
       return out_(reviewList_(p.date), p.callback);
@@ -52,6 +56,11 @@ function doGet(e) {
       if (p.action === 'checkAuth') return out_({ ok: true }, p.callback);
       if (p.action === 'approvalList') return out_(approvalList_(), p.callback);
       return out_(approvalSource_(p), p.callback);
+    }
+    if (p.action === 'cashierScoresList' || p.action === 'cashierScoreDetail') {
+      if (!managerPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
+      if (p.action === 'cashierScoresList') return out_(cashierScoresList_(p), p.callback);
+      return out_(cashierScoreDetail_(p), p.callback);
     }
     if (p.action === 'myScoresAuth' || p.action === 'myScoresList' || p.action === 'myScoresDetail') {
       if (!jonathanPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
@@ -397,7 +406,8 @@ function upsertAudit_(audit) {
     'Current Item': text_(audit.currentItem),
     'Score': score,
     'Updated': text_(audit.updatedAt),
-    'Cashier': text_(audit.cashier) || (existing ? text_(existing.Cashier) : '')
+    'Cashier': text_(audit.cashier) || (existing ? text_(existing.Cashier) : ''),
+    'OpeningCashier': text_(audit.openingCashier) || (existing ? text_(existing.OpeningCashier) : '')
   }, 'Audits');
 }
 
@@ -441,7 +451,8 @@ function upsertAnswer_(audit, answer, photo) {
     'Photo 2': photo2,
     'Source Audit': text_(answer.sourceAuditId),
     'Source Item': text_(answer.sourceItemId),
-    'Updated': text_(answer.updatedAt)
+    'Updated': text_(answer.updatedAt),
+    'Responsible': text_(answer.responsible) || (existing ? text_(existing.Responsible) : '')
   }, 'Answers');
   return { photo1: photo1, photo2: photo2 };
 }
@@ -583,6 +594,7 @@ function approvalSource_(p) {
       note: text_(row.Note),
       photo1: text_(row['Photo 1']),
       photo2: text_(row['Photo 2']),
+      responsible: text_(row.Responsible),
       updatedAt: readCell_(row.Updated, 'stamp')
     };
   });
@@ -742,6 +754,7 @@ function auditJson_(r) {
     currentItem: text_(r['Current Item']),
     score: (r.Score === '' || r.Score == null) ? '' : num_(r.Score),
     cashier: text_(r.Cashier),
+    openingCashier: text_(r.OpeningCashier),
     updatedAt: readCell_(r.Updated, 'stamp')
   };
 }
@@ -778,6 +791,7 @@ function myScoresList_() {
         finishedAt: audit.finishedAt,
         status: audit.status,
         cashier: audit.cashier || '',
+        openingCashier: audit.openingCashier || '',
         released: released
       };
       if (!released) return card;
@@ -870,7 +884,8 @@ function myScoresDetail_(p) {
       issues: audit.issues,
       fixed: audit.fixed,
       score: audit.score,
-      cashier: audit.cashier || ''
+      cashier: audit.cashier || '',
+      openingCashier: audit.openingCashier || ''
     },
     approval: {
       score: approval.Score === '' || approval.Score == null ? '' : num_(approval.Score),
@@ -919,6 +934,7 @@ function answerJson_(r) {
     timeOut: readCell_(r['Time Out'], 'time'),
     photo1: text_(r['Photo 1']),
     photo2: text_(r['Photo 2']),
+    responsible: text_(r.Responsible),
     sourceAuditId: text_(r['Source Audit']),
     sourceItemId: text_(r['Source Item']),
     updatedAt: text_(r.Updated)
@@ -975,6 +991,349 @@ function childFolder_(parent, name) {
   var found = parent.getFoldersByName(name);
   if (found.hasNext()) return found.next();
   return parent.createFolder(name);
+}
+
+var ACTIVE_CASHIERS = [
+  'Allison Watkins',
+  'Felicity Moore',
+  'Latrice Boykin',
+  'Letavia Evans',
+  'Miracle McRae',
+  'Natilie Chapman',
+  'Nicole Anderson',
+  'Nicole McCall',
+  'Porshia Robinson',
+  'Sabrina Williams'
+];
+
+var CASHIER_TAGS = {
+  'outside-litter': 'prev',
+  'cash-registers': 'prev',
+  'cash-change': 'prev',
+  'pumps-spills': 'prev',
+  'pumps-paper': 'prev',
+  'floor-clean': 'prev',
+  'shelves-facing': 'prev',
+  'cooler-stocked': 'prev',
+  'cooler-empty': 'prev',
+  'cooler-ice': 'prev',
+  'fountain-test': 'prev',
+  'fountain-cups': 'prev',
+  'fountain-clean': 'prev',
+  'back-front': 'prev',
+  'back-clean': 'prev',
+  'cash-lockbox': 'opening'
+};
+
+var CASHIER_CRITICAL = {
+  'cash-change': 1,
+  'cash-lockbox': 1,
+  'pumps-working': 1,
+  'pumps-spills': 1,
+  'pumps-paper': 1,
+  'floor-atm': 1,
+  'cooler-temp': 1,
+  'fountain-co2': 1,
+  'office-order': 1,
+  'office-checks': 1,
+  'office-keys': 1,
+  'after-report': 1,
+  'vendor-sign': 1
+};
+
+function cashierBand_(score) {
+  if (score == null || score === '' || isNaN(Number(score))) return null;
+  var n = Number(score);
+  if (n >= 90) return { name: 'Great', color: '#48a36e' };
+  if (n >= 75) return { name: 'Needs attention', color: '#e0a33a' };
+  return { name: 'Poor', color: '#718096' };
+}
+
+function cashierIdsFor_(roles) {
+  var ids = [];
+  var seen = {};
+  Object.keys(CASHIER_TAGS).forEach(function (id) {
+    var tag = CASHIER_TAGS[id];
+    var hit = false;
+    (roles || []).forEach(function (role) {
+      if (tag === role || tag === 'both') hit = true;
+    });
+    if (hit && !seen[id]) {
+      seen[id] = true;
+      ids.push(id);
+    }
+  });
+  return ids;
+}
+
+function cashierPeople_(audit) {
+  var map = {};
+  function add(name, role) {
+    var textName = text_(name);
+    if (!textName) return;
+    if (!map[textName]) map[textName] = { name: textName, roles: [] };
+    if (map[textName].roles.indexOf(role) === -1) map[textName].roles.push(role);
+  }
+  add(audit.cashier, 'prev');
+  add(audit.openingCashier, 'current');
+  return Object.keys(map).map(function (key) { return map[key]; });
+}
+
+function responsibleOf_(answer, itemId) {
+  var saved = text_(answer && answer.responsible);
+  if (saved === 'prev' || saved === 'current' || saved === 'both') return saved;
+  var tag = CASHIER_TAGS[itemId];
+  if (tag === 'opening' || tag === 'current') return 'current';
+  if (tag === 'both') return 'both';
+  return 'prev';
+}
+
+function scoreSubset_(answersById, decisionsById) {
+  var earned = 0;
+  var possible = 0;
+  var lost = [];
+  var ok = 0;
+  var fixed = 0;
+  var notOk = 0;
+  Object.keys(answersById).forEach(function (id) {
+    var answer = answersById[id];
+    if (!answer || !text_(answer.result)) return;
+    var weight = CASHIER_CRITICAL[id] ? 3 : 1;
+    var decision = decisionsById[id];
+    var notApproved = !!(decision && text_(decision.decision) === 'not_approved');
+    var got = weight;
+    var effective = text_(answer.result) === 'not_ok' ? 'not_ok' : text_(answer.result) === 'fixed' ? 'fixed' : 'ok';
+    if (notApproved || text_(answer.result) === 'not_ok') {
+      got = 0;
+      effective = 'not_ok';
+    } else if (text_(answer.result) === 'fixed') {
+      got = weight / 2;
+    }
+    earned += got;
+    possible += weight;
+    if (effective === 'not_ok') notOk += 1;
+    else if (effective === 'fixed') fixed += 1;
+    else ok += 1;
+    if (got < weight) {
+      lost.push({
+        id: id,
+        prompt: text_(answer.prompt || answer.item || id),
+        result: effective,
+        cost: weight - got,
+        critical: weight === 3,
+        note: text_(answer.note),
+        photo1: text_(answer.photo1),
+        notApproved: notApproved,
+        reasons: notApproved ? text_(decision.reasons) : '',
+        details: notApproved ? text_(decision.details) : '',
+        managerPhoto: notApproved ? text_(decision.managerPhoto || decision.photo) : '',
+        responsible: responsibleOf_(answer, id)
+      });
+    }
+  });
+  var score = possible ? Math.round((earned / possible) * 100) : null;
+  return {
+    score: score,
+    band: cashierBand_(score),
+    ok: ok,
+    fixed: fixed,
+    notOk: notOk,
+    possible: possible,
+    lost: lost
+  };
+}
+
+function answersForAudit_(auditId) {
+  var map = {};
+  objects_(sheet_('Answers')).forEach(function (row) {
+    if (text_(row['Audit ID']) !== text_(auditId) || !text_(row.Result)) return;
+    map[text_(row['Item ID'])] = {
+      result: text_(row.Result),
+      prompt: text_(row.Item),
+      note: text_(row.Note),
+      photo1: text_(row['Photo 1']),
+      responsible: text_(row.Responsible)
+    };
+  });
+  return map;
+}
+
+function decisionsForAudit_(auditId) {
+  var approval = finishedApprovalFor_(auditId);
+  var map = {};
+  if (!approval) return map;
+  var approvalId = text_(approval['Approval ID']);
+  objects_(sheet_('ApprovalItems')).forEach(function (row) {
+    if (text_(row['Approval ID']) !== approvalId) return;
+    map[text_(row['Item ID'])] = {
+      decision: text_(row.Decision),
+      reasons: text_(row.Reasons),
+      details: text_(row.Details),
+      managerPhoto: text_(row['Manager Photo URL'])
+    };
+  });
+  return map;
+}
+
+function scoreNamed_(name, audit, answersById, decisionsById) {
+  var subset = {};
+  Object.keys(answersById || {}).forEach(function (id) {
+    var answer = answersById[id];
+    var role = responsibleOf_(answer, id);
+    var hit = false;
+    if ((role === 'prev' || role === 'both') && text_(audit.cashier) === name) hit = true;
+    if ((role === 'current' || role === 'both') && text_(audit.openingCashier) === name) hit = true;
+    if (hit) subset[id] = answer;
+  });
+  return scoreSubset_(subset, decisionsById);
+}
+
+function shiftRows_(audits) {
+  var rows = [];
+  audits.forEach(function (audit) {
+    var released = auditFinished_(audit) && !!finishedApprovalFor_(audit.id);
+    var answers = released ? answersForAudit_(audit.id) : {};
+    var decisions = released ? decisionsForAudit_(audit.id) : {};
+    cashierPeople_(audit).forEach(function (person) {
+      var scored = released ? scoreNamed_(person.name, audit, answers, decisions) : null;
+      rows.push({
+        name: person.name,
+        auditId: audit.id,
+        store: audit.store,
+        date: audit.date,
+        roles: person.roles,
+        status: released ? 'scored' : 'pending',
+        score: scored ? scored.score : null,
+        band: scored ? scored.band : null,
+        ok: scored ? scored.ok : 0,
+        fixed: scored ? scored.fixed : 0,
+        notOk: scored ? scored.notOk : 0,
+        lost: scored ? scored.lost : []
+      });
+    });
+  });
+  return rows;
+}
+
+function monthKey_(iso) {
+  return String(iso || '').slice(0, 7);
+}
+
+function recentMonthKeys_(ym) {
+  var parts = String(ym || '').split('-');
+  var year = Number(parts[0]);
+  var month = Number(parts[1]);
+  var out = [];
+  var i;
+  for (i = 5; i >= 0; i--) {
+    var d = new Date(Date.UTC(year, month - 1 - i, 1));
+    out.push(Utilities.formatDate(d, 'UTC', 'yyyy-MM'));
+  }
+  return out;
+}
+
+function averageNumbers_(values) {
+  var nums = [];
+  (values || []).forEach(function (value) {
+    if (value == null || value === '' || isNaN(Number(value))) return;
+    nums.push(Number(value));
+  });
+  if (!nums.length) return null;
+  var sum = 0;
+  nums.forEach(function (n) { sum += n; });
+  return Math.round(sum / nums.length);
+}
+
+function cashierScoresList_(p) {
+  var wantDate = text_(p.date).slice(0, 10);
+  var wantMonth = text_(p.month).slice(0, 7);
+  var audits = objects_(sheet_('Audits')).map(auditJson_);
+  if (wantDate) {
+    var dayAudits = audits.filter(function (audit) { return String(audit.date).slice(0, 10) === wantDate; });
+    return { ok: true, mode: 'date', date: wantDate, roster: ACTIVE_CASHIERS.slice(), shifts: shiftRows_(dayAudits) };
+  }
+  var months = recentMonthKeys_(wantMonth);
+  var windowAudits = audits.filter(function (audit) {
+    var key = monthKey_(audit.date);
+    return months.indexOf(key) !== -1;
+  });
+  var shifts = shiftRows_(windowAudits).filter(function (row) { return row.status === 'scored' && row.score != null; });
+  var names = {};
+  ACTIVE_CASHIERS.forEach(function (name) { names[name] = true; });
+  shifts.forEach(function (row) { names[row.name] = true; });
+  var cashiers = Object.keys(names).map(function (name) {
+    var spark = months.map(function (month) {
+      var mine = shifts.filter(function (row) { return row.name === name && monthKey_(row.date) === month; });
+      return { month: month, score: averageNumbers_(mine.map(function (row) { return row.score; })) };
+    });
+    var current = spark.filter(function (point) { return point.month === wantMonth; })[0];
+    var average = current ? current.score : null;
+    return { name: name, average: average, band: cashierBand_(average), spark: spark };
+  });
+  cashiers.sort(function (a, b) {
+    var ar = ACTIVE_CASHIERS.indexOf(a.name);
+    var br = ACTIVE_CASHIERS.indexOf(b.name);
+    if (ar === -1) ar = 999;
+    if (br === -1) br = 999;
+    if (ar !== br) return ar - br;
+    return a.name < b.name ? -1 : 1;
+  });
+  return { ok: true, mode: 'month', month: wantMonth, months: months, roster: ACTIVE_CASHIERS.slice(), cashiers: cashiers };
+}
+
+function cashierScoreDetail_(p) {
+  var name = text_(p.name);
+  var month = text_(p.month).slice(0, 7);
+  if (!name || !month) return { ok: false, error: 'Missing cashier' };
+  var audits = objects_(sheet_('Audits')).map(auditJson_).filter(function (audit) {
+    return monthKey_(audit.date) === month;
+  });
+  var shifts = shiftRows_(audits).filter(function (row) { return row.name === name && row.status === 'scored'; });
+  shifts.sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; });
+  var counts = { great: 0, attention: 0, poor: 0 };
+  shifts.forEach(function (row) {
+    if (!row.band) return;
+    if (row.band.name === 'Great') counts.great += 1;
+    else if (row.band.name === 'Needs attention') counts.attention += 1;
+    else counts.poor += 1;
+  });
+  var missedMap = {};
+  shifts.forEach(function (row) {
+    (row.lost || []).forEach(function (item) {
+      if (!missedMap[item.id]) {
+        missedMap[item.id] = {
+          id: item.id,
+          prompt: item.prompt,
+          points: 0,
+          times: 0,
+          photo1: '',
+          managerPhoto: '',
+          details: '',
+          reasons: ''
+        };
+      }
+      var bucket = missedMap[item.id];
+      bucket.points += item.cost;
+      bucket.times += 1;
+      if (item.photo1) bucket.photo1 = item.photo1;
+      if (item.managerPhoto) bucket.managerPhoto = item.managerPhoto;
+      if (item.details) bucket.details = item.details;
+      if (item.reasons) bucket.reasons = item.reasons;
+    });
+  });
+  var missed = Object.keys(missedMap).map(function (id) { return missedMap[id]; });
+  missed.sort(function (a, b) { return b.points - a.points; });
+  var average = averageNumbers_(shifts.map(function (row) { return row.score; }));
+  return {
+    ok: true,
+    name: name,
+    month: month,
+    average: average,
+    band: cashierBand_(average),
+    counts: counts,
+    shifts: shifts,
+    missed: missed.slice(0, 8)
+  };
 }
 
 function out_(obj, callback) {

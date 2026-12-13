@@ -115,6 +115,7 @@ async function main() {
     await testTour(browser, origin, errors);
     await approvalTour(browser, origin, errors);
     await scoresTour(browser, origin, errors);
+    await cashierScoreTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -140,12 +141,21 @@ async function liveTour(browser, origin, errors) {
 
   await page.click('[data-store="Thomasville OutRun"]');
   await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
   await page.click('#startBtn');
   await waitReady(page);
   var first = await current(page);
   assert.strictEqual(first.prompt, 'Walk around the building');
   await shot(page, 'live-question');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Previous') !== -1);
+  await page.click('[data-value="current"]');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Current') !== -1);
   await answerOk(page);
+  await page.click('[data-act="back"]');
+  await page.waitForSelector('[data-prompt="Walk around the building"]');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Current') !== -1);
+  await page.click('[data-act="forward"]');
+  await page.waitForSelector('[data-screen="photo"]');
   await passPhoto(page);
   await shot(page, 'live-photo-saved');
   var litter = await current(page);
@@ -216,6 +226,8 @@ async function testTour(browser, origin, errors) {
   await page.selectOption('#cashierPick', '__other');
   assert.strictEqual(await page.locator('#startBtn').isDisabled(), true);
   await page.fill('#cashierOther', 'Varun Shah');
+  assert.strictEqual(await page.locator('#startBtn').isDisabled(), true);
+  await page.selectOption('#openingPick', 'Felicity Moore');
   assert.strictEqual(await page.locator('#startBtn').isDisabled(), false);
   await page.selectOption('#cashierPick', 'Allison Watkins');
   await page.click('#startBtn');
@@ -387,7 +399,9 @@ async function testTour(browser, origin, errors) {
   assert.ok(share.indexOf('*Not OK*') !== -1);
   assert.ok(share.indexOf('Pump 4 out of paper') !== -1);
   assert.ok(summary.indexOf('Cashier on previous shift: Allison Watkins') !== -1);
+  assert.ok(summary.indexOf('Current cashier: Felicity Moore') !== -1);
   assert.ok(share.indexOf('Cashier on previous shift: Allison Watkins') !== -1);
+  assert.ok(share.indexOf('Current cashier: Felicity Moore') !== -1);
   await page.selectOption('#cashierEdit', '__other');
   await page.fill('#cashierOtherEdit', 'Varun Shah');
   await page.waitForFunction(function () { return AuditApp.shareText().indexOf('Varun Shah') !== -1; });
@@ -404,7 +418,12 @@ async function testTour(browser, origin, errors) {
   await review.waitForSelector('[data-screen="pin"]');
   assert.strictEqual(await review.locator('#testBanner').isVisible(), true);
   await shot(review, 'test-pin');
-  for (var digit of '0000') await review.click('[data-key="' + digit + '"]');
+  for (var i = 0; i < 3; i++) await review.click('[data-key="0"]');
+  assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'pin');
+  assert.strictEqual(await review.locator('.dot.f').count(), 3);
+  assert.strictEqual(await review.locator('[data-screen="checking"]').count(), 0);
+  await review.click('[data-key="0"]');
+  assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'checking');
   await review.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
@@ -428,6 +447,7 @@ async function testTour(browser, origin, errors) {
   await page.bringToFront();
   await page.click('[data-store="Thomasville OutRun"]');
   await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
   await page.click('#startBtn');
   await page.waitForSelector('[data-item^="carry__"]');
   var carryText = await page.locator('#screen').innerText();
@@ -570,7 +590,6 @@ async function approvalTour(browser, origin, errors) {
   assert.notStrictEqual(saved.approvals[0].status, 'complete');
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await enterManagerPin(page, '2468');
   await page.waitForSelector('[data-screen="list"]');
   await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
   await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
@@ -710,6 +729,65 @@ async function scoresTour(browser, origin, errors) {
   });
   assert.ok((await page.locator('#screen').innerText()).indexOf('Needs attention') !== -1);
   assert.ok((await page.locator('#screen').innerText()).indexOf('Temp') !== -1);
+  await context.close();
+}
+
+async function cashierScoreTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/cashiers.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setManagerPin('2468');
+    var done = {
+      id: 'aud_cash', store: 'Thomasville Chevron', date: '2026-12-12', status: 'complete',
+      finishedAt: '2026-12-12T17:00:00Z', cashier: 'Allison Watkins', openingCashier: 'Felicity Moore',
+      deadline: '12:00', updatedAt: '2026-12-12T17:00:00Z'
+    };
+    var waiting = {
+      id: 'aud_wait_cash', store: 'Thomasville OutRun', date: '2026-12-12', status: 'complete',
+      finishedAt: '2026-12-12T16:00:00Z', cashier: 'Nicole Anderson', openingCashier: 'Latrice Boykin',
+      updatedAt: '2026-12-12T16:00:00Z', score: 12
+    };
+    await AUDIT_MOCK.handle({ action: 'save', audit: done });
+    await AUDIT_MOCK.handle({ action: 'save', audit: waiting });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: { itemId: 'outside-litter', prompt: 'Note any litter in lot and entrance', result: 'not_ok', updatedAt: '2026-12-12T17:10:00Z', photo1: 'https://drive.google.com/file/d/litterPhotoId/view?usp=drivesdk' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApproval', pin: '2468',
+      approval: { id: 'apv_cash', auditId: 'aud_cash', status: 'complete', score: 80, reviewer: 'Varun Shah', startedAt: '2026-12-12T18:00:00Z', finishedAt: '2026-12-12T18:10:00Z', updatedAt: '2026-12-12T18:10:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApprovalItem', pin: '2468',
+      approval: { id: 'apv_cash', auditId: 'aud_cash' },
+      item: { itemId: 'outside-litter', decision: 'not_approved', reasons: ['Not actually done'], details: 'Still litter at the door', updatedAt: '2026-12-12T18:05:00Z' }
+    });
+  });
+  for (var digit of '2468') await page.click('[data-key="' + digit + '"]');
+  await page.waitForSelector('[data-screen="daily"]');
+  await page.locator('#scoreDate').fill('2026-12-12');
+  await page.locator('#scoreDate').dispatchEvent('change');
+  await page.waitForFunction(function () {
+    return document.body.innerText.indexOf('Miracle McRae') !== -1 && document.body.innerText.indexOf('No shift') !== -1;
+  });
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('Allison Watkins') !== -1);
+  assert.ok(text.indexOf('Review pending') !== -1);
+  assert.strictEqual(text.indexOf('12'), -1);
+  await page.click('[data-name="Allison Watkins"]');
+  await page.waitForSelector('[data-screen="detail"]');
+  var detail = await page.locator('#screen').innerText();
+  assert.ok(detail.indexOf('Poor') !== -1);
+  assert.ok(detail.indexOf('Note any litter') !== -1);
+  assert.ok(detail.indexOf('Share on WhatsApp') !== -1);
+  var share = await page.evaluate(function () {
+    var detailState = document.querySelector('[data-screen="detail"]');
+    return detailState ? detailState.innerText : '';
+  });
+  assert.ok(share.indexOf('Thomasville Chevron') !== -1);
   await context.close();
 }
 

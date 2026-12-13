@@ -57,6 +57,10 @@
     payload = payload || {};
     if (payload.action === 'ping') return { ok: true, ready: true, app: 'Varsa Store Audit mock' };
     if (payload.action === 'carryover') return { ok: true, items: carryItems(payload.store) };
+    if (payload.action === 'reviewAuth') {
+      if (!mem.pin || String(payload.pin || '') !== String(mem.pin)) return { ok: false, error: 'PIN required', pin: true };
+      return { ok: true };
+    }
     if (payload.action === 'reviewList' || payload.action === 'review') {
       if (!mem.pin || String(payload.pin || '') !== String(mem.pin)) return { ok: false, error: 'PIN required', pin: true };
     }
@@ -66,6 +70,11 @@
     if (payload.action === 'checkAuth' || payload.action === 'approvalList' || payload.action === 'approvalSource' || payload.action === 'saveApproval' || payload.action === 'saveApprovalItem') {
       if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
     }
+    if (payload.action === 'cashierScoresList' || payload.action === 'cashierScoreDetail') {
+      if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
+    }
+    if (payload.action === 'cashierScoresList') return cashierScoresList(payload);
+    if (payload.action === 'cashierScoreDetail') return cashierScoreDetail(payload);
     if (payload.action === 'myScoresAuth' || payload.action === 'myScoresList' || payload.action === 'myScoresDetail' || payload.action === 'myScoresAck') {
       if (!mem.jonathanPin || String(payload.pin || '') !== String(mem.jonathanPin)) return { ok: false, error: 'PIN required', pin: true };
     }
@@ -184,6 +193,147 @@
     return { approvals: approvals, items: items };
   }
 
+  function rosterNames() {
+    var store = (root.AUDIT_CHECKLIST.stores || [])[0] || {};
+    return (store.cashiers || []).slice();
+  }
+
+  function monthKey(iso) {
+    return String(iso || '').slice(0, 7);
+  }
+
+  function recentMonthKeys(ym) {
+    var parts = String(ym || '').split('-');
+    var year = Number(parts[0]);
+    var month = Number(parts[1]);
+    var out = [];
+    for (var i = 5; i >= 0; i--) {
+      var d = new Date(Date.UTC(year, month - 1 - i, 1));
+      out.push(d.toISOString().slice(0, 7));
+    }
+    return out;
+  }
+
+  function averageNumbers(values) {
+    var nums = [];
+    (values || []).forEach(function (value) {
+      if (value == null || value === '' || isNaN(Number(value))) return;
+      nums.push(Number(value));
+    });
+    if (!nums.length) return null;
+    var sum = 0;
+    nums.forEach(function (n) { sum += n; });
+    return Math.round(sum / nums.length);
+  }
+
+  function shiftRows(audits) {
+    var rows = [];
+    audits.forEach(function (audit) {
+      var approval = finishedApproval(audit.id);
+      var released = root.AuditFormat.scoresVisible(audit, approval);
+      var answers = Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) {
+        return row.auditId === audit.id && row.result;
+      });
+      var decisions = [];
+      if (released && approval) {
+        decisions = Object.keys(mem.approvalItems).map(function (id) { return mem.approvalItems[id]; }).filter(function (row) {
+          return row.approvalId === approval.id && row.decision;
+        }).map(function (row) {
+          return { itemId: row.itemId, decision: row.decision, reasons: row.reasons, details: row.details, managerPhoto: row.photo || '' };
+        });
+      }
+      var scoredPeople = released ? root.AuditFormat.scoreAuditCashiers(root.AUDIT_CHECKLIST, audit, answers, decisions) : root.AuditFormat.cashierPeople(audit);
+      scoredPeople.forEach(function (person) {
+        rows.push({
+          name: person.name,
+          auditId: audit.id,
+          store: audit.store,
+          date: audit.date,
+          roles: person.roles,
+          status: released ? 'scored' : 'pending',
+          score: released ? person.score : null,
+          band: released ? person.band : null,
+          ok: released ? person.ok : 0,
+          fixed: released ? person.fixed : 0,
+          notOk: released ? person.notOk : 0,
+          lost: released ? person.lost : []
+        });
+      });
+    });
+    return rows;
+  }
+
+  function cashierScoresList(payload) {
+    var audits = Object.keys(mem.audits).map(function (id) { return mem.audits[id]; });
+    var date = String(payload.date || '').slice(0, 10);
+    var month = String(payload.month || '').slice(0, 7);
+    if (date) {
+      return {
+        ok: true,
+        mode: 'date',
+        date: date,
+        roster: rosterNames(),
+        shifts: shiftRows(audits.filter(function (audit) { return String(audit.date).slice(0, 10) === date; }))
+      };
+    }
+    var months = recentMonthKeys(month);
+    var shifts = shiftRows(audits.filter(function (audit) { return months.indexOf(monthKey(audit.date)) !== -1; })).filter(function (row) {
+      return row.status === 'scored' && row.score != null;
+    });
+    var names = {};
+    rosterNames().forEach(function (name) { names[name] = true; });
+    shifts.forEach(function (row) { names[row.name] = true; });
+    var roster = rosterNames();
+    var cashiers = Object.keys(names).map(function (name) {
+      var spark = months.map(function (key) {
+        var mine = shifts.filter(function (row) { return row.name === name && monthKey(row.date) === key; });
+        return { month: key, score: averageNumbers(mine.map(function (row) { return row.score; })) };
+      });
+      var current = spark.filter(function (point) { return point.month === month; })[0];
+      var average = current ? current.score : null;
+      return { name: name, average: average, band: root.AuditFormat.approvalBand(average), spark: spark };
+    });
+    cashiers.sort(function (a, b) {
+      var ar = roster.indexOf(a.name);
+      var br = roster.indexOf(b.name);
+      if (ar === -1) ar = 999;
+      if (br === -1) br = 999;
+      return ar - br;
+    });
+    return { ok: true, mode: 'month', month: month, months: months, roster: roster, cashiers: cashiers };
+  }
+
+  function cashierScoreDetail(payload) {
+    var name = String(payload.name || '');
+    var month = String(payload.month || '').slice(0, 7);
+    var audits = Object.keys(mem.audits).map(function (id) { return mem.audits[id]; }).filter(function (audit) {
+      return monthKey(audit.date) === month;
+    });
+    var shifts = shiftRows(audits).filter(function (row) { return row.name === name && row.status === 'scored'; });
+    shifts.sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; });
+    var counts = { great: 0, attention: 0, poor: 0 };
+    var missedMap = {};
+    shifts.forEach(function (row) {
+      if (row.band && row.band.name === 'Great') counts.great += 1;
+      else if (row.band && row.band.name === 'Needs attention') counts.attention += 1;
+      else if (row.band) counts.poor += 1;
+      (row.lost || []).forEach(function (item) {
+        if (!missedMap[item.id]) missedMap[item.id] = { id: item.id, prompt: item.prompt, points: 0, times: 0, photo1: '', managerPhoto: '', details: '', reasons: '' };
+        var bucket = missedMap[item.id];
+        bucket.points += item.cost;
+        bucket.times += 1;
+        if (item.photo1) bucket.photo1 = item.photo1;
+        if (item.managerPhoto) bucket.managerPhoto = item.managerPhoto;
+        if (item.details) bucket.details = item.details;
+        if (item.reasons) bucket.reasons = item.reasons;
+      });
+    });
+    var missed = Object.keys(missedMap).map(function (id) { return missedMap[id]; });
+    missed.sort(function (a, b) { return b.points - a.points; });
+    var average = averageNumbers(shifts.map(function (row) { return row.score; }));
+    return { ok: true, name: name, month: month, average: average, band: root.AuditFormat.approvalBand(average), counts: counts, shifts: shifts, missed: missed.slice(0, 8) };
+  }
+
   function finishedApproval(auditId) {
     var rows = Object.keys(mem.approvals).map(function (id) { return mem.approvals[id]; }).filter(function (row) {
       return row.auditId === auditId && root.AuditFormat.approvalFinished(row);
@@ -207,6 +357,7 @@
           finishedAt: audit.finishedAt || '',
           status: audit.status,
           cashier: audit.cashier || '',
+          openingCashier: audit.openingCashier || '',
           released: released
         };
         if (!released) return card;
@@ -271,7 +422,7 @@
         id: audit.id, store: audit.store, date: audit.date, finishedAt: audit.finishedAt || '',
         deadline: audit.deadline || '', onTime: audit.onTime || '', status: audit.status,
         ok: audit.ok, issues: audit.issues, fixed: audit.fixed,
-        score: audit.score == null ? '' : audit.score, cashier: audit.cashier || ''
+        score: audit.score == null ? '' : audit.score, cashier: audit.cashier || '', openingCashier: audit.openingCashier || ''
       },
       approval: { score: approval.score == null ? '' : approval.score, reviewer: approval.reviewer || '', finishedAt: approval.finishedAt || '' },
       items: items

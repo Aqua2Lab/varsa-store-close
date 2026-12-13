@@ -20,7 +20,7 @@ Leave the Cashier Post Audit page and its script alone. That script is for a dif
 | My scores (Jonathan's PIN) | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/myscores.html | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/myscores.html |
 | File that gets the web address | `manager-tools/audit-test/env.js` | `manager-tools/audit/env.js` |
 
-The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meeting. My scores is on his home screen and uses a different PIN.
+The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meeting. My scores is on his home screen and uses a different PIN. Cashier scores is linked from the review page and uses MANAGER_PIN. The script adds an OpeningCashier column at the end of Audits and a Responsible column at the end of Answers the next time it runs. The screen label for OpeningCashier is Current cashier. No new script property is required.
 
 ## Steps
 

@@ -6,7 +6,7 @@
   var icon = window.AuditIcons;
   var state = {
     screen: 'home', audits: [], audit: null, items: [], answers: {}, index: 0, selected: '', urls: {},
-    cashierChoice: '', cashierOther: '', recentCashiers: [], editingCashier: false
+    cashierChoice: '', cashierOther: '', openingChoice: '', openingOther: '', recentCashiers: [], editingCashier: false, editingOpening: false
   };
   var noteTimer = null;
   var busy = false;
@@ -38,6 +38,7 @@
       photo2: '',
       sourceAuditId: item.sourceAuditId || '',
       sourceItemId: item.sourceItemId || '',
+      responsible: '',
       section: Fmt.sectionHeading(item),
       prompt: item.prompt,
       updatedAt: ''
@@ -109,6 +110,7 @@
       deadline: audit.deadline, ok: audit.ok || 0, issues: audit.issues || 0, fixed: audit.fixed || 0,
       answered: audit.answered || 0, total: audit.total || 0, currentItem: audit.currentItem || '',
       cashier: audit.cashier || '',
+      openingCashier: audit.openingCashier || '',
       updatedAt: audit.updatedAt
     };
     if (audit.status === 'complete' && audit.score != null && audit.score !== '') body.score = audit.score;
@@ -144,6 +146,7 @@
       timeOut: answer.timeOut || '',
       sourceAuditId: item.sourceAuditId || answer.sourceAuditId || '',
       sourceItemId: item.sourceItemId || answer.sourceItemId || '',
+      responsible: shownResponsible(item, answer),
       updatedAt: answer.updatedAt
     };
   }
@@ -283,7 +286,8 @@
         (active ? '' : icon('chevron')) + '</button>';
     });
     if (state.selected && !open.some(function (a) { return a.store === state.selected; })) {
-      html += cashierField('cashierPick', 'cashierOther', state.selected, state.cashierChoice, state.cashierOther);
+      html += cashierField('Cashier on previous shift', 'cashierPick', 'cashierOther', state.selected, state.cashierChoice, state.cashierOther);
+      html += cashierField('Current cashier', 'openingPick', 'openingOther', state.selected, state.openingChoice, state.openingOther);
     }
     var startOff = !canStart();
     html += '<div class="stack-bottom"><button class="btn navy" type="button" id="startBtn" data-act="start"' + (startOff ? ' disabled' : '') + '>Start audit</button>' +
@@ -295,7 +299,7 @@
   function canStart() {
     if (!state.selected) return false;
     if (state.audits.some(function (audit) { return audit.store === state.selected && audit.status === 'in_progress'; })) return false;
-    return !!chosenCashier();
+    return !!chosenCashier() && !!chosenOpening();
   }
 
   function chosenCashier() {
@@ -303,9 +307,14 @@
     return String(state.cashierChoice || '').trim();
   }
 
-  function cashierField(selectId, otherId, storeName, choice, other) {
+  function chosenOpening() {
+    if (state.openingChoice === '__other') return String(state.openingOther || '').trim();
+    return String(state.openingChoice || '').trim();
+  }
+
+  function cashierField(label, selectId, otherId, storeName, choice, other) {
     var names = Fmt.cashiersFor(CL, storeName, state.recentCashiers);
-    var html = '<div class="label">Cashier on previous shift</div><select id="' + selectId + '" class="assign">' +
+    var html = '<div class="label">' + Fmt.esc(label) + '</div><select id="' + selectId + '" class="assign">' +
       '<option value="">Choose</option>';
     names.forEach(function (name) {
       html += '<option value="' + Fmt.esc(name) + '"' + (choice === name ? ' selected' : '') + '>' + Fmt.esc(name) + '</option>';
@@ -324,6 +333,21 @@
     recent.unshift(text);
     state.recentCashiers = recent.slice(0, 8);
     return AuditDB.meta('recentCashiers', state.recentCashiers);
+  }
+
+  function saveOpening(name) {
+    if (!state.audit || !name) return Promise.resolve();
+    state.audit.openingCashier = name;
+    state.audit.updatedAt = new Date().toISOString();
+    return rememberCashier(name).then(function () {
+      return AuditDB.put('audits', state.audit);
+    }).then(function () {
+      return AuditSync.enqueue({
+        dedupeKey: 'audit:' + state.audit.id,
+        kind: 'answer',
+        payload: { action: 'save', audit: auditBody(state.audit), answer: null }
+      });
+    });
   }
 
   function saveCashier(name) {
@@ -368,6 +392,7 @@
       '<div class="hintbox' + (offline ? ' warn' : '') + '">' + Fmt.esc(offline || hint(item)) + '</div></div>' +
       (answer.note ? '<div class="card" style="padding:12px;margin-top:10px">' + Fmt.esc(answer.note) + '</div>' : '') +
       (src ? '<div class="thumb" style="margin-top:10px"><img alt="Saved photo" src="' + Fmt.esc(src) + '"></div>' : '') +
+      responsibleChips(item, answer) +
       '<div class="answers">' + big('ok', answer) + big('not_ok', answer) + big('fixed', answer) +
       navRow() + '</div></div>';
   }
@@ -391,6 +416,19 @@
     if (dest > firstOpenIndex()) return null;
     if (dest > state.items.length) return null;
     return dest;
+  }
+
+  function shownResponsible(item, answer) {
+    if (answer && (answer.responsible === 'prev' || answer.responsible === 'current' || answer.responsible === 'both')) return answer.responsible;
+    return Fmt.defaultResponsible(item);
+  }
+
+  function responsibleChips(item, answer) {
+    var current = shownResponsible(item, answer);
+    function chip(value, label) {
+      return '<button type="button" class="resp' + (current === value ? ' on' : '') + '" data-act="responsible" data-value="' + value + '">' + label + '</button>';
+    }
+    return '<div class="resp-row"><span>Responsible</span>' + chip('prev', 'Previous') + chip('current', 'Current') + chip('both', 'Both') + '</div>';
   }
 
   function navRow() {
@@ -420,6 +458,7 @@
       '<div class="track"><i style="width:' + Math.round(((state.index + 1) / state.items.length) * 100) + '%"></i></div>' +
       '<div class="qcard" style="padding:14px 16px"><h3 class="prompt" style="font-size:21px;margin:0">' + Fmt.esc(item.prompt) + '</h3>' +
       (item.detail ? '<div class="sub">' + Fmt.esc(item.detail) + '</div>' : '') + '</div>' +
+      responsibleChips(item, answer) +
       '<div class="sel-row">' + sel('ok', 'OK', answer) + sel('not_ok', 'Not OK', answer) + sel('fixed', 'Fixed', answer) + '</div>' +
       '<div class="field-lbl"><span>What did you find? (tap mic to speak)</span></div>' +
       '<div class="note"><textarea id="note" rows="2" placeholder="What you found and what got fixed">' + Fmt.esc(answer.note || '') + '</textarea>' +
@@ -473,6 +512,7 @@
       '<button class="shutter" type="button" data-act="pick" aria-label="Take photo"></button>' +
       '<button class="round-ic" type="button" data-act="flip" aria-label="Flip camera">' + icon('flip') + '</button></div>' +
       (item.locator ? locatorHtml(item, answer) : '') +
+      responsibleChips(item, answer) +
       '<div class="hint">' + icon('alert') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' +
       '<div style="margin-top:12px"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (ready ? '' : ' disabled') + '>Next ›</button></div>' +
       navRow() +
@@ -497,6 +537,7 @@
       '<div class="field-lbl"><span>Photo of the temperature reading</span><span class="req">Photo required</span></div>' +
       '<div class="photo-row"><button class="cam-btn" type="button" data-act="pick">' + icon('camera') + (src ? 'Retake' : 'Add photo') + '</button>' +
       (src ? '<div class="thumb"><img alt="Temperature reading" src="' + Fmt.esc(src) + '"></div>' : '') + '</div>' +
+      responsibleChips(item, answer) +
       '<div class="hint">' + icon('alert') + ' Take a photo of the reading to continue.</div>' +
       '<div class="stack-bottom"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (ready ? '' : ' disabled') + '>Next ›</button>' +
       navRow() + '</div>' +
@@ -529,12 +570,16 @@
     var timingLabel = timing === 'late' ? 'Late' : 'On time';
     var timingColor = timing === 'late' ? Fmt.SCORE_AMBER : Fmt.SCORE_GREEN;
     var savedCashier = Fmt.cashierLabel(state.audit.cashier) === 'Not recorded' ? '' : String(state.audit.cashier || '').trim();
+    var savedOpening = Fmt.cashierLabel(state.audit.openingCashier) === 'Not recorded' ? '' : String(state.audit.openingCashier || '').trim();
     var names = Fmt.cashiersFor(CL, state.audit.store, state.recentCashiers);
     var custom = state.editingCashier || (savedCashier && names.indexOf(savedCashier) === -1);
+    var customOpening = state.editingOpening || (savedOpening && names.indexOf(savedOpening) === -1);
     var html = '<div class="screen" data-screen="summary" data-ready="1" data-item="summary">' +
       '<div class="store-chip">' + Fmt.esc(state.audit.store + ' · ' + Fmt.formatShort(state.audit.date)) + '</div>' +
       '<div class="small" style="font-weight:800;margin-top:8px">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit.cashier)) + '</div>' +
-      cashierField('cashierEdit', 'cashierOtherEdit', state.audit.store, custom ? '__other' : savedCashier, state.editingCashier ? (state.cashierOther || '') : (custom ? savedCashier : '')) +
+      cashierField('Cashier on previous shift', 'cashierEdit', 'cashierOtherEdit', state.audit.store, custom ? '__other' : savedCashier, state.editingCashier ? (state.cashierOther || '') : (custom ? savedCashier : '')) +
+      '<div class="small" style="font-weight:800;margin-top:8px">Current cashier: ' + Fmt.esc(Fmt.cashierLabel(state.audit.openingCashier)) + '</div>' +
+      cashierField('Current cashier', 'openingEdit', 'openingOtherEdit', state.audit.store, customOpening ? '__other' : savedOpening, state.editingOpening ? (state.openingOther || '') : (customOpening ? savedOpening : '')) +
       ringHtml(scored) +
       '<div class="stats score-stats">' +
       '<div class="stat" style="border-color:' + Fmt.SCORE_GREEN + '"><b style="color:' + Fmt.SCORE_GREEN + '">' + counts.ok + '</b><span>OK</span></div>' +
@@ -559,6 +604,9 @@
     if (busy) return;
     var item = itemNow();
     var answer = answerNow(item);
+    if (answer.responsible !== 'prev' && answer.responsible !== 'current' && answer.responsible !== 'both') {
+      answer.responsible = Fmt.defaultResponsible(item);
+    }
     answer.result = result;
     answer.updatedAt = new Date().toISOString();
     if (result === 'ok') {
@@ -711,6 +759,7 @@
       ok: 0, issues: 0, fixed: 0, answered: 0, total: 0,
       currentItem: '',
       cashier: chosenCashier(),
+      openingCashier: chosenOpening(),
       updatedAt: now
     };
     state.audit = audit;
@@ -720,6 +769,8 @@
     state.screen = 'question';
     state.audit.total = state.items.length;
     return rememberCashier(audit.cashier).then(function () {
+      return rememberCashier(audit.openingCashier);
+    }).then(function () {
       return AuditDB.put('audits', audit);
     }).then(function () {
       return AuditSync.enqueue({
@@ -813,6 +864,7 @@
       state.selected = el.getAttribute('data-store');
       var allowed = Fmt.cashiersFor(CL, state.selected, state.recentCashiers);
       if (state.cashierChoice !== '__other' && allowed.indexOf(state.cashierChoice) === -1) state.cashierChoice = '';
+      if (state.openingChoice !== '__other' && allowed.indexOf(state.openingChoice) === -1) state.openingChoice = '';
       paint();
       return;
     }
@@ -825,6 +877,15 @@
       var id = el.getAttribute('data-id');
       var audit = state.audits.filter(function (a) { return a.id === id; })[0];
       if (audit) openAudit(audit);
+      return;
+    }
+    if (act === 'responsible') {
+      var picked = itemNow();
+      var chosen = answerNow(picked);
+      chosen.responsible = el.getAttribute('data-value');
+      chosen.updatedAt = new Date().toISOString();
+      if (chosen.result || (chosen.photoIds && chosen.photoIds.length)) persist().then(paint);
+      else paint();
       return;
     }
     if (act === 'choose') { choose(el.getAttribute('data-result')); return; }
@@ -859,10 +920,19 @@
   }
 
   function onInput(event) {
-    if (event.target.id === 'cashierOther') {
-      state.cashierOther = event.target.value;
+    if (event.target.id === 'cashierOther' || event.target.id === 'openingOther') {
+      if (event.target.id === 'openingOther') state.openingOther = event.target.value;
+      else state.cashierOther = event.target.value;
       var startBtn = $('startBtn');
       if (startBtn) startBtn.disabled = !canStart();
+      return;
+    }
+    if (event.target.id === 'openingOtherEdit') {
+      state.openingOther = event.target.value;
+      var openingTyped = String(state.openingOther || '').trim();
+      if (!openingTyped) return;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(function () { saveOpening(openingTyped); }, 400);
       return;
     }
     if (event.target.id === 'cashierOtherEdit') {
@@ -944,15 +1014,25 @@
       $('screen').addEventListener('input', onInput);
       $('screen').addEventListener('change', function (event) {
         if (event.target.id === 'cam' || event.target.id === 'lib') onFile(event.target.files && event.target.files[0]);
-        if (event.target.id === 'cashierPick') {
-          state.cashierChoice = event.target.value;
-          if (state.cashierChoice !== '__other') state.cashierOther = '';
+        if (event.target.id === 'cashierPick' || event.target.id === 'openingPick') {
+          if (event.target.id === 'openingPick') {
+            state.openingChoice = event.target.value;
+            if (state.openingChoice !== '__other') state.openingOther = '';
+          } else {
+            state.cashierChoice = event.target.value;
+            if (state.cashierChoice !== '__other') state.cashierOther = '';
+          }
           paint();
         }
         if (event.target.id === 'cashierEdit') {
           if (event.target.value === '__other') { state.editingCashier = true; paint(); return; }
           state.editingCashier = false;
           if (event.target.value) saveCashier(event.target.value).then(paint);
+        }
+        if (event.target.id === 'openingEdit') {
+          if (event.target.value === '__other') { state.editingOpening = true; paint(); return; }
+          state.editingOpening = false;
+          if (event.target.value) saveOpening(event.target.value).then(paint);
         }
       });
       $('homeBtn').addEventListener('click', goHome);

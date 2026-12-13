@@ -3,7 +3,8 @@
    Wording matches the paper "Daily Opening Walkthrough" sheet.
    days: [1] means Monday only (0 is Sunday). stores limits an item to those store names.
    kind "photo" is a required photo. photo "issue" means a photo is required only for Not OK or Fixed.
-   locator "pump" or "door" asks for the number when something is wrong. */
+   locator "pump" or "door" asks for the number when something is wrong.
+   cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. Jonathan can change it. Scores follow the saved choice. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -75,7 +76,7 @@
           { id: 'outside-walk', prompt: 'Walk around the building' },
           { id: 'outside-trash-photo', kind: 'photo', photo: 'required', prompt: 'Photos: main trash bin (how full)', detail: 'Photos: main trash bin (how full) and gas price on big sign' },
           { id: 'outside-sign-photo', kind: 'photo', photo: 'required', prompt: 'Photos: gas price on big sign', detail: 'Photos: main trash bin (how full) and gas price on big sign' },
-          { id: 'outside-litter', prompt: 'Note any litter in lot and entrance' }
+          { id: 'outside-litter', cashier: 'prev', prompt: 'Note any litter in lot and entrance' }
         ]
       },
       {
@@ -84,9 +85,9 @@
         title: 'Cash line',
         items: [
           { id: 'cash-checkin', prompt: 'Check in with cashier on duty' },
-          { id: 'cash-registers', prompt: 'Registers working, clean and tidy' },
-          { id: 'cash-change', prompt: 'Enough change at register' },
-          { id: 'cash-lockbox', prompt: 'OutRun: lock box code rotated by the morning cashier', stores: ['Thomasville OutRun'] }
+          { id: 'cash-registers', cashier: 'prev', prompt: 'Registers working, clean and tidy' },
+          { id: 'cash-change', cashier: 'prev', prompt: 'Enough change at register' },
+          { id: 'cash-lockbox', cashier: 'opening', prompt: 'OutRun: lock box code rotated by the morning cashier', stores: ['Thomasville OutRun'] }
         ]
       },
       {
@@ -95,9 +96,9 @@
         title: 'Pumps',
         items: [
           { id: 'pumps-working', prompt: 'Every pump working (write pump # if not)', locator: 'pump' },
-          { id: 'pumps-spills', prompt: 'No trash, oil or gas spills at pumps', locator: 'pump' },
+          { id: 'pumps-spills', cashier: 'prev', prompt: 'No trash, oil or gas spills at pumps', locator: 'pump' },
           { id: 'pumps-price-photo', kind: 'photo', photo: 'required', prompt: 'Photo of gas price on a pump', locator: 'pump', locatorOptional: true },
-          { id: 'pumps-paper', prompt: 'Receipt paper loaded in every pump (refill if low)', locator: 'pump' },
+          { id: 'pumps-paper', cashier: 'prev', prompt: 'Receipt paper loaded in every pump (refill if low)', locator: 'pump' },
           { id: 'pumps-air', prompt: 'Air vacuum and tire air machine are working (test both)' }
         ]
       },
@@ -106,7 +107,7 @@
         id: 'floor',
         title: 'Inside floor',
         items: [
-          { id: 'floor-clean', prompt: 'Floor and washrooms clean' },
+          { id: 'floor-clean', cashier: 'prev', prompt: 'Floor and washrooms clean' },
           { id: 'floor-atm', prompt: 'ATM working' }
         ]
       },
@@ -117,7 +118,7 @@
         items: [
           { id: 'shelves-aisles', prompt: 'Every shelf checked aisle by aisle' },
           { id: 'shelves-expiry', prompt: 'Random check: at least 1 item per aisle not expired' },
-          { id: 'shelves-facing', prompt: 'Facing done right; older items in front' },
+          { id: 'shelves-facing', cashier: 'prev', prompt: 'Facing done right; older items in front' },
           { id: 'shelves-empty-photo', prompt: 'Photo of any empty shelf with its barcode label, for adding to the order', photo: 'issue' }
         ]
       },
@@ -127,11 +128,11 @@
         title: 'Cooler room – daily full restock',
         items: [
           { id: 'cooler-temp', kind: 'temp', photo: 'required', prompt: 'Temp ____°F (33–40) · Time in cooler ____ to ____' },
-          { id: 'cooler-stocked', prompt: 'Every cooler door fully stocked and faced, drink labels turned to the front', locator: 'door' },
+          { id: 'cooler-stocked', cashier: 'prev', prompt: 'Every cooler door fully stocked and faced, drink labels turned to the front', locator: 'door' },
           { id: 'cooler-rotate', prompt: 'Back stock rotated: older product to front' },
           { id: 'cooler-rack', prompt: 'No broken rack causing drinks to fall (write door # if broken)', locator: 'door' },
-          { id: 'cooler-empty', prompt: 'No empty cooler spot while that item is in the cooler room', locator: 'door' },
-          { id: 'cooler-ice', prompt: 'Ice bags stocked in the ice cooler' },
+          { id: 'cooler-empty', cashier: 'prev', prompt: 'No empty cooler spot while that item is in the cooler room', locator: 'door' },
+          { id: 'cooler-ice', cashier: 'prev', prompt: 'Ice bags stocked in the ice cooler' },
           { id: 'cooler-oos', prompt: 'Items out of stock listed for order' }
         ]
       },
@@ -141,9 +142,9 @@
         title: 'Fountain & coffee',
         items: [
           { id: 'fountain-co2', prompt: 'CO2 cylinder sealed, secured, no leak' },
-          { id: 'fountain-test', prompt: 'Fountain tested; coffee filled and tested' },
-          { id: 'fountain-cups', prompt: 'Cups/straws stocked; peanut box and water filled' },
-          { id: 'fountain-clean', prompt: 'Station clean' }
+          { id: 'fountain-test', cashier: 'prev', prompt: 'Fountain tested; coffee filled and tested' },
+          { id: 'fountain-cups', cashier: 'prev', prompt: 'Cups/straws stocked; peanut box and water filled' },
+          { id: 'fountain-clean', cashier: 'prev', prompt: 'Station clean' }
         ]
       },
       {
@@ -152,9 +153,9 @@
         title: 'Back room & stock room',
         items: [
           { id: 'back-deliveries', prompt: 'All deliveries (BTC boxes and other vendors) unloaded and stocked on shelves' },
-          { id: 'back-front', prompt: 'All extra stock in the back brought to the front: no stock in the back while front aisles are empty' },
+          { id: 'back-front', cashier: 'prev', prompt: 'All extra stock in the back brought to the front: no stock in the back while front aisles are empty' },
           { id: 'back-organized', prompt: 'Stockroom organized, old cartons out; no Pepsi leak' },
-          { id: 'back-clean', prompt: 'No empty boxes, totes emptied, everything clean' }
+          { id: 'back-clean', cashier: 'prev', prompt: 'No empty boxes, totes emptied, everything clean' }
         ]
       },
       {

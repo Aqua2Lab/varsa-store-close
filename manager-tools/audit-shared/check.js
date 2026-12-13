@@ -5,6 +5,7 @@
   var Fmt = window.AuditFormat;
   var icon = window.AuditIcons;
   var REASONS = ['Photo doesn\'t show it', 'Not actually done', 'Wrong item', 'Other'];
+  var pinKey = (ENV.storage || 'audit') + ':manager-pin';
   var state = {
     screen: 'pin', digits: '', pin: '', message: '', shake: false, fails: 0, lockedUntil: 0,
     reviewer: '', audits: [], approvals: [], remoteItems: [],
@@ -41,6 +42,7 @@
       note: row.note || '',
       photo1: row.photo1 || '',
       photo2: row.photo2 || '',
+      responsible: row.responsible || '',
       updatedAt: row.updatedAt || ''
     };
   }
@@ -151,8 +153,27 @@
 
   function paint() {
     chrome();
-    var html = state.screen === 'pin' ? pinHtml() : state.screen === 'list' ? listHtml() : state.screen === 'summary' ? summaryHtml() : itemHtml();
+    var html = state.screen === 'checking' ? waitHtml() : state.screen === 'skeleton' ? skeletonHtml() : state.screen === 'pin' ? pinHtml() : state.screen === 'list' ? listHtml() : state.screen === 'summary' ? summaryHtml() : itemHtml();
     $('screen').innerHTML = html;
+  }
+
+  function waitHtml() {
+    return '<div class="screen" data-screen="checking" style="align-items:center"><div class="lock">' + icon('lock') + '</div><div class="pin-title">Checking…</div><div class="spin" role="status" aria-label="Checking"></div></div>';
+  }
+
+  function skeletonHtml() {
+    return '<div class="screen" data-screen="skeleton"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>';
+  }
+
+  function markPin() {
+    var dots = document.querySelectorAll('#screen .dot');
+    if (state.screen !== 'pin' || dots.length !== 4) return false;
+    for (var i = 0; i < 4; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
+    var msg = document.querySelector('#screen .pin-msg');
+    if (msg) msg.textContent = state.message || '';
+    var pad = document.querySelector('#screen .pad');
+    if (pad) pad.className = 'pad' + (state.shake ? ' shake' : '');
+    return true;
   }
 
   function pinHtml() {
@@ -198,7 +219,7 @@
         '<div class="row-between"><b>' + Fmt.esc(audit.store.replace('Thomasville ', '')) + '</b><span class="small muted">' + Fmt.esc(Fmt.formatShort(audit.date)) + '</span></div>' +
         '<div class="small muted" style="margin-top:4px">Finished ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) +
         (audit.score !== '' && audit.score != null ? ' · Score ' + audit.score : '') + '</div>' +
-        '<div class="small muted" style="margin-top:2px">Cashier: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + '</div>' +
+        '<div class="small muted" style="margin-top:2px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>' +
         '<div class="small" style="margin-top:6px;font-weight:800;color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + Fmt.esc(statusLine(audit)) + '</div></button>';
     }).join('');
     if (!state.audits.length) cards = '<div class="card" style="padding:14px">No finished audits yet.</div>';
@@ -206,7 +227,8 @@
       '<p class="muted">Review Jonathan\'s finished audit. Mark each item approved or not approved.</p>' +
       (state.message ? '<p class="pin-msg">' + Fmt.esc(state.message) + '</p>' : '') +
       '<div class="label">Reviewer</div><div style="display:flex;gap:8px">' + people + '</div>' +
-      '<div class="label">Finished audits</div>' + cards + '</div>';
+      '<div class="label">Finished audits</div>' + cards +
+      '<a class="btn outline" style="margin-top:12px" href="cashiers.html">Cashier scores</a></div>';
   }
 
   function itemHtml() {
@@ -223,7 +245,8 @@
       '<div class="sec"><h2>Item ' + n + ' of ' + total + '</h2><span>' + pct + '%</span></div>' +
       '<div class="track"><i style="width:' + pct + '%"></i></div>' +
       '<div class="small muted" style="margin-top:10px;font-weight:700">' + Fmt.esc(item.section || '') + '</div>' +
-      '<div class="small muted">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.cashier)) + '</div>' +
+      '<div class="small muted">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.openingCashier)) + '</div>' +
+      '<span class="resp on">' + Fmt.esc(Fmt.responsibleLabel(Fmt.responsibleValue(CL, item))) + '</span>' +
       '<h2 style="margin:6px 0 0;font-size:22px">' + Fmt.esc(item.prompt) + '</h2>' +
       '<div style="margin-top:10px"><span class="badge' + badgeCls + '">' + Fmt.esc(badge) + '</span></div>';
     if (shots) html += '<div class="shots">' + shots + '</div>';
@@ -271,7 +294,7 @@
     var dash = ((scored.score || 0) / 100) * circ;
     var html = '<div class="screen" data-screen="summary" data-score="' + (scored.score == null ? '' : scored.score) + '">' +
       '<div class="store-chip">' + Fmt.esc(state.approval.store.replace('Thomasville ', '') + ' · ' + Fmt.formatShort(state.approval.date)) + '</div>' +
-      '<div class="small" style="font-weight:800;margin-top:8px">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.cashier)) + '</div>' +
+      '<div class="small" style="font-weight:800;margin-top:8px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(state.audit && state.audit.openingCashier)) + '</div>' +
       '<div class="score-wrap"><svg class="ring" viewBox="0 0 120 120" aria-label="Approval score"><circle cx="60" cy="60" r="52" fill="none" stroke="#e6ebf2" stroke-width="10"/>' +
       '<circle cx="60" cy="60" r="52" fill="none" stroke="' + band.color + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + dash.toFixed(1) + ' ' + circ.toFixed(1) + '" transform="rotate(-90 60 60)"/>' +
       '<text x="60" y="58" text-anchor="middle" font-size="32" font-weight="800" fill="' + band.color + '">' + (scored.score == null ? '–' : scored.score) + '</text>' +
@@ -319,7 +342,8 @@
       'Reviewed by ' + state.approval.reviewer + ' · ' + Fmt.formatTime(state.approval.finishedAt || state.approval.updatedAt),
       scored.approved + ' approved · ' + scored.notApprovedCount + ' not approved',
       'Jonathan\'s store score: ' + (state.audit.score === '' || state.audit.score == null ? '–' : state.audit.score),
-      'Cashier on previous shift: ' + Fmt.cashierLabel(state.audit && state.audit.cashier)
+      'Cashier on previous shift: ' + Fmt.cashierLabel(state.audit && state.audit.cashier),
+      'Current cashier: ' + Fmt.cashierLabel(state.audit && state.audit.openingCashier)
     ];
     if (scored.notApproved.length) {
       lines.push('', '*Not approved*');
@@ -484,20 +508,13 @@
       else if (state.digits.length < 4) state.digits += keyName;
       if (state.digits.length === 4) {
         state.pin = state.digits;
-        AuditSync.read('checkAuth', { pin: state.pin }).then(function (res) {
-          if (res && res.pin) { state.digits = ''; state.shake = true; state.message = 'That PIN is not right.'; paint(); return; }
-          if (!res || !res.ok) { state.message = 'Not connected yet.'; state.digits = ''; paint(); return; }
-          return AuditSync.read('approvalList', { pin: state.pin }).then(function (list) {
-            state.audits = (list && list.audits) || [];
-            state.approvals = (list && list.approvals) || [];
-            state.remoteItems = (list && list.items) || [];
-            state.screen = 'list';
-            paint();
-          });
-        });
+        state.screen = 'checking';
+        paint();
+        var pin = state.pin;
+        setTimeout(function () { authManager(pin); }, 0);
         return;
       }
-      paint();
+      if (!markPin()) paint();
       return;
     }
     var act = event.target.closest('[data-act]');
@@ -550,12 +567,51 @@
     }
   }
 
+  function authManager(pin) {
+    AuditSync.read('checkAuth', { pin: pin }).then(function (res) {
+      if (!res || res.pin || !res.ok) {
+        state.digits = '';
+        state.pin = '';
+        state.shake = true;
+        state.screen = 'pin';
+        sessionStorage.removeItem(pinKey);
+        state.message = res && res.pin ? 'That PIN is not right.' : 'Not connected yet.';
+        paint();
+        return;
+      }
+      sessionStorage.setItem(pinKey, pin);
+      state.screen = 'skeleton';
+      paint();
+      loadApprovals();
+    });
+  }
+
+  function loadApprovals() {
+    AuditSync.read('approvalList', { pin: state.pin }).then(function (list) {
+      if (!list || list.pin || !list.ok) {
+        state.digits = '';
+        state.pin = '';
+        state.screen = 'pin';
+        sessionStorage.removeItem(pinKey);
+        state.message = 'That PIN is not right.';
+        paint();
+        return;
+      }
+      state.audits = list.audits || [];
+      state.approvals = list.approvals || [];
+      state.remoteItems = list.items || [];
+      state.screen = 'list';
+      paint();
+    });
+  }
+
   function boot() {
     document.title = 'Manager approval · ' + ENV.appName;
     $('brandName').textContent = ENV.appName;
     if (ENV.testMode) $('testBanner').hidden = false;
     AuditDB.open(ENV.storage).then(function () { return AuditSync.start(ENV); }).then(function () {
       AuditSync.onStatus(chrome);
+      AuditSync.warm();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
       $('screen').addEventListener('error', function (event) {
@@ -573,6 +629,14 @@
       $('screen').addEventListener('change', function (event) {
         if (event.target.id === 'cam' && event.target.files && event.target.files[0]) onFile(event.target.files[0]);
       });
+      var saved = sessionStorage.getItem(pinKey) || '';
+      if (saved && AuditSync.getStatus().configured) {
+        state.pin = saved;
+        state.screen = 'skeleton';
+        paint();
+        loadApprovals();
+        return;
+      }
       paint();
     });
   }

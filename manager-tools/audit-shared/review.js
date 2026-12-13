@@ -39,7 +39,27 @@
 
   function paint() {
     chrome();
-    $('screen').innerHTML = state.screen === 'board' ? boardHtml() : pinHtml();
+    var html = state.screen === 'checking' ? waitHtml() : state.screen === 'skeleton' ? skeletonHtml() : state.screen === 'board' ? boardHtml() : pinHtml();
+    $('screen').innerHTML = html;
+  }
+
+  function waitHtml() {
+    return '<div class="screen" data-screen="checking" style="align-items:center"><div class="lock">' + icon('lock') + '</div><div class="pin-title">Checking…</div><div class="spin" role="status" aria-label="Checking"></div></div>';
+  }
+
+  function skeletonHtml() {
+    return '<div class="screen" data-screen="skeleton"><div class="sk"></div><div class="sk"></div><div class="sk"></div></div>';
+  }
+
+  function markPin() {
+    var dots = document.querySelectorAll('#screen .dot');
+    if (state.screen !== 'pin' || dots.length !== 4) return false;
+    for (var i = 0; i < 4; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
+    var msg = document.querySelector('#screen .pin-msg');
+    if (msg) msg.textContent = state.message || '';
+    var pad = document.querySelector('#screen .pad');
+    if (pad) pad.className = 'pad' + (state.shake ? ' shake' : '');
+    return true;
   }
 
   function pinHtml() {
@@ -190,7 +210,7 @@
       html += '<div class="big-score" style="color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + (scored.score == null ? '–' : scored.score) + '</div>';
       if (scored.soFar) html += '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';font-weight:700">so far</div>';
       html += '<div class="small muted" style="margin-top:2px">' + (audit.ok || 0) + ' OK · ' + (audit.fixed || 0) + ' fixed · ' + (audit.issues || 0) + ' not OK</div>';
-      html += '<div class="small muted" style="margin-top:2px">Cashier: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + '</div>';
+      html += '<div class="small muted" style="margin-top:2px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>';
       if (finished(audit)) {
         var st = Fmt.onTimeState(audit.finishedAt, audit.date, audit.deadline || (store && store.deadline));
         html += '<div style="margin-top:6px"><span class="pill ' + (st === 'late' ? 'late' : 'done') + '">' + icon('check') + ' Done · ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) + '</span></div>';
@@ -266,7 +286,8 @@
         thumb + '</div><div style="flex:1"><div class="row-between"><div style="font-size:14px;font-weight:800;line-height:1.25">' +
         Fmt.esc(answer.prompt || answer.itemId) + '</div><span class="badge' + (answer.result === 'fixed' ? ' fixed' : answer.result === 'photo' ? ' photo' : '') + '">' +
         Fmt.esc(Fmt.resultLabel(answer.tempFlag && answer.result !== 'fixed' ? 'not_ok' : answer.result)) + '</span></div>' +
-        '<div class="small muted" style="margin-top:3px">' + Fmt.esc(CL.auditor.greetingName) + ': “' + Fmt.esc(note) + '”</div></div></div>' +
+        '<div class="small muted" style="margin-top:3px">' + Fmt.esc(CL.auditor.greetingName) + ': “' + Fmt.esc(note) + '”</div>' +
+        '<span class="resp on">' + Fmt.esc(Fmt.responsibleLabel(Fmt.responsibleValue(CL, answer))) + '</span></div></div>' +
         (shots ? '<div class="shots">' + shots + '</div>' : '') +
         '<div class="acts">' + actBtn('resolved', 'Resolved', action) + actBtn('follow_up', 'Follow up', action) + actBtn('assigned', 'Assign', action) + '</div>' +
         (action && action.actionName === 'assigned' ? assignSelect(action) : '') +
@@ -275,6 +296,7 @@
     html += '<div class="stack-bottom"><button class="card toggle-row" type="button" data-act="carry"><div><div style="font-size:14px;font-weight:800">Carry over to tomorrow</div>' +
       '<div style="font-size:12px;color:#6B7887">Follow-up items show on the next audit</div></div><span class="toggle' + (state.carryOn ? ' on' : '') + '"><i></i></span></button>' +
       '<a class="btn outline" style="margin-top:9px" href="check.html">Manager approval</a>' +
+      '<a class="btn outline" style="margin-top:9px" href="cashiers.html">Cashier scores</a>' +
       '<button class="btn navy" style="height:48px;font-size:16px;margin-top:9px" type="button" data-act="meeting">Meeting summary</button></div></div>';
     if (state.zoom) html += Fmt.zoomMarkup(state.zoom);
     return html;
@@ -297,43 +319,58 @@
   }
 
   function press(key) {
-    if (Date.now() < state.lockedUntil) return;
+    if (state.screen === 'checking' || Date.now() < state.lockedUntil) return;
     if (key === 'del') state.digits = state.digits.slice(0, -1);
     else if (state.digits.length < 4) state.digits += key;
     state.shake = false;
+    state.message = '';
     if (state.digits.length === 4) {
+      state.pin = state.digits;
+      state.screen = 'checking';
       paint();
-      checkPin(state.digits);
+      var pin = state.pin;
+      setTimeout(function () { authReview(pin); }, 0);
       return;
     }
+    if (!markPin()) paint();
+  }
+
+  function authReview(pin) {
+    AuditSync.read('reviewAuth', { pin: pin }).then(function (res) {
+      if (!res || res.pin || !res.ok) { rejectPin(res); return; }
+      sessionStorage.setItem(pinKey, pin);
+      state.screen = 'skeleton';
+      paint();
+      loadReview();
+    });
+  }
+
+  function loadReview() {
+    AuditSync.read('reviewList', { pin: state.pin, date: state.date }).then(function (res) {
+      if (!res || res.pin || !res.ok) { rejectPin(res); return; }
+      applyList(res);
+      state.screen = 'board';
+      paint();
+    });
+  }
+
+  function rejectPin(res) {
+    state.fails += 1;
+    state.digits = '';
+    state.pin = '';
+    state.shake = true;
+    state.screen = 'pin';
+    sessionStorage.removeItem(pinKey);
+    state.message = !res || res.pin ? (state.fails >= 5 ? 'Wait a minute, then try again.' : 'That PIN is not right.') : (res.error === 'Offline' ? 'Offline. Try again when the signal is back.' : 'Not connected yet.');
+    if (state.fails >= 5) state.lockedUntil = Date.now() + 60000;
     paint();
   }
 
   function checkPin(value) {
     state.pin = value;
-    AuditSync.read('reviewList', { pin: value, date: state.date }).then(function (res) {
-      if (res && res.pin) {
-        state.fails += 1;
-        state.digits = '';
-        state.pin = '';
-        state.shake = true;
-        state.message = state.fails >= 5 ? 'Wait a minute, then try again.' : 'That PIN is not right.';
-        if (state.fails >= 5) state.lockedUntil = Date.now() + 60000;
-        paint();
-        return;
-      }
-      if (!res || !res.ok) {
-        state.message = res && res.error === 'Offline' ? 'Offline. Try again when the signal is back.' : 'Not connected yet.';
-        state.digits = '';
-        paint();
-        return;
-      }
-      state.fails = 0;
-      sessionStorage.setItem(pinKey, value);
-      applyList(res);
-      state.screen = 'board';
-      paint();
-    });
+    state.screen = 'skeleton';
+    paint();
+    loadReview();
   }
 
   function applyList(res) {
@@ -506,6 +543,7 @@
       return AuditSync.start(ENV);
     }).then(function () {
       AuditSync.onStatus(chrome);
+      AuditSync.warm();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
       $('screen').addEventListener('error', function (event) {
