@@ -1014,6 +1014,7 @@ var CASHIER_TAGS = {
   'pumps-paper': 'prev',
   'floor-clean': 'prev',
   'shelves-facing': 'prev',
+  'price-tags': 'opening',
   'cooler-stocked': 'prev',
   'cooler-empty': 'prev',
   'cooler-ice': 'prev',

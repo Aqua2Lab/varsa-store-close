@@ -214,7 +214,7 @@ assert.ok(text.indexOf('40 OK · 1 Fixed · 0 Not OK') !== -1);
 assert.ok(text.indexOf('*Fixed*') !== -1);
 assert.ok(text.indexOf('Receipt paper loaded in every pump (refill if low)') !== -1);
 var chevronSaturday = fmt.visibleItems(checklist, 'Thomasville Chevron', 6);
-assert.strictEqual(chevronSaturday.length, 46);
+assert.strictEqual(chevronSaturday.length, 47);
 var approvalRows = chevronSaturday.map(function (item, index) {
   return {
     itemId: item.id,
@@ -225,7 +225,7 @@ var approvalRows = chevronSaturday.map(function (item, index) {
   };
 });
 var noneYet = fmt.approvalProgress(approvalRows, {});
-assert.strictEqual(noneYet.total, 46);
+assert.strictEqual(noneYet.total, 47);
 assert.strictEqual(noneYet.decided, 0);
 assert.strictEqual(noneYet.openIndex, 0);
 assert.strictEqual(noneYet.complete, false);
@@ -325,7 +325,17 @@ assert.deepStrictEqual(prevIds, [
   'shelves-facing', 'cooler-stocked', 'cooler-empty', 'cooler-ice', 'fountain-test', 'fountain-cups',
   'fountain-clean', 'back-front', 'back-clean'
 ]);
-assert.deepStrictEqual(fmt.taggedItems(checklist, 'opening').map(function (item) { return item.id; }), ['cash-lockbox']);
+assert.deepStrictEqual(fmt.taggedItems(checklist, 'opening').map(function (item) { return item.id; }), ['cash-lockbox', 'price-tags']);
+var priceTags = fmt.itemById(checklist, 'price-tags');
+assert.strictEqual(priceTags.prompt, 'Price tags on impulse and novelty items');
+assert.ok(priceTags.detail.indexOf('Mark Not OK if any item is missing a price.') !== -1);
+assert.strictEqual(priceTags.photo, 'issue');
+assert.strictEqual(fmt.defaultResponsible(priceTags), 'current');
+assert.ok(checklist.critical.indexOf('price-tags') === -1);
+var shelfIds = checklist.sections.filter(function (section) { return section.id === 'shelves'; })[0].items.map(function (item) { return item.id; });
+assert.strictEqual(shelfIds[shelfIds.indexOf('shelves-facing') + 1], 'price-tags');
+assert.ok(chevron.some(function (item) { return item.id === 'price-tags'; }));
+assert.ok(outrun.some(function (item) { return item.id === 'price-tags'; }));
 var bothList = fmt.taggedItems({
   sections: [{ items: [
     { id: 'floor-clean', cashier: 'both', prompt: 'Floor' },
