@@ -30,31 +30,51 @@
 
   function itemNow() { return state.items[state.index] || null; }
 
+  function normalizeItem(row) {
+    var id = Fmt.itemKey(row);
+    return {
+      id: id,
+      itemId: id,
+      prompt: row.prompt || '',
+      section: row.section || row.sectionTitle || '',
+      result: row.result || '',
+      note: row.note || '',
+      photo1: row.photo1 || '',
+      photo2: row.photo2 || '',
+      updatedAt: row.updatedAt || ''
+    };
+  }
+
+  function reasonList(value) {
+    if (!value) return [];
+    if (Object.prototype.toString.call(value) === '[object Array]') return value.slice();
+    return String(value).split(' | ').filter(Boolean);
+  }
+
   function decisionFor(item) {
     item = item || itemNow();
-    if (!item || !state.approval) return null;
-    if (!state.decisions[item.id]) {
-      state.decisions[item.id] = {
-        id: state.approval.id + '|' + item.id,
+    var id = Fmt.itemKey(item);
+    if (!id || !state.approval) return null;
+    if (!state.decisions[id]) {
+      state.decisions[id] = {
+        id: state.approval.id + '|' + id,
         approvalId: state.approval.id,
         auditId: state.approval.auditId,
-        itemId: item.id,
+        itemId: id,
         decision: '',
         reasons: [],
         details: '',
         photo: '',
         photoId: '',
-        updatedAt: ''
+        updatedAt: '',
+        queued: false
       };
     }
-    return state.decisions[item.id];
+    return state.decisions[id];
   }
 
-  function decidedCount() {
-    return state.items.filter(function (item) {
-      var row = state.decisions[item.id];
-      return row && row.decision;
-    }).length;
+  function progress() {
+    return Fmt.approvalProgress(state.items, state.decisions);
   }
 
   function approvalBody() {
@@ -78,8 +98,9 @@
 
   function persist(item) {
     state.approval.updatedAt = new Date().toISOString();
-    var writes = [AuditDB.put('approvals', state.approval)];
     var decision = item ? decisionFor(item) : null;
+    if (item && !decision) return Promise.reject(new Error('missing item'));
+    var writes = [AuditDB.put('approvals', state.approval)];
     if (decision && decision.decision) {
       decision.updatedAt = decision.updatedAt || state.approval.updatedAt;
       writes.push(AuditDB.put('approvalItems', decision));
@@ -107,6 +128,8 @@
             updatedAt: decision.updatedAt
           }
         }
+      }).then(function () {
+        decision.queued = true;
       });
     }).then(function () {
       if (!decision || !decision.photoId || decision.photo) return;
@@ -192,19 +215,20 @@
     var n = state.index + 1;
     var total = state.items.length || 1;
     var pct = Math.round((n / total) * 100);
-    var badge = item.result === 'fixed' ? 'Fixed' : item.result === 'not_ok' ? 'Not OK' : 'OK';
-    var badgeCls = item.result === 'not_ok' ? '' : item.result === 'fixed' ? ' fixed' : '';
-    var src = item.photo1 || item.photo2 || '';
-    if (src && src.indexOf('data:') !== 0) src = Fmt.driveThumb(src) || src;
+    var badge = Fmt.resultLabel(item.result) || 'OK';
+    var badgeCls = item.result === 'fixed' ? ' fixed' : item.result === 'photo' ? ' photo' : item.result === 'ok' ? ' ok' : '';
+    var shots = Fmt.photoSet([item.photo1, item.photo2], "Jonathan's photo");
     var html = '<div class="screen" data-screen="item" data-item="' + Fmt.esc(item.id) + '">' +
       '<div class="sec"><h2>Item ' + n + ' of ' + total + '</h2><span>' + pct + '%</span></div>' +
       '<div class="track"><i style="width:' + pct + '%"></i></div>' +
       '<div class="small muted" style="margin-top:10px;font-weight:700">' + Fmt.esc(item.section || '') + '</div>' +
       '<h2 style="margin:6px 0 0;font-size:22px">' + Fmt.esc(item.prompt) + '</h2>' +
-      '<div style="margin-top:10px"><span class="badge' + badgeCls + '">' + badge + '</span></div>';
-    if (src) html += '<button type="button" data-act="zoom" data-src="' + Fmt.esc(item.photo1 || item.photo2) + '" style="border:0;padding:0;background:none;margin-top:12px"><img alt="Jonathan\'s photo" src="' + Fmt.esc(src) + '" style="width:100%;max-height:220px;object-fit:cover;border-radius:16px"></button>';
+      '<div style="margin-top:10px"><span class="badge' + badgeCls + '">' + Fmt.esc(badge) + '</span></div>';
+    if (shots) html += '<div class="shots">' + shots + '</div>';
+    else html += '<p class="no-photo">No photo taken</p>';
     html += '<div class="small muted" style="margin-top:8px">Answered ' + Fmt.esc(Fmt.formatTime(item.updatedAt)) + '</div>';
     if (item.note) html += '<div class="card" style="padding:12px;margin-top:8px">' + Fmt.esc(item.note) + '</div>';
+    if (state.message) html += '<p class="pin-msg">' + Fmt.esc(state.message) + '</p>';
     html += '<div class="answers"><button class="ans ok" type="button" data-act="approved">Approved</button>' +
       '<button class="ans fix" type="button" data-act="not">Not approved</button>' +
       '<button class="back-link" type="button" data-act="approve-ok">Approve all remaining OK items with photos</button>' +
@@ -214,7 +238,7 @@
         '<div class="gap" style="margin-top:10px"><button class="btn green" type="button" data-act="confirm-yes">Approve them</button>' +
         '<button class="btn outline" type="button" data-act="confirm-no">Cancel</button></div></div>';
     }
-    if (state.zoom) html += '<button type="button" data-act="close-zoom" style="position:fixed;inset:0;background:rgba(31,58,95,.92);border:0;z-index:20;display:flex;align-items:center;justify-content:center"><img alt="Photo" src="' + Fmt.esc(state.zoom.indexOf('data:') === 0 ? state.zoom : (Fmt.driveThumb(state.zoom) || state.zoom)) + '" style="max-width:92%;max-height:88%"></button>';
+    if (state.zoom) html += Fmt.zoomMarkup(state.zoom);
     return html + '</div>';
   }
 
@@ -308,29 +332,40 @@
     AuditSync.read('approvalSource', { pin: state.pin, auditId: auditId }).then(function (res) {
       if (!res || !res.ok) { state.message = 'Could not open that audit.'; paint(); return; }
       state.audit = res.audit;
+      state.message = '';
       state.decisions = {};
-      state.items = (res.items || []).map(function (row) { return row; });
+      state.items = (res.items || []).map(normalizeItem);
       state.approvals = res.approvals || state.approvals;
       var existing = (res.approvals || []).slice().sort(function (a, b) { return (a.startedAt || '') < (b.startedAt || '') ? 1 : -1; })[0];
       (res.decisions || []).forEach(function (row) {
-        if (!existing || row.approvalId !== existing.id) return;
+        if (!existing || row.approvalId !== existing.id || !row.itemId) return;
         state.decisions[row.itemId] = {
           id: row.approvalId + '|' + row.itemId,
           approvalId: row.approvalId,
           auditId: row.auditId,
           itemId: row.itemId,
           decision: row.decision,
-          reasons: row.reasons ? String(row.reasons).split(' | ') : [],
+          reasons: reasonList(row.reasons),
           details: row.details || '',
           photo: row.photo || '',
           photoId: '',
-          updatedAt: row.updatedAt || ''
+          updatedAt: row.updatedAt || '',
+          queued: true
         };
       });
+      var prog = progress();
       if (existing && existing.status !== 'complete' && !existing.finishedAt) {
         state.approval = existing;
-        state.index = firstOpen();
-        state.screen = 'item';
+        if (prog.complete) {
+          state.approval.status = 'complete';
+          state.approval.finishedAt = existing.finishedAt || new Date().toISOString();
+          state.scored = Fmt.approvalScore(CL, state.items, state.decisions);
+          state.screen = 'summary';
+          persist(null);
+        } else {
+          state.index = prog.openIndex < 0 ? 0 : prog.openIndex;
+          state.screen = 'item';
+        }
       } else if (existing && (existing.status === 'complete' || existing.finishedAt)) {
         state.approval = existing;
         state.screen = 'summary';
@@ -348,51 +383,78 @@
     });
   }
 
-  function firstOpen() {
-    for (var i = 0; i < state.items.length; i++) {
-      var row = state.decisions[state.items[i].id];
-      if (!row || !row.decision) return i;
-    }
-    return 0;
-  }
-
   function approve(item) {
     var decision = decisionFor(item);
+    if (!decision) return Promise.reject(new Error('missing item'));
     decision.decision = 'approved';
     decision.reasons = [];
+    decision.queued = false;
     decision.updatedAt = new Date().toISOString();
     return persist(item);
   }
 
-  function goNext() {
-    if (decidedCount() >= state.items.length) {
-      state.approval.status = 'complete';
-      state.approval.finishedAt = new Date().toISOString();
-      state.scored = Fmt.approvalScore(CL, state.items, state.decisions);
-      state.screen = 'summary';
-      state.sheet = false;
-      persist(null).then(paint);
+  function onSaveError() {
+    state.message = 'That decision is still on this item. It will retry when the phone can save it.';
+    state.sheet = false;
+    paint();
+  }
+
+  function finishReview() {
+    if (!progress().complete) {
+      state.screen = 'item';
+      state.message = 'This review stays open until every item is saved.';
+      paint();
       return;
     }
-    if (state.index < state.items.length - 1) state.index += 1;
-    else state.index = firstOpen();
+    state.approval.status = 'complete';
+    state.approval.finishedAt = new Date().toISOString();
+    state.scored = Fmt.approvalScore(CL, state.items, state.decisions);
+    state.screen = 'summary';
     state.sheet = false;
+    state.message = '';
+    persist(null).then(paint, function () {
+      state.approval.status = 'in_progress';
+      state.approval.finishedAt = '';
+      state.screen = 'item';
+      state.message = 'The score did not save. It will retry. This review stays open.';
+      paint();
+    });
+  }
+
+  function goNext() {
+    state.sheet = false;
+    state.confirmAll = false;
+    var prog = progress();
+    if (prog.complete) {
+      finishReview();
+      return;
+    }
+    var current = itemNow();
+    if (current && !Fmt.decisionSaved(current, state.decisions)) {
+      state.message = 'That decision is still on this item. This review stays open.';
+      paint();
+      return;
+    }
+    var next = state.index + 1;
+    while (next < state.items.length && Fmt.decisionSaved(state.items[next], state.decisions)) next += 1;
+    if (next < state.items.length) state.index = next;
+    else if (prog.openIndex >= 0) state.index = prog.openIndex;
+    state.message = '';
     paint();
   }
 
   function approveRemaining() {
     var jobs = [];
     state.items.forEach(function (item) {
-      var row = state.decisions[item.id];
       var ok = item.result === 'ok' || item.result === 'photo';
-      if (ok && (item.photo1 || item.photo2) && (!row || !row.decision)) jobs.push(item);
+      if (ok && (item.photo1 || item.photo2) && !Fmt.decisionSaved(item, state.decisions)) jobs.push(item);
     });
     var chain = Promise.resolve();
     jobs.forEach(function (item) {
       chain = chain.then(function () { return approve(item); });
     });
     state.confirmAll = false;
-    chain.then(goNext);
+    chain.then(goNext, onSaveError);
   }
 
   function onFile(file) {
@@ -439,7 +501,7 @@
     var action = act.getAttribute('data-act');
     if (action === 'reviewer') { state.reviewer = act.getAttribute('data-name'); paint(); return; }
     if (action === 'open') { openAudit(act.getAttribute('data-id')); return; }
-    if (action === 'approved') { approve(itemNow()).then(goNext); return; }
+    if (action === 'approved') { approve(itemNow()).then(goNext, onSaveError); return; }
     if (action === 'not') { state.sheet = true; paint(); return; }
     if (action === 'reason') {
       var decision = decisionFor();
@@ -458,8 +520,9 @@
         return;
       }
       row.decision = 'not_approved';
+      row.queued = false;
       row.updatedAt = new Date().toISOString();
-      persist(itemNow()).then(goNext);
+      persist(itemNow()).then(goNext, onSaveError);
       return;
     }
     if (action === 'cancel-sheet') { state.sheet = false; paint(); return; }
@@ -491,6 +554,15 @@
       AuditSync.onStatus(chrome);
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
+      $('screen').addEventListener('error', function (event) {
+        var img = event.target;
+        if (!img || img.tagName !== 'IMG') return;
+        var next = img.getAttribute('data-fallback');
+        if (!next || img.getAttribute('data-fell') === '1') return;
+        img.setAttribute('data-fell', '1');
+        img.removeAttribute('data-fallback');
+        img.src = next;
+      }, true);
       $('screen').addEventListener('input', function (event) {
         if (event.target.id === 'details') decisionFor().details = event.target.value;
       });

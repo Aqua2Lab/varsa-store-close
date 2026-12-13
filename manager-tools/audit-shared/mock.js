@@ -75,8 +75,14 @@
       return persist().then(function () { return { ok: true }; });
     }
     if (payload.action === 'saveApprovalItem') {
-      var ak = (payload.approval || {}).id + '|' + (payload.item || {}).itemId;
-      var incomingItem = Object.assign({}, payload.item || {}, { approvalId: payload.approval.id, auditId: payload.approval.auditId });
+      var itemPayload = payload.item || {};
+      if (!itemPayload.itemId) return { ok: false, error: 'Missing approval item' };
+      if (mem.failApprovalItems) {
+        mem.failApprovalItems -= 1;
+        return persist().then(function () { return { ok: false, error: 'save failed' }; });
+      }
+      var ak = (payload.approval || {}).id + '|' + itemPayload.itemId;
+      var incomingItem = Object.assign({}, itemPayload, { approvalId: payload.approval.id, auditId: payload.approval.auditId });
       if (payload.photo && payload.photo.dataUrl) incomingItem.photo = payload.photo.dataUrl;
       if (incomingItem.decision == null && mem.approvalItems[ak]) {
         incomingItem.decision = mem.approvalItems[ak].decision;
@@ -182,6 +188,17 @@
     if (!audit || audit.status !== 'complete') return { ok: false, error: 'Audit not found' };
     var items = Object.keys(mem.answers).map(function (id) { return mem.answers[id]; }).filter(function (row) {
       return row.auditId === audit.id && row.result;
+    }).map(function (row) {
+      return {
+        itemId: row.itemId,
+        prompt: row.prompt || '',
+        section: row.section || '',
+        result: row.result,
+        note: row.note || '',
+        photo1: row.photo1 || '',
+        photo2: row.photo2 || '',
+        updatedAt: row.updatedAt || ''
+      };
     });
     var approvals = Object.keys(mem.approvals).map(function (id) { return mem.approvals[id]; }).filter(function (row) { return row.auditId === audit.id; });
     var decisions = Object.keys(mem.approvalItems).map(function (id) { return mem.approvalItems[id]; }).filter(function (row) {
@@ -230,6 +247,12 @@
     setManagerPin: function (pin) {
       return ready.then(load).then(function () {
         mem.managerPin = String(pin);
+        return persist();
+      });
+    },
+    setFailApprovalItems: function (count) {
+      return ready.then(load).then(function () {
+        mem.failApprovalItems = count;
         return persist();
       });
     },

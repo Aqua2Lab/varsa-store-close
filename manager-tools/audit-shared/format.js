@@ -504,10 +504,95 @@
     });
   }
 
+  function itemKey(item) {
+    if (!item) return '';
+    var id = item.itemId != null && String(item.itemId) !== '' ? item.itemId : item.id;
+    id = id == null ? '' : String(id);
+    if (!id || id === 'undefined') return '';
+    return id;
+  }
+
+  function decisionSaved(item, decisions) {
+    var id = itemKey(item);
+    if (!id || !decisions) return false;
+    var row = decisions[id];
+    if (!row || String(row.itemId || '') !== id) return false;
+    if (row.decision !== 'approved' && row.decision !== 'not_approved') return false;
+    if (row.queued === false) return false;
+    return true;
+  }
+
+  function approvalProgress(items, decisions) {
+    var list = items || [];
+    var open = -1;
+    var decided = 0;
+    list.forEach(function (item, index) {
+      if (decisionSaved(item, decisions)) decided += 1;
+      else if (open < 0) open = index;
+    });
+    return {
+      total: list.length,
+      decided: decided,
+      openIndex: open,
+      complete: list.length > 0 && decided === list.length
+    };
+  }
+
+  function driveFileId(url) {
+    var text = String(url || '');
+    if (!text || text.indexOf('data:') === 0) return '';
+    var file = text.match(/\/file\/d\/([^/?#]+)/) || text.match(/\/d\/([^/?#]+)/);
+    if (file) return file[1];
+    var query = text.match(/[?&]id=([^&#]+)/);
+    if (!query) return '';
+    try { return decodeURIComponent(query[1]); } catch (e) { return query[1]; }
+  }
+
   function driveThumb(url) {
-    var m = String(url || '').match(/\/d\/([^/]+)/);
-    if (!m) return '';
-    return 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400';
+    var id = driveFileId(url);
+    if (!id) return '';
+    return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w1200';
+  }
+
+  function driveFallback(url) {
+    var id = driveFileId(url);
+    if (!id) return '';
+    return 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(id);
+  }
+
+  function photoView(url) {
+    var original = String(url || '');
+    if (!original) return null;
+    if (original.indexOf('data:') === 0) return { src: original, fallback: '', original: original };
+    var src = driveThumb(original);
+    if (!src) return { src: original, fallback: '', original: original };
+    return { src: src, fallback: driveFallback(original), original: original };
+  }
+
+  function photoMarkup(url, alt) {
+    var view = photoView(url);
+    if (!view) return '';
+    return '<figure class="shot">' +
+      '<button type="button" class="shot-btn" data-act="zoom" data-src="' + esc(view.original) + '">' +
+      '<img alt="' + esc(alt || 'Photo') + '" src="' + esc(view.src) + '"' +
+      (view.fallback ? ' data-fallback="' + esc(view.fallback) + '"' : '') + '></button>' +
+      '<a class="shot-open" href="' + esc(view.original) + '" target="_blank" rel="noopener">Open photo</a></figure>';
+  }
+
+  function photoSet(urls, alt) {
+    var html = '';
+    (urls || []).forEach(function (url) {
+      if (url) html += photoMarkup(url, alt);
+    });
+    return html;
+  }
+
+  function zoomMarkup(url) {
+    var view = photoView(url);
+    if (!view) return '';
+    return '<button type="button" class="zoom" data-act="close-zoom" aria-label="Close photo">' +
+      '<img alt="Photo" src="' + esc(view.src) + '"' +
+      (view.fallback ? ' data-fallback="' + esc(view.fallback) + '"' : '') + '></button>';
   }
 
   function isConfiguredUrl(url) {
@@ -566,7 +651,16 @@
     mergeReview: mergeReview,
     answerKey: answerKey,
     esc: esc,
+    itemKey: itemKey,
+    decisionSaved: decisionSaved,
+    approvalProgress: approvalProgress,
+    driveFileId: driveFileId,
     driveThumb: driveThumb,
+    driveFallback: driveFallback,
+    photoView: photoView,
+    photoMarkup: photoMarkup,
+    photoSet: photoSet,
+    zoomMarkup: zoomMarkup,
     isConfiguredUrl: isConfiguredUrl,
     tempFlag: tempFlag,
     uid: uid
