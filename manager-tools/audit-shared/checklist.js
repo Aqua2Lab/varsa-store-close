@@ -119,6 +119,7 @@
           { id: 'shelves-aisles', prompt: 'Every shelf checked aisle by aisle' },
           { id: 'shelves-expiry', prompt: 'Random check: at least 1 item per aisle not expired' },
           { id: 'shelves-facing', cashier: 'prev', prompt: 'Facing done right; older items in front' },
+          { id: 'price-tags', cashier: 'opening', photo: 'issue', prompt: 'Price tags on impulse and novelty items', detail: 'Every impulse-buy item and novelty box at the counter and on displays has a price label or price tag on it. Mark Not OK if any item is missing a price.' },
           { id: 'shelves-empty-photo', prompt: 'Photo of any empty shelf with its barcode label, for adding to the order', photo: 'issue' }
         ]
       },

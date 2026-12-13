@@ -116,6 +116,7 @@ async function main() {
     await approvalTour(browser, origin, errors);
     await scoresTour(browser, origin, errors);
     await cashierScoreTour(browser, origin, errors);
+    await priceTagTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -518,8 +519,8 @@ async function approvalTour(browser, origin, errors) {
     var source = await AUDIT_MOCK.handle({ action: 'approvalSource', pin: '2468', auditId: audit.id });
     return { count: items.length, sourceItems: source.items.length, firstId: source.items[0].itemId, hasId: Object.prototype.hasOwnProperty.call(source.items[0], 'id') };
   });
-  assert.strictEqual(seeded.count, 46);
-  assert.strictEqual(seeded.sourceItems, 46);
+  assert.strictEqual(seeded.count, 47);
+  assert.strictEqual(seeded.sourceItems, 47);
   assert.strictEqual(seeded.firstId, 'outside-walk');
   assert.strictEqual(seeded.hasId, false);
 
@@ -529,7 +530,7 @@ async function approvalTour(browser, origin, errors) {
   await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
   await page.waitForSelector('[data-item="outside-walk"]');
   var firstText = await page.locator('#screen').innerText();
-  assert.ok(firstText.indexOf('Item 1 of 46') !== -1);
+  assert.ok(firstText.indexOf('Item 1 of 47') !== -1);
   assert.ok(firstText.indexOf('Walk around the building') !== -1);
   assert.ok(firstText.indexOf('No photo taken') !== -1);
   assert.strictEqual(await page.locator('.badge').innerText(), 'OK');
@@ -547,7 +548,7 @@ async function approvalTour(browser, origin, errors) {
   await page.waitForSelector('[data-item="outside-trash-photo"]');
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
   var secondText = await page.locator('#screen').innerText();
-  assert.ok(secondText.indexOf('Item 2 of 46') !== -1);
+  assert.ok(secondText.indexOf('Item 2 of 47') !== -1);
   assert.strictEqual(await page.locator('.badge').innerText(), 'Photo');
   var photos = await page.locator('.shot img').evaluateAll(function (nodes) {
     return nodes.map(function (node) {
@@ -594,7 +595,7 @@ async function approvalTour(browser, origin, errors) {
   await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
   await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
   await page.waitForSelector('[data-item="outside-trash-photo"]');
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 2 of 46') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 2 of 47') !== -1);
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
   await shot(page, 'approval-resume');
 
@@ -604,7 +605,7 @@ async function approvalTour(browser, origin, errors) {
     var el = document.querySelector('#screen [data-screen]');
     return el && el.getAttribute('data-screen') === 'item' && el.getAttribute('data-item') === 'outside-sign-photo' && AuditSync.getStatus().pending >= 1;
   });
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 3 of 46') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 3 of 47') !== -1);
   assert.strictEqual(await page.locator('.badge').innerText(), 'Photo');
   await page.waitForFunction(function () { return AuditSync.getStatus().pending === 0; }, null, { timeout: 15000 });
   var retried = await page.evaluate(function () {
@@ -788,6 +789,45 @@ async function cashierScoreTour(browser, origin, errors) {
     return detailState ? detailState.innerText : '';
   });
   assert.ok(share.indexOf('Thomasville Chevron') !== -1);
+  await context.close();
+}
+
+async function priceTagTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'price-tags') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="price-tags"]');
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('Price tags on impulse and novelty items') !== -1);
+  assert.ok(text.indexOf('Mark Not OK if any item is missing a price.') !== -1);
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Current') !== -1);
+  assert.strictEqual(await page.locator('[data-result="ok"]').count(), 1);
+  assert.strictEqual(await page.locator('[data-result="not_ok"]').count(), 1);
+  assert.strictEqual(await page.locator('[data-result="fixed"]').count(), 1);
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  await shot(page, 'price-tags-follow');
   await context.close();
 }
 
