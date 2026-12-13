@@ -4,7 +4,7 @@
    days: [1] means Monday only (0 is Sunday). stores limits an item to those store names.
    kind "photo" is a required photo. photo "issue" means a photo is required only for Not OK or Fixed.
    locator "pump" or "door" asks for the number when something is wrong.
-   cashier "prev", "opening", or "both" assigns the item to a cashier score. Leave it off to keep the item off those scores. */
+   cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. Jonathan can change it. Scores follow the saved choice. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
