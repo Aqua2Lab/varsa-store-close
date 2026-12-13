@@ -1,0 +1,457 @@
+/**
+ * Varsa Group · Store Audit
+ * One deployment for LIVE and a second deployment for TEST.
+ * Do not paste this over the Cashier Tools script.
+ *
+ * Script properties (Project Settings → Script properties):
+ *   SHEET_ID         spreadsheet id
+ *   DRIVE_FOLDER_ID  photo folder id
+ *   REVIEW_PIN       4-digit review PIN
+ *
+ * Deploy → Web app → Execute as Me → Anyone.
+ * Paste the /exec URL into manager-tools/audit/env.js or audit-test/env.js.
+ *
+ * Tabs created on the spreadsheet: Audits, Answers, Review.
+ * Photos: Drive / store name / yyyy-mm-dd / auditId_itemId_slot.jpg
+ * Saving the same audit id + item id updates that row. It does not add another.
+ */
+var AUDIT_TABS = {
+  Audits: ['Audit ID', 'Store', 'Auditor', 'Date', 'Started', 'Finished', 'Status', 'Deadline', 'On Time', 'OK', 'Issues', 'Fixed', 'Answered', 'Total', 'Current Item', 'Updated'],
+  Answers: ['Audit ID', 'Item ID', 'Store', 'Date', 'Section', 'Item', 'Result', 'Note', 'Pumps', 'Doors', 'Temp F', 'Temp Flag', 'Time In', 'Time Out', 'Photo 1', 'Photo 2', 'Source Audit', 'Source Item', 'Updated'],
+  Review: ['Audit ID', 'Item ID', 'Store', 'Date', 'Action', 'Assignee', 'Comment', 'Carry Over', 'Updated']
+};
+
+function doGet(e) {
+  var p = (e && e.parameter) || {};
+  try {
+    if (p.action === 'ping' || !p.action) return out_(ping_(), p.callback);
+    if (!ready_()) return out_({ ok: false, error: 'Not connected yet', ready: false }, p.callback);
+    if (p.action === 'confirm') return out_(confirm_(p), p.callback);
+    if (p.action === 'carryover') return out_({ ok: true, items: carryover_(p.store) }, p.callback);
+    if (p.action === 'reviewList') {
+      if (!pinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
+      return out_(reviewList_(p.date), p.callback);
+    }
+    return out_({ ok: false, error: 'Unknown action' }, p.callback);
+  } catch (err) {
+    return out_({ ok: false, error: String(err) }, p.callback);
+  }
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(25000);
+    var data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (!ready_()) return json_({ ok: false, error: 'Not connected yet', ready: false });
+    if (data.action === 'save') return json_(save_(data));
+    if (data.action === 'review') {
+      if (!pinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
+      return json_(saveReview_(data));
+    }
+    if (data.action === 'ping') return json_(ping_());
+    return json_({ ok: false, error: 'Unknown action' });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    try { lock.releaseLock(); } catch (ignore) {}
+  }
+}
+
+function props_() {
+  return PropertiesService.getScriptProperties();
+}
+
+function ready_() {
+  var p = props_();
+  return !!(p.getProperty('SHEET_ID') && p.getProperty('DRIVE_FOLDER_ID') && p.getProperty('REVIEW_PIN'));
+}
+
+function ping_() {
+  var okSheet = false;
+  if (props_().getProperty('SHEET_ID')) {
+    sheet_('Audits');
+    sheet_('Answers');
+    sheet_('Review');
+    okSheet = true;
+  }
+  return {
+    ok: true,
+    app: 'Varsa Store Audit',
+    ready: ready_(),
+    sheet: okSheet,
+    time: new Date().toISOString()
+  };
+}
+
+function pinOk_(data) {
+  var pin = props_().getProperty('REVIEW_PIN') || '';
+  return !!pin && String(data.pin || '') === String(pin);
+}
+
+function ss_() {
+  return SpreadsheetApp.openById(props_().getProperty('SHEET_ID'));
+}
+
+function sheet_(name) {
+  var ss = ss_();
+  var sh = ss.getSheetByName(name);
+  var headers = AUDIT_TABS[name];
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  var width = Math.max(sh.getLastColumn(), 1);
+  var current = sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h || ''); });
+  headers.forEach(function (header) {
+    if (current.indexOf(header) === -1) {
+      current.push(header);
+      sh.getRange(1, current.length).setValue(header).setFontWeight('bold');
+    }
+  });
+  if (sh.getFrozenRows() < 1) sh.setFrozenRows(1);
+  return sh;
+}
+
+function headers_(sh) {
+  var width = Math.max(sh.getLastColumn(), 1);
+  return sh.getRange(1, 1, 1, width).getValues()[0].map(function (h) { return String(h || ''); });
+}
+
+function objects_(sh) {
+  var headers = headers_(sh);
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, headers.length).getValues();
+  return values.map(function (line, index) {
+    var row = { _row: index + 2 };
+    headers.forEach(function (header, i) { row[header] = line[i]; });
+    return row;
+  });
+}
+
+function findRow_(sh, auditId, itemId) {
+  var last = sh.getLastRow();
+  if (last < 2) return 0;
+  var width = itemId == null ? 1 : 2;
+  var values = sh.getRange(2, 1, last - 1, width).getValues();
+  for (var i = values.length - 1; i >= 0; i--) {
+    if (String(values[i][0]) !== String(auditId)) continue;
+    if (width === 1 || String(values[i][1]) === String(itemId)) return i + 2;
+  }
+  return 0;
+}
+
+function write_(sh, rowNumber, obj) {
+  var headers = headers_(sh);
+  var line = headers.map(function (header) {
+    return obj[header] == null ? '' : obj[header];
+  });
+  if (rowNumber) sh.getRange(rowNumber, 1, 1, headers.length).setValues([line]);
+  else sh.appendRow(line);
+}
+
+function text_(value) {
+  if (value == null) return '';
+  if (Object.prototype.toString.call(value) === '[object Array]') value = value.join(', ');
+  var s = String(value).replace(/\r/g, '').trim();
+  if (s.length > 5000) s = s.slice(0, 5000);
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s;
+}
+
+function save_(data) {
+  var audit = data.audit || {};
+  var answer = data.answer || null;
+  if (!audit.id) return { ok: false, error: 'Missing audit id' };
+  upsertAudit_(audit);
+  var photo1 = '';
+  var photo2 = '';
+  if (answer && answer.itemId) {
+    var saved = upsertAnswer_(audit, answer, data.photo || null);
+    photo1 = saved.photo1;
+    photo2 = saved.photo2;
+  }
+  return { ok: true, auditId: audit.id, itemId: answer && answer.itemId, photo1: photo1, photo2: photo2, updatedAt: answer ? answer.updatedAt : audit.updatedAt };
+}
+
+function upsertAudit_(audit) {
+  var sh = sheet_('Audits');
+  var row = findRow_(sh, audit.id, null);
+  var existing = row ? objects_(sh).filter(function (r) { return r._row === row; })[0] : null;
+  if (existing && text_(existing.Updated) > text_(audit.updatedAt || '')) return;
+  var finished = text_(audit.finishedAt || '');
+  write_(sh, row, {
+    'Audit ID': text_(audit.id),
+    'Store': text_(audit.store),
+    'Auditor': text_(audit.auditor),
+    'Date': text_(audit.date),
+    'Started': text_(audit.startedAt),
+    'Finished': finished,
+    'Status': text_(audit.status || 'in_progress'),
+    'Deadline': text_(audit.deadline),
+    'On Time': onTime_(finished, text_(audit.date), text_(audit.deadline)),
+    'OK': num_(audit.ok),
+    'Issues': num_(audit.issues),
+    'Fixed': num_(audit.fixed),
+    'Answered': num_(audit.answered),
+    'Total': num_(audit.total),
+    'Current Item': text_(audit.currentItem),
+    'Updated': text_(audit.updatedAt)
+  });
+}
+
+function upsertAnswer_(audit, answer, photo) {
+  var sh = sheet_('Answers');
+  var row = findRow_(sh, audit.id, answer.itemId);
+  var existing = row ? objects_(sh).filter(function (r) { return r._row === row; })[0] : null;
+  var stale = existing && text_(existing.Updated) > text_(answer.updatedAt || '');
+  var photo1 = existing ? text_(existing['Photo 1']) : '';
+  var photo2 = existing ? text_(existing['Photo 2']) : '';
+  if (photo && photo.dataUrl) {
+    var slot = Number(photo.slot) === 2 ? 2 : 1;
+    var url = savePhoto_(text_(audit.store), text_(audit.date), text_(audit.id), text_(answer.itemId), slot, photo.dataUrl);
+    if (url) {
+      if (slot === 2) photo2 = url;
+      else photo1 = url;
+    }
+  }
+  if (stale) {
+    if (row && (photo1 !== text_(existing['Photo 1']) || photo2 !== text_(existing['Photo 2']))) {
+      write_(sh, row, objectFromAnswer_(existing, photo1, photo2));
+    }
+    return { photo1: photo1, photo2: photo2 };
+  }
+  write_(sh, row, {
+    'Audit ID': text_(audit.id),
+    'Item ID': text_(answer.itemId),
+    'Store': text_(audit.store),
+    'Date': text_(audit.date),
+    'Section': text_(answer.section),
+    'Item': text_(answer.prompt),
+    'Result': text_(answer.result),
+    'Note': text_(answer.note),
+    'Pumps': text_(answer.pumps),
+    'Doors': text_(answer.doors),
+    'Temp F': answer.tempF === '' || answer.tempF == null ? '' : num_(answer.tempF),
+    'Temp Flag': answer.tempFlag ? 'yes' : '',
+    'Time In': text_(answer.timeIn),
+    'Time Out': text_(answer.timeOut),
+    'Photo 1': photo1,
+    'Photo 2': photo2,
+    'Source Audit': text_(answer.sourceAuditId),
+    'Source Item': text_(answer.sourceItemId),
+    'Updated': text_(answer.updatedAt)
+  });
+  return { photo1: photo1, photo2: photo2 };
+}
+
+function objectFromAnswer_(existing, photo1, photo2) {
+  var copy = {};
+  Object.keys(existing).forEach(function (key) { if (key !== '_row') copy[key] = existing[key]; });
+  copy['Photo 1'] = photo1;
+  copy['Photo 2'] = photo2;
+  return copy;
+}
+
+function saveReview_(data) {
+  var sh = sheet_('Review');
+  var row = findRow_(sh, data.auditId, data.itemId);
+  var existing = row ? objects_(sh).filter(function (r) { return r._row === row; })[0] : null;
+  if (existing && text_(existing.Updated) > text_(data.updatedAt || '')) return { ok: true, stale: true };
+  write_(sh, row, {
+    'Audit ID': text_(data.auditId),
+    'Item ID': text_(data.itemId),
+    'Store': text_(data.store),
+    'Date': text_(data.date),
+    'Action': text_(data.actionName),
+    'Assignee': text_(data.assignee),
+    'Comment': text_(data.comment),
+    'Carry Over': data.carryOver ? 'yes' : 'no',
+    'Updated': text_(data.updatedAt)
+  });
+  return { ok: true };
+}
+
+function confirm_(p) {
+  if (p.kind === 'review') {
+    var review = objects_(sheet_('Review')).filter(function (r) {
+      return String(r['Audit ID']) === String(p.auditId) && String(r['Item ID']) === String(p.itemId);
+    })[0];
+    return { ok: true, found: !!(review && text_(review.Updated) >= text_(p.updatedAt || '')) };
+  }
+  var audits = objects_(sheet_('Audits'));
+  var audit = audits.filter(function (r) { return String(r['Audit ID']) === String(p.auditId); })[0];
+  if (!p.itemId) return { ok: true, found: !!(audit && text_(audit.Updated) >= text_(p.updatedAt || '')) };
+  var answer = objects_(sheet_('Answers')).filter(function (r) {
+    return String(r['Audit ID']) === String(p.auditId) && String(r['Item ID']) === String(p.itemId);
+  })[0];
+  return {
+    ok: true,
+    found: !!(answer && text_(answer.Updated) >= text_(p.updatedAt || '')),
+    photo1: answer ? text_(answer['Photo 1']) : '',
+    photo2: answer ? text_(answer['Photo 2']) : ''
+  };
+}
+
+function reviewList_(date) {
+  var audits = objects_(sheet_('Audits')).filter(function (r) { return text_(r.Date) === text_(date); });
+  var ids = {};
+  audits.forEach(function (r) { ids[String(r['Audit ID'])] = true; });
+  var answers = objects_(sheet_('Answers')).filter(function (r) { return ids[String(r['Audit ID'])]; });
+  var review = objects_(sheet_('Review')).filter(function (r) { return ids[String(r['Audit ID'])]; });
+  return {
+    ok: true,
+    audits: audits.map(auditJson_),
+    answers: answers.map(answerJson_),
+    review: review.map(reviewJson_)
+  };
+}
+
+function carryover_(store) {
+  var reviews = objects_(sheet_('Review')).filter(function (r) {
+    if (text_(r.Store) !== text_(store)) return false;
+    var action = text_(r.Action);
+    if (action !== 'follow_up' && action !== 'assigned') return false;
+    return text_(r['Carry Over']) !== 'no';
+  });
+  var answers = objects_(sheet_('Answers'));
+  var audits = objects_(sheet_('Audits'));
+  var auditById = {};
+  audits.forEach(function (r) { auditById[String(r['Audit ID'])] = r; });
+  return reviews.filter(function (review) {
+    return !answers.some(function (answer) {
+      if (text_(answer['Source Audit']) === text_(review['Audit ID']) && text_(answer['Source Item']) === text_(review['Item ID'])) return true;
+      if (text_(answer['Item ID']) !== text_(review['Item ID'])) return false;
+      var audit = auditById[String(answer['Audit ID'])];
+      var source = auditById[String(review['Audit ID'])];
+      return audit && source && text_(audit['Audit ID']) !== text_(source['Audit ID']) && text_(audit.Started) > text_(review.Updated || source.Started);
+    });
+  }).map(function (review) {
+    var source = answers.filter(function (answer) {
+      return text_(answer['Audit ID']) === text_(review['Audit ID']) && text_(answer['Item ID']) === text_(review['Item ID']);
+    })[0] || {};
+    return {
+      auditId: text_(review['Audit ID']),
+      itemId: text_(review['Item ID']),
+      store: text_(review.Store),
+      prompt: text_(source.Item || review['Item ID']),
+      section: text_(source.Section),
+      note: text_(source.Note),
+      comment: text_(review.Comment),
+      assignee: text_(review.Assignee),
+      actionName: text_(review.Action),
+      photo1: text_(source['Photo 1'])
+    };
+  });
+}
+
+function auditJson_(r) {
+  return {
+    id: text_(r['Audit ID']),
+    store: text_(r.Store),
+    auditor: text_(r.Auditor),
+    date: text_(r.Date),
+    startedAt: text_(r.Started),
+    finishedAt: text_(r.Finished),
+    status: text_(r.Status),
+    deadline: text_(r.Deadline),
+    onTime: text_(r['On Time']),
+    ok: num_(r.OK),
+    issues: num_(r.Issues),
+    fixed: num_(r.Fixed),
+    answered: num_(r.Answered),
+    total: num_(r.Total),
+    currentItem: text_(r['Current Item']),
+    updatedAt: text_(r.Updated)
+  };
+}
+
+function answerJson_(r) {
+  return {
+    auditId: text_(r['Audit ID']),
+    itemId: text_(r['Item ID']),
+    store: text_(r.Store),
+    date: text_(r.Date),
+    section: text_(r.Section),
+    prompt: text_(r.Item),
+    result: text_(r.Result),
+    note: text_(r.Note),
+    pumps: text_(r.Pumps),
+    doors: text_(r.Doors),
+    tempF: r['Temp F'] === '' ? '' : r['Temp F'],
+    tempFlag: text_(r['Temp Flag']) === 'yes',
+    timeIn: text_(r['Time In']),
+    timeOut: text_(r['Time Out']),
+    photo1: text_(r['Photo 1']),
+    photo2: text_(r['Photo 2']),
+    sourceAuditId: text_(r['Source Audit']),
+    sourceItemId: text_(r['Source Item']),
+    updatedAt: text_(r.Updated)
+  };
+}
+
+function reviewJson_(r) {
+  return {
+    auditId: text_(r['Audit ID']),
+    itemId: text_(r['Item ID']),
+    store: text_(r.Store),
+    date: text_(r.Date),
+    actionName: text_(r.Action),
+    assignee: text_(r.Assignee),
+    comment: text_(r.Comment),
+    carryOver: text_(r['Carry Over']),
+    updatedAt: text_(r.Updated)
+  };
+}
+
+function num_(value) {
+  if (value === '' || value == null) return '';
+  var n = Number(value);
+  return isNaN(n) ? '' : n;
+}
+
+function onTime_(finishedIso, date, deadline) {
+  if (!finishedIso) return '';
+  var when = Utilities.formatDate(new Date(finishedIso), 'America/Chicago', 'yyyy-MM-dd HH:mm');
+  var day = when.slice(0, 10);
+  var hm = when.slice(11, 16);
+  if (day !== date) return day > date ? 'Late' : 'On time';
+  return hm <= deadline ? 'On time' : 'Late';
+}
+
+function savePhoto_(store, date, auditId, itemId, slot, dataUrl) {
+  var match = String(dataUrl || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+  if (!match || !store || !date) return '';
+  var folder = dateFolder_(store, date);
+  var name = auditId + '_' + itemId + '_' + slot + '.jpg';
+  var existing = folder.getFilesByName(name);
+  while (existing.hasNext()) existing.next().setTrashed(true);
+  var file = folder.createFile(Utilities.newBlob(Utilities.base64Decode(match[1]), 'image/jpeg', name));
+  try { file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}
+  return file.getUrl();
+}
+
+function dateFolder_(store, date) {
+  var root = DriveApp.getFolderById(props_().getProperty('DRIVE_FOLDER_ID'));
+  return childFolder_(childFolder_(root, store), date);
+}
+
+function childFolder_(parent, name) {
+  var found = parent.getFoldersByName(name);
+  if (found.hasNext()) return found.next();
+  return parent.createFolder(name);
+}
+
+function out_(obj, callback) {
+  if (callback && /^[A-Za-z_$][\w$]*$/.test(callback)) {
+    return ContentService.createTextOutput(callback + '(' + JSON.stringify(obj) + ')').setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return json_(obj);
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}

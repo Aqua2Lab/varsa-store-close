@@ -1,0 +1,162 @@
+/* Checklist, time, and save rules. Run: node manager-tools/audit-shared/audit.test.js */
+'use strict';
+
+var assert = require('assert');
+var fs = require('fs');
+var path = require('path');
+var checklist = require('./checklist.js');
+var fmt = require('./format.js');
+
+var paper = [
+  'Walk around the building',
+  'Photos: main trash bin (how full) and gas price on big sign',
+  'Note any litter in lot and entrance',
+  'Check in with cashier on duty',
+  'Registers working, clean and tidy',
+  'Enough change at register',
+  'OutRun: lock box code rotated by the morning cashier',
+  'Every pump working (write pump # if not)',
+  'No trash, oil or gas spills at pumps',
+  'Photo of gas price on a pump',
+  'Receipt paper loaded in every pump (refill if low)',
+  'Air vacuum and tire air machine are working (test both)',
+  'Floor and washrooms clean',
+  'ATM working',
+  'Every shelf checked aisle by aisle',
+  'Random check: at least 1 item per aisle not expired',
+  'Facing done right; older items in front',
+  'Photo of any empty shelf with its barcode label, for adding to the order',
+  'Cooler room – daily full restock',
+  'Temp ____°F (33–40) · Time in cooler ____ to ____',
+  'Every cooler door fully stocked and faced, drink labels turned to the front',
+  'Back stock rotated: older product to front',
+  'No broken rack causing drinks to fall (write door # if broken)',
+  'No empty cooler spot while that item is in the cooler room',
+  'Ice bags stocked in the ice cooler',
+  'Items out of stock listed for order',
+  'CO2 cylinder sealed, secured, no leak',
+  'Fountain tested; coffee filled and tested',
+  'Cups/straws stocked; peanut box and water filled',
+  'Station clean',
+  'All deliveries (BTC boxes and other vendors) unloaded and stocked on shelves',
+  'All extra stock in the back brought to the front: no stock in the back while front aisles are empty',
+  'Stockroom organized, old cartons out; no Pepsi leak',
+  'No empty boxes, totes emptied, everything clean',
+  'Office in order; rolled coins checked',
+  'At least 5 signed checks on hand (minimum)',
+  'All keys intact and kept together in one place',
+  'Fixes done with cashier as soon as possible: litter pickup, restocking shelves, cleaning',
+  'Photo of any issue posted in Fuel and Fun Crew',
+  'Anything beyond what you can fix or decide (pump down, broken equipment, cooler not holding temp, leak, safety issue): report right away in the Varsa Management Group with photo and details',
+  'Completed sheet posted in the Varsa Management Group: OutRun by 10:00 AM, Chevron by 12:00 PM',
+  'Before 2:00 PM: go through every pending item on the activity sheet and update it',
+  'Calls only for very urgent matters. Everything else goes in the Varsa Management Group',
+  'Now that we have groups with all vendors, check which vendor comes when and when they take orders, and work with them so we are always stocked up.',
+  "Keep a calendar of every vendor's delivery and order days for each store",
+  'Know which vendor is coming to which store and be available when the delivery arrives',
+  'Every delivery is physically checked by the Store Manager',
+  'All checks are signed only by the Store Manager, never by a cashier',
+  'By 8:00 AM: all incorrect clock-in/clock-out punches fixed and every discrepancy cleared, ready for payroll',
+  'After 12:00 PM: BTC order completed',
+  'After 12:00 PM: every vendor told about missing items that should be on their order (anything empty on the shelf or in the cooler and not in the stock room)'
+];
+
+function blob() {
+  return JSON.stringify(checklist);
+}
+
+paper.forEach(function (line) {
+  assert.ok(blob().indexOf(line) !== -1, 'missing checklist line: ' + line);
+});
+
+var saturday = 6;
+var outrun = fmt.visibleItems(checklist, 'Thomasville OutRun', saturday);
+var chevron = fmt.visibleItems(checklist, 'Thomasville Chevron', saturday);
+var monday = fmt.visibleItems(checklist, 'Thomasville OutRun', 1);
+assert.ok(outrun.some(function (item) { return item.id === 'cash-lockbox'; }));
+assert.ok(!chevron.some(function (item) { return item.id === 'cash-lockbox'; }));
+assert.ok(!outrun.some(function (item) { return item.id === 'mon-btc'; }));
+assert.ok(monday.some(function (item) { return item.id === 'mon-btc'; }));
+assert.ok(outrun.length > 40 && outrun.length < 60);
+
+[outrun, chevron, monday].forEach(function (list) {
+  var ids = {};
+  list.forEach(function (item) {
+    assert.ok(!ids[item.id], 'duplicate id ' + item.id);
+    ids[item.id] = true;
+  });
+});
+
+var noon = fmt.ctParts(new Date('2026-12-13T00:43:00Z'));
+assert.strictEqual(noon.date, '2026-12-12');
+assert.strictEqual(noon.weekday, 6);
+assert.strictEqual(noon.hour, '18');
+assert.strictEqual(fmt.greeting(new Date('2026-12-13T00:43:00Z')), 'Good evening');
+
+assert.strictEqual(fmt.onTimeState('2026-12-12T15:00:00Z', '2026-12-12', '10:00'), 'on_time');
+assert.strictEqual(fmt.onTimeState('2026-12-12T16:30:00Z', '2026-12-12', '10:00'), 'late');
+assert.strictEqual(fmt.onTimeState('2026-12-12T16:30:00Z', '2026-12-12', '12:00'), 'on_time');
+assert.strictEqual(fmt.onTimeState('2026-12-12T18:30:00Z', '2026-12-12', '12:00'), 'late');
+assert.strictEqual(fmt.onTimeText('on_time', '10:00 AM'), 'On time (by 10:00 AM)');
+
+assert.strictEqual(fmt.tempFlag(32, 33, 40), true);
+assert.strictEqual(fmt.tempFlag(33, 33, 40), false);
+assert.strictEqual(fmt.tempFlag(40, 33, 40), false);
+assert.strictEqual(fmt.tempFlag(41, 33, 40), true);
+assert.strictEqual(fmt.tempFlag('', 33, 40), false);
+
+assert.strictEqual(fmt.chipText({ configured: false, online: true, pending: 2 }).text, 'Not connected yet');
+assert.strictEqual(fmt.chipText({ configured: true, online: false, pending: 3 }).text, 'Saved on phone');
+assert.strictEqual(fmt.chipText({ configured: true, online: true, pending: 2 }).text, 'Saved on phone, 2 waiting');
+assert.strictEqual(fmt.chipText({ configured: true, online: true, pending: 0 }).text, 'Saved');
+assert.ok(fmt.offlineBanner({ configured: true, online: false, pending: 3 }).indexOf('3 answers') !== -1);
+
+var first = fmt.mergeAnswer(null, { auditId: 'a', itemId: 'pumps-paper', result: 'not_ok', note: 'Pump 4', updatedAt: '2026-12-12T14:00:00Z' });
+var again = fmt.mergeAnswer(first, { auditId: 'a', itemId: 'pumps-paper', result: 'not_ok', note: 'Pump 4', updatedAt: '2026-12-12T14:00:00Z' });
+assert.strictEqual(again.note, 'Pump 4');
+assert.strictEqual(again.itemId, 'pumps-paper');
+var stale = fmt.mergeAnswer(again, { auditId: 'a', itemId: 'pumps-paper', note: 'old', updatedAt: '2026-12-12T13:00:00Z', photo1: 'https://drive.google.com/file/d/abc/view' });
+assert.strictEqual(stale.note, 'Pump 4');
+assert.strictEqual(stale.photo1, 'https://drive.google.com/file/d/abc/view');
+
+var text = fmt.summaryText({
+  store: 'Thomasville OutRun',
+  date: '2026-12-12',
+  startedAt: '2026-12-12T14:02:00Z',
+  finishedAt: '2026-12-12T15:42:00Z',
+  deadline: '10:00',
+  deadlineLabel: '10:00 AM'
+}, { ok: 40, issues: 1, fixed: 1 }, [{
+  section: '3. Pumps',
+  prompt: 'Receipt paper loaded in every pump (refill if low)',
+  result: 'fixed',
+  note: 'Pump 4 out of paper',
+  pumps: [4],
+  doors: []
+}]);
+assert.ok(text.indexOf('*Varsa Group · Store Audit*') === 0);
+assert.ok(text.indexOf('• OK: 40') !== -1);
+assert.ok(text.indexOf('• 3. Pumps — Receipt paper loaded in every pump (refill if low) (Fixed)') !== -1);
+assert.strictEqual(fmt.isConfiguredUrl(''), false);
+assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
+assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);
+
+var root = path.join(__dirname, '..', '..');
+var files = [];
+function walk(dir) {
+  fs.readdirSync(dir).forEach(function (name) {
+    var full = path.join(dir, name);
+    if (fs.statSync(full).isDirectory()) walk(full);
+    else if (/\.(js|css|html|gs|md|webmanifest)$/.test(name) && name !== 'audit.test.js' && name !== 'audit.browser.test.js') files.push(full);
+  });
+}
+['audit', 'audit-test', 'audit-shared'].forEach(function (dir) {
+  walk(path.join(root, 'manager-tools', dir));
+});
+var bad = /#(?:ff0000|f00\b|e11d48|dc2626|b91c1c|ef4444|c0392b)|\bred\b|Sunshine|Foodmart/i;
+files.forEach(function (file) {
+  var text = fs.readFileSync(file, 'utf8');
+  assert.ok(!bad.test(text), 'disallowed text in ' + file);
+});
+
+console.log('audit tests ok · Saturday OutRun questions: ' + outrun.length + ' · Chevron: ' + chevron.length);
