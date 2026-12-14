@@ -9,6 +9,7 @@
   env.mock = true;
 
   var mem = { audits: {}, answers: {}, review: {}, pin: '', saves: 0 };
+  var failReads = { action: '', left: 0 };
   var readyResolve;
   var ready = new Promise(function (resolve) { readyResolve = resolve; });
   var dbName = 'varsa-audit-mock-server-' + (env.id || 'app');
@@ -206,10 +207,17 @@
     var parts = String(ym || '').split('-');
     var year = Number(parts[0]);
     var month = Number(parts[1]);
+    if (!(year >= 2000) || !(month >= 1) || month > 12) {
+      var now = new Date();
+      year = now.getUTCFullYear();
+      month = now.getUTCMonth() + 1;
+    }
     var out = [];
     for (var i = 5; i >= 0; i--) {
-      var d = new Date(Date.UTC(year, month - 1 - i, 1));
-      out.push(d.toISOString().slice(0, 7));
+      var y = year;
+      var m = month - i;
+      while (m < 1) { m += 12; y -= 1; }
+      out.push(String(y) + '-' + (m < 10 ? '0' : '') + m);
     }
     return out;
   }
@@ -517,6 +525,11 @@
         return persist();
       });
     },
+    setFailReads: function (action, count) {
+      failReads.action = action;
+      failReads.left = count;
+      return Promise.resolve();
+    },
     setFailApprovalItems: function (count) {
       return ready.then(load).then(function () {
         mem.failApprovalItems = count;
@@ -536,7 +549,13 @@
       });
     },
     handle: function (payload) {
-      return ready.then(load).then(function () { return handleNow(payload); });
+      return ready.then(load).then(function () {
+        if (failReads.left > 0 && payload && payload.action === failReads.action) {
+          failReads.left -= 1;
+          return Promise.reject(new Error('offline'));
+        }
+        return handleNow(payload);
+      });
     },
     counts: function () {
       return {

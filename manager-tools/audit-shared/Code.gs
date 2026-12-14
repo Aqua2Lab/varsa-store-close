@@ -1224,11 +1224,18 @@ function recentMonthKeys_(ym) {
   var parts = String(ym || '').split('-');
   var year = Number(parts[0]);
   var month = Number(parts[1]);
+  if (!(year >= 2000) || !(month >= 1) || month > 12) {
+    var now = Utilities.formatDate(new Date(), 'America/Chicago', 'yyyy-MM').split('-');
+    year = Number(now[0]);
+    month = Number(now[1]);
+  }
   var out = [];
   var i;
   for (i = 5; i >= 0; i--) {
-    var d = new Date(Date.UTC(year, month - 1 - i, 1));
-    out.push(Utilities.formatDate(d, 'UTC', 'yyyy-MM'));
+    var y = year;
+    var m = month - i;
+    while (m < 1) { m += 12; y -= 1; }
+    out.push(String(y) + '-' + (m < 10 ? '0' : '') + m);
   }
   return out;
 }

@@ -229,11 +229,19 @@
     if (!status.online) return Promise.resolve({ ok: false, error: 'Offline' });
     params = params || {};
     params.action = action;
+    return readOnce(params).catch(function () {
+      return readOnce(params);
+    }).catch(function () {
+      return { ok: false, error: 'Offline' };
+    });
+  }
+
+  function readOnce(params) {
     if (root.AUDIT_MOCK) {
       var ready = root.AUDIT_MOCK.ready || Promise.resolve();
       return ready.then(function () { return root.AUDIT_MOCK.handle(params); });
     }
-    return jsonp(params).catch(function () { return { ok: false, error: 'Offline' }; });
+    return jsonp(params);
   }
 
   function start(env) {
