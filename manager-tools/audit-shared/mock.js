@@ -54,16 +54,24 @@
 
   function key(auditId, itemId) { return auditId + '|' + itemId; }
 
+  function reviewPinOk(pin) {
+    var entered = String(pin || '');
+    if (!entered) return false;
+    if (mem.pin && entered === String(mem.pin)) return true;
+    if (mem.managerPin && entered === String(mem.managerPin)) return true;
+    return false;
+  }
+
   function handleNow(payload) {
     payload = payload || {};
     if (payload.action === 'ping') return { ok: true, ready: true, app: 'Varsa Store Audit mock' };
     if (payload.action === 'carryover') return { ok: true, items: carryItems(payload.store) };
     if (payload.action === 'reviewAuth') {
-      if (!mem.pin || String(payload.pin || '') !== String(mem.pin)) return { ok: false, error: 'PIN required', pin: true };
+      if (!reviewPinOk(payload.pin)) return { ok: false, error: 'PIN required', pin: true };
       return { ok: true };
     }
     if (payload.action === 'reviewList' || payload.action === 'review') {
-      if (!mem.pin || String(payload.pin || '') !== String(mem.pin)) return { ok: false, error: 'PIN required', pin: true };
+      if (!reviewPinOk(payload.pin)) return { ok: false, error: 'PIN required', pin: true };
     }
     if (payload.action === 'reviewList') {
       return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date), approvals: approvalsNear(payload.date) };
