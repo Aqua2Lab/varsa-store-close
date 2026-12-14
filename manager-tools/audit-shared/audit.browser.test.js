@@ -527,8 +527,18 @@ async function approvalTour(browser, origin, errors) {
 
   await enterManagerPin(page, '2468');
   await page.waitForSelector('[data-screen="list"]');
-  await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
-  await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
+  var listText = await page.locator('#screen').innerText();
+  assert.ok(listText.indexOf('Step 1: Select the manager reviewer') !== -1);
+  assert.ok(listText.indexOf('Step 2: Pick an audit to review') !== -1);
+  assert.ok(listText.indexOf('Select a reviewer in Step 1 first') !== -1);
+  assert.ok(listText.indexOf('Varun Shah') !== -1);
+  assert.ok(listText.indexOf('Sanchari Shah') !== -1);
+  assert.ok((await page.locator('.audit-card[data-id="aud_sample1212ch"]').innerText()).indexOf('Review now') !== -1);
+  assert.strictEqual(await page.locator('.audit-list.waiting').count(), 1);
+  await page.click('.audit-card[data-id="aud_sample1212ch"] [data-act="open"]');
+  await page.waitForSelector('.who-sheet');
+  assert.ok((await page.locator('.who-sheet').innerText()).indexOf('Who is reviewing?') !== -1);
+  await page.click('[data-act="pick-reviewer"][data-name="Varun Shah"]');
   await page.waitForSelector('[data-item="outside-walk"]');
   var firstText = await page.locator('#screen').innerText();
   assert.ok(firstText.indexOf('Item 1 of 47') !== -1);
@@ -593,7 +603,8 @@ async function approvalTour(browser, origin, errors) {
 
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-screen="list"]');
-  await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Reviewing as Varun Shah') !== -1);
+  assert.strictEqual(await page.locator('.audit-list.waiting').count(), 0);
   await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
   await page.waitForSelector('[data-item="outside-trash-photo"]');
   assert.ok((await page.locator('#screen').innerText()).indexOf('Item 2 of 47') !== -1);
