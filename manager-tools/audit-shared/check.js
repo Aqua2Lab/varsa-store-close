@@ -6,8 +6,9 @@
   var icon = window.AuditIcons;
   var REASONS = ['Photo doesn\'t show it', 'Not actually done', 'Wrong item', 'Other'];
   var pinKey = (ENV.storage || 'audit') + ':manager-pin';
+  var reviewerKey = (ENV.storage || 'audit') + ':reviewer';
   var state = {
-    screen: 'pin', digits: '', pin: '', message: '', shake: false, fails: 0, lockedUntil: 0, retry: '',
+    screen: 'pin', digits: '', pin: '', message: '', shake: false, fails: 0, lockedUntil: 0, retry: '', pickFor: '', editingReviewer: false,
     reviewer: '', audits: [], approvals: [], remoteItems: [],
     audit: null, items: [], index: 0, approval: null, decisions: {}, urls: {},
     sheet: false, confirmAll: false, zoom: '', scored: null
@@ -246,27 +247,62 @@
     return 'In review · ' + done + '/' + (audit.total || audit.answered || '');
   }
 
-  function listHtml() {
-    var people = ['Varun', 'Sanchari'].map(function (name) {
-      var full = name === 'Varun' ? 'Varun Shah' : 'Sanchari Shah';
-      return '<button class="card store' + (state.reviewer === full ? ' on' : '') + '" type="button" data-act="reviewer" data-name="' + Fmt.esc(full) + '"><b>' + name + '</b></button>';
+  function actionLabel(audit) {
+    var approval = latestApproval(audit.id);
+    if (!approval) return 'Review now';
+    if (approval.status === 'complete' || approval.finishedAt) return 'View';
+    return 'Continue review';
+  }
+
+  function rememberReviewer(name) {
+    state.reviewer = name;
+    try { sessionStorage.setItem(reviewerKey, name); } catch (err) { /* the choice still applies on this screen */ }
+  }
+
+  function stepOne() {
+    var names = ['Varun Shah', 'Sanchari Shah'];
+    if (state.reviewer && !state.editingReviewer) {
+      return '<div class="step-card"><h2>Step 1: Select the manager reviewer</h2>' +
+        '<div class="reviewing-as">Reviewing as ' + Fmt.esc(state.reviewer) + ' · <button type="button" data-act="change-reviewer">Change</button></div></div>';
+    }
+    var buttons = names.map(function (full) {
+      var on = state.reviewer === full;
+      return '<button class="step-person' + (on ? ' on' : '') + '" type="button" data-act="reviewer" data-name="' + Fmt.esc(full) + '">' +
+        (on ? '<span aria-hidden="true">✓</span> ' : '') + Fmt.esc(full) + '</button>';
     }).join('');
+    return '<div class="step-card"><h2>Step 1: Select the manager reviewer</h2>' + buttons + '</div>';
+  }
+
+  function listHtml() {
+    var waiting = !state.reviewer;
     var cards = state.audits.map(function (audit) {
       var band = Fmt.scoreBand(audit.score === '' ? null : Number(audit.score));
-      return '<button class="card" type="button" data-act="open" data-id="' + Fmt.esc(audit.id) + '" style="display:block;width:100%;text-align:left;padding:14px;margin-bottom:10px">' +
+      return '<div class="card audit-card" data-act="open" data-id="' + Fmt.esc(audit.id) + '" style="padding:14px;margin-bottom:10px">' +
         '<div class="row-between"><b>' + Fmt.esc(audit.store.replace('Thomasville ', '')) + '</b><span class="small muted">' + Fmt.esc(Fmt.formatShort(audit.date)) + '</span></div>' +
         '<div class="small muted" style="margin-top:4px">Finished ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) +
         (audit.score !== '' && audit.score != null ? ' · Score ' + audit.score : '') + '</div>' +
         '<div class="small muted" style="margin-top:2px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>' +
-        '<div class="small" style="margin-top:6px;font-weight:800;color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + Fmt.esc(statusLine(audit)) + '</div></button>';
+        '<div class="small" style="margin-top:6px;font-weight:800;color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + Fmt.esc(statusLine(audit)) + '</div>' +
+        '<button class="btn navy" type="button" data-act="open" data-id="' + Fmt.esc(audit.id) + '" style="margin-top:10px;height:44px">' + Fmt.esc(actionLabel(audit)) + '</button></div>';
     }).join('');
     if (!state.audits.length) cards = '<div class="card" style="padding:14px">No finished audits yet.</div>';
     return '<div class="screen" data-screen="list"><h1 style="font-size:26px;margin:8px 0">Manager approval</h1>' +
       '<p class="muted">Review Jonathan\'s finished audit. Mark each item approved or not approved.</p>' +
       (state.message ? '<p class="pin-msg">' + Fmt.esc(state.message) + '</p>' : '') +
-      '<div class="label">Reviewer</div><div style="display:flex;gap:8px">' + people + '</div>' +
-      '<div class="label">Finished audits</div>' + cards +
-      '<a class="btn outline" style="margin-top:12px" href="cashiers.html">Cashier scores</a></div>';
+      stepOne() +
+      '<h2 class="step-two">Step 2: Pick an audit to review</h2>' +
+      (waiting ? '<p class="step-wait">Select a reviewer in Step 1 first</p>' : '') +
+      '<div class="audit-list' + (waiting ? ' waiting' : '') + '">' + cards + '</div>' +
+      '<a class="btn outline" style="margin-top:12px" href="cashiers.html">Cashier scores</a>' +
+      whoSheet() + '</div>';
+  }
+
+  function whoSheet() {
+    if (!state.pickFor) return '';
+    return '<div class="who-back" data-act="close-pick"></div><div class="who-sheet" role="dialog" aria-label="Who is reviewing?">' +
+      '<h2>Who is reviewing?</h2>' +
+      '<button class="btn navy" type="button" data-act="pick-reviewer" data-name="Varun Shah">Varun</button>' +
+      '<button class="btn navy" type="button" data-act="pick-reviewer" data-name="Sanchari Shah">Sanchari</button></div>';
   }
 
   function itemHtml() {
@@ -394,7 +430,7 @@
   }
 
   function openAudit(auditId) {
-    if (!state.reviewer) { state.message = 'Choose Varun or Sanchari first.'; paint(); return; }
+    if (!state.reviewer) { state.pickFor = auditId; state.message = ''; paint(); return; }
     AuditSync.read('approvalSource', { pin: state.pin, auditId: auditId }).then(function (res) {
       if (!res || !res.ok) { state.message = 'Could not open that audit.'; paint(); return; }
       state.audit = res.audit;
@@ -561,7 +597,18 @@
     if (!act) return;
     var action = act.getAttribute('data-act');
     if (action === 'retry') { retryPin(); return; }
-    if (action === 'reviewer') { state.reviewer = act.getAttribute('data-name'); paint(); return; }
+    if (action === 'change-reviewer') { state.editingReviewer = true; paint(); return; }
+    if (action === 'reviewer') { rememberReviewer(act.getAttribute('data-name')); state.editingReviewer = false; state.pickFor = ''; paint(); return; }
+    if (action === 'close-pick') { state.pickFor = ''; paint(); return; }
+    if (action === 'pick-reviewer') {
+      rememberReviewer(act.getAttribute('data-name'));
+      state.editingReviewer = false;
+      var chosenId = state.pickFor;
+      state.pickFor = '';
+      if (chosenId) openAudit(chosenId);
+      else paint();
+      return;
+    }
     if (action === 'open') { openAudit(act.getAttribute('data-id')); return; }
     if (action === 'approved') { approve(itemNow()).then(goNext, onSaveError); return; }
     if (action === 'not') { state.sheet = true; paint(); return; }
@@ -663,6 +710,9 @@
       $('screen').addEventListener('change', function (event) {
         if (event.target.id === 'cam' && event.target.files && event.target.files[0]) onFile(event.target.files[0]);
       });
+      var savedReviewer = '';
+      try { savedReviewer = sessionStorage.getItem(reviewerKey) || ''; } catch (err) { savedReviewer = ''; }
+      if (savedReviewer === 'Varun Shah' || savedReviewer === 'Sanchari Shah') state.reviewer = savedReviewer;
       var saved = sessionStorage.getItem(pinKey) || '';
       if (saved && AuditSync.getStatus().configured) {
         state.pin = saved;
