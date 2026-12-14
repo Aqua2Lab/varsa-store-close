@@ -130,8 +130,13 @@ function ping_() {
 }
 
 function pinOk_(data) {
-  var pin = props_().getProperty('REVIEW_PIN') || '';
-  return !!pin && String(data.pin || '') === String(pin);
+  var entered = String(data.pin || '');
+  if (!entered) return false;
+  var review = props_().getProperty('REVIEW_PIN') || '';
+  var manager = props_().getProperty('MANAGER_PIN') || '';
+  if (review && entered === String(review)) return true;
+  if (manager && entered === String(manager)) return true;
+  return false;
 }
 
 function managerPinOk_(data) {

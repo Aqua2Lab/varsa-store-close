@@ -4,6 +4,7 @@ var AUDIT_ASSETS = [
   'home.html',
   'index.html',
   'nav.js',
+  'hub.js',
   'review.html',
   'check.html',
   'myscores.html',

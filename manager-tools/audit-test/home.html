@@ -19,22 +19,19 @@
     <button class="navbtn" id="backBtn" type="button">‹ Back</button>
     <span class="brand">
       <span class="logo">V</span>
-      <b>Varsa Group · Store Audit TEST</b>
+      <b id="brandName">Varsa Group · Store Audit TEST</b>
     </span>
     <a class="navbtn" href="home.html">Home</a>
   </header>
-  <main class="screen" id="screen" data-screen="hub">
-    <h1 style="font-size:28px;margin:14px 0 0">Store audit</h1>
-    <p class="muted" style="margin:4px 0 0">One place to open each part of the audit.</p>
-    <nav class="hub-list" aria-label="Audit">
-      <a class="hub-tile" href="index.html"><span><b>Start store audit</b><span>Jonathan</span></span><span class="hub-go" aria-hidden="true">›</span></a>
-      <a class="hub-tile" href="review.html"><span><b>Review</b><span>Jonathan's audit review</span></span><span class="hub-go" aria-hidden="true">›</span></a>
-      <a class="hub-tile" href="check.html"><span><b>Manager approval</b><span>Varun and Sanchari</span></span><span class="hub-go" aria-hidden="true">›</span></a>
-      <a class="hub-tile" href="cashiers.html"><span><b>Cashier scores</b><span>Varun and Sanchari</span></span><span class="hub-go" aria-hidden="true">›</span></a>
-      <a class="hub-tile" href="myscores.html"><span><b>My scores</b><span>Jonathan</span></span><span class="hub-go" aria-hidden="true">›</span></a>
-    </nav>
-  </main>
+  <main id="screen"></main>
 </div>
+<script src="env.js"></script>
+<script src="../audit-shared/format.js"></script>
+<script src="../audit-shared/icons.js"></script>
+<script src="../audit-shared/db.js"></script>
+<script src="../audit-shared/sync.js"></script>
+<script src="../audit-shared/mock.js"></script>
+<script src="hub.js"></script>
 <script src="nav.js"></script>
 </body>
 </html>

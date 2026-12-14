@@ -891,22 +891,70 @@ async function hubTour(browser, origin, errors) {
   var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   var page = await context.newPage();
   watch(page, errors);
-  await page.goto(origin + '/manager-tools/audit-test/home.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('[data-screen="hub"]');
-  var tiles = await page.locator('.hub-tile').evaluateAll(function (nodes) {
-    return nodes.map(function (node) { return { text: node.innerText, href: node.getAttribute('href') }; });
+  await page.goto(origin + '/manager-tools/audit-test/home.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="role"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setJonathanPin('1357');
+    await AUDIT_MOCK.setManagerPin('2468');
+    await AUDIT_MOCK.setPin('4829');
   });
-  assert.deepStrictEqual(tiles.map(function (tile) { return tile.href; }), ['index.html', 'review.html', 'check.html', 'cashiers.html', 'myscores.html']);
-  assert.ok(tiles[0].text.indexOf('Start store audit') !== -1);
-  assert.ok(tiles[2].text.indexOf('Manager approval') !== -1);
-  await shot(page, 'audit-hub');
-  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Step 1: Select your role') !== -1);
+  await shot(page, 'audit-hub-role');
+  await page.click('[data-act="role"][data-role="jonathan"]');
   await page.waitForSelector('[data-screen="pin"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Step 2: Enter your PIN') !== -1);
+  await shot(page, 'audit-hub-pin');
+  for (var i = 0; i < 3; i++) await page.click('[data-key="1"]');
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'pin');
+  assert.strictEqual(await page.locator('.dot.f').count(), 3);
+  await page.click('[data-key="1"]');
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'checking');
+  await page.waitForFunction(function () {
+    return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
+  });
+  await enterDigits(page, '1357');
+  await page.waitForSelector('[data-screen="menu"][data-role="jonathan"]');
+  var jonathanTiles = await page.locator('.hub-tile').evaluateAll(function (nodes) {
+    return nodes.map(function (node) { return node.getAttribute('href'); });
+  });
+  assert.deepStrictEqual(jonathanTiles, ['index.html?mock=1', 'myscores.html?mock=1']);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Jonathan') !== -1);
+  await shot(page, 'audit-hub-jonathan');
+  await page.goto(origin + '/manager-tools/audit-test/myscores.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="daily"]');
+  await page.goto(origin + '/manager-tools/audit-test/home.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="menu"]');
+  await page.click('[data-act="switch"]');
+  await page.waitForSelector('[data-screen="role"]');
+  await page.click('[data-act="role"][data-role="management"]');
+  await page.waitForSelector('[data-screen="pin"]');
+  await enterDigits(page, '2468');
+  await page.waitForSelector('[data-screen="menu"][data-role="management"]');
+  var managementTiles = await page.locator('.hub-tile').evaluateAll(function (nodes) {
+    return nodes.map(function (node) { return node.getAttribute('href'); });
+  });
+  assert.deepStrictEqual(managementTiles, ['review.html?mock=1', 'check.html?mock=1', 'cashiers.html?mock=1']);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Management') !== -1);
+  await shot(page, 'audit-hub-management');
+  var keys = await page.evaluate(function () {
+    return {
+      role: sessionStorage.getItem('varsa-store-audit-test-v1-mock:hub-role'),
+      manager: sessionStorage.getItem('varsa-store-audit-test-v1-mock:manager-pin'),
+      review: sessionStorage.getItem('varsa-store-audit-test-v1-mock:review-pin'),
+      jonathan: sessionStorage.getItem('varsa-store-audit-test-v1-mock:jonathan-pin')
+    };
+  });
+  assert.strictEqual(keys.role, 'management');
+  assert.strictEqual(keys.manager, '2468');
+  assert.strictEqual(keys.review, '2468');
+  assert.strictEqual(keys.jonathan, null);
+  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="list"]');
   assert.strictEqual(await page.locator('.navbtn[href="home.html"]').innerText(), 'Home');
   assert.strictEqual(await page.locator('#backBtn').innerText(), '‹ Back');
   await shot(page, 'audit-hub-bar');
   await page.click('#backBtn');
-  await page.waitForSelector('[data-screen="hub"]');
+  await page.waitForSelector('[data-screen="menu"][data-role="management"]');
   await context.close();
 }
 

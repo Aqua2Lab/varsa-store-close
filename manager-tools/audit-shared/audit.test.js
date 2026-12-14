@@ -412,6 +412,9 @@ assert.ok(share.indexOf('Month average: 40') !== -1);
 assert.ok(share.indexOf('Thank you for your work. – Varsa Group') !== -1);
 
 var gs = fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8');
+var pinOkSrc = gs.slice(gs.indexOf('function pinOk_'), gs.indexOf('function managerPinOk_'));
+assert.ok(pinOkSrc.indexOf('REVIEW_PIN') !== -1);
+assert.ok(pinOkSrc.indexOf('MANAGER_PIN') !== -1);
 var recentSrc = gs.slice(gs.indexOf('function recentMonthKeys_'), gs.indexOf('function averageNumbers_'));
 var recentMonthKeys_ = new Function('Utilities', recentSrc + '\nreturn recentMonthKeys_;')({
   formatDate: function () { return '2026-12'; }
