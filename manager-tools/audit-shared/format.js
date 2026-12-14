@@ -1022,6 +1022,57 @@
     return prefix + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   }
 
+  function pinEntry(digits, key) {
+    var text = String(digits || '');
+    if (key === 'del') return { digits: text.slice(0, -1), submit: false };
+    if (key === 'ok') return { digits: text, submit: /^\d{4,6}$/.test(text) };
+    if (/^[0-9]$/.test(String(key || '')) && text.length < 6) text += String(key);
+    return { digits: text, submit: false };
+  }
+
+  function easyPin(pin) {
+    var text = String(pin || '');
+    if (!/^\d{4,6}$/.test(text)) return false;
+    if (/^(\d)\1+$/.test(text)) return true;
+    var up = true;
+    var down = true;
+    var i;
+    for (i = 1; i < text.length; i++) {
+      var diff = Number(text.charAt(i)) - Number(text.charAt(i - 1));
+      if (diff !== 1) up = false;
+      if (diff !== -1) down = false;
+    }
+    if (up || down) return true;
+    if (text.length % 2 === 0) {
+      var half = text.length / 2;
+      if (text.slice(0, half) === text.slice(half)) return true;
+    }
+    return false;
+  }
+
+  function pinProblem(pin, previous) {
+    var text = String(pin || '');
+    if (!/^\d{4,6}$/.test(text)) return 'Use 4 to 6 digits.';
+    if (previous && text === String(previous)) return 'Choose a different PIN from the one you use now.';
+    if (easyPin(text)) return 'Choose a PIN that isn\'t easy to guess.';
+    return '';
+  }
+
+  function pinPad(digits, backspace) {
+    var text = String(digits || '');
+    var dots = '';
+    var i;
+    for (i = 0; i < 6; i++) dots += '<div class="dot' + (i < text.length ? ' f' : '') + '"></div>';
+    var keys = '';
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) {
+      keys += '<button class="key" type="button" data-key="' + n + '">' + n + '</button>';
+    });
+    keys += '<button class="key go' + (text.length >= 4 ? '' : ' off') + '" type="button" data-key="ok" aria-label="Continue">Go</button>';
+    keys += '<button class="key" type="button" data-key="0">0</button>';
+    keys += '<button class="key ghost" type="button" data-key="del" aria-label="Delete">' + (backspace || '') + '</button>';
+    return { dots: dots, keys: keys };
+  }
+
   return {
     ctParts: ctParts,
     formatTime: formatTime,
@@ -1104,6 +1155,10 @@
     zoomMarkup: zoomMarkup,
     isConfiguredUrl: isConfiguredUrl,
     tempFlag: tempFlag,
-    uid: uid
+    uid: uid,
+    pinEntry: pinEntry,
+    easyPin: easyPin,
+    pinProblem: pinProblem,
+    pinPad: pinPad
   };
 });

@@ -1,4 +1,4 @@
-/* Role sign-in for the audit hub. Jonathan and Management each see only their pages. */
+/* Role sign-in for the audit hub. Jonathan and Management each choose their own PIN. */
 (function () {
   var ENV = window.AUDIT_ENV;
   var Fmt = window.AuditFormat;
@@ -6,8 +6,10 @@
   var prefix = (ENV.storage || 'audit');
   var roleKey = prefix + ':hub-role';
   var hubPinKey = prefix + ':hub-pin';
+  var LOCK_TEXT = 'Too many tries. Please wait 10 minutes and try again.';
   var state = {
-    screen: 'role', role: '', digits: '', pin: '', message: '', shake: false, retry: false
+    screen: 'role', role: '', digits: '', pin: '', message: '', shake: false, retry: false, locked: false,
+    active: 'next', fields: { current: '', next: '', again: '' }, temporaryPin: ''
   };
 
   function $(id) { return document.getElementById(id); }
@@ -50,9 +52,23 @@
     }
   }
 
+  function blankFields() {
+    state.fields = { current: '', next: '', again: '' };
+    state.active = 'next';
+    state.digits = '';
+    state.message = '';
+    state.shake = false;
+    state.retry = false;
+    state.locked = false;
+  }
+
   function paint() {
     var html = state.screen === 'checking' ? waitHtml()
       : state.screen === 'menu' ? menuHtml()
+      : state.screen === 'set' ? chooseHtml('set')
+      : state.screen === 'change' ? chooseHtml('change')
+      : state.screen === 'reset' ? resetHtml()
+      : state.screen === 'reveal' ? revealHtml()
       : state.screen === 'pin' ? pinHtml()
       : roleHtml();
     $('screen').innerHTML = html;
@@ -73,24 +89,60 @@
       '</div></div>';
   }
 
+  function pinMessage() {
+    if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
+    return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
   function pinHtml() {
-    var dots = '';
-    for (var i = 0; i < 4; i++) dots += '<div class="dot' + (i < state.digits.length ? ' f' : '') + '"></div>';
-    var keys = '';
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) {
-      keys += '<button class="key" type="button" data-key="' + n + '">' + n + '</button>';
-    });
-    keys += '<span></span><button class="key" type="button" data-key="0">0</button>' +
-      '<button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
-    var msg = state.retry
-      ? '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>'
-      : '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
-    return '<div class="screen" data-screen="pin" style="align-items:center">' +
+    var pad = Fmt.pinPad(state.digits, icon('backspace'));
+    return '<div class="screen" data-screen="pin" data-locked="' + (state.locked ? '1' : '0') + '" style="align-items:center">' +
       '<div class="step-card" style="width:100%"><h2>Step 1: Select your role</h2>' +
       roleButton('jonathan', 'Jonathan') + roleButton('management', 'Management') + '</div>' +
       '<h2 class="step-two">Step 2: Enter your PIN</h2>' +
-      '<div class="dots">' + dots + '</div>' + msg +
-      '<div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div></div>';
+      '<div class="dots">' + pad.dots + '</div>' + pinMessage() +
+      '<div class="pad' + (state.shake ? ' shake' : '') + '">' + pad.keys + '</div></div>';
+  }
+
+  function row(name, label) {
+    var pad = Fmt.pinPad(state.fields[name] || '', '');
+    return '<button class="pin-row' + (state.active === name ? ' on' : '') + '" type="button" data-act="field" data-field="' + name + '">' +
+      '<b>' + label + '</b><div class="dots">' + pad.dots + '</div></button>';
+  }
+
+  function chooseHtml(kind) {
+    var set = kind === 'set';
+    var title = set ? 'Set your PIN' : 'Change PIN';
+    var note = set
+      ? 'Choose 4 to 6 digits. You will use this next time.'
+      : 'Enter your current PIN, then a new one.';
+    var rows = (set ? '' : row('current', 'Current PIN')) + row('next', 'New PIN') + row('again', 'Enter it again');
+    var pad = Fmt.pinPad(state.fields[state.active] || '', icon('backspace'));
+    return '<div class="screen" data-screen="' + kind + '">' +
+      '<h1 style="font-size:28px;margin:8px 0 0">' + title + '</h1>' +
+      '<p class="muted">' + note + '</p>' +
+      '<div class="pin-rows">' + rows + '</div>' +
+      pinMessage() +
+      '<div class="pad compact' + (state.shake ? ' shake' : '') + '">' + pad.keys + '</div>' +
+      '<button class="btn outline" type="button" data-act="cancel-pin" style="margin-top:12px">Cancel</button></div>';
+  }
+
+  function resetHtml() {
+    var pad = Fmt.pinPad(state.digits, icon('backspace'));
+    return '<div class="screen" data-screen="reset" style="align-items:center">' +
+      '<h1 style="font-size:26px;margin:8px 0 0">Reset Jonathan\'s PIN</h1>' +
+      '<p class="muted" style="text-align:center">Enter the management PIN to create a temporary PIN for Jonathan.</p>' +
+      '<div class="dots">' + pad.dots + '</div>' + pinMessage() +
+      '<div class="pad compact' + (state.shake ? ' shake' : '') + '">' + pad.keys + '</div>' +
+      '<button class="btn outline" type="button" data-act="cancel-pin" style="margin-top:12px">Cancel</button></div>';
+  }
+
+  function revealHtml() {
+    return '<div class="screen" data-screen="reveal">' +
+      '<h1 style="font-size:26px;margin:8px 0 0">Jonathan\'s temporary PIN</h1>' +
+      '<p class="muted">Shown once. He uses this the next time he signs in, then chooses his own PIN.</p>' +
+      '<div class="temp-pin" data-temp="' + Fmt.esc(state.temporaryPin) + '">' + Fmt.esc(state.temporaryPin) + '</div>' +
+      '<button class="btn navy" type="button" data-act="done-reset">Done</button></div>';
   }
 
   function waitHtml() {
@@ -101,15 +153,22 @@
     return '<a class="hub-tile" href="' + pageHref(file) + '"><span><b>' + title + '</b><span>' + sub + '</span></span><span class="hub-go" aria-hidden="true">›</span></a>';
   }
 
+  function actionTile(act, title, sub) {
+    return '<button class="hub-tile" type="button" data-act="' + act + '"><span><b>' + title + '</b><span>' + sub + '</span></span><span class="hub-go" aria-hidden="true">›</span></button>';
+  }
+
   function menuHtml() {
     var management = state.role === 'management';
     var who = management ? 'Management' : 'Jonathan';
     var tiles = management
       ? tile('review.html', 'Review', "Jonathan's audit review") +
         tile('check.html', 'Manager approval', 'Varun and Sanchari') +
-        tile('cashiers.html', 'Cashier scores', 'Varun and Sanchari')
+        tile('cashiers.html', 'Cashier scores', 'Varun and Sanchari') +
+        actionTile('change-pin', 'Change PIN', 'Choose a new management PIN') +
+        actionTile('reset-jonathan', 'Reset Jonathan\'s PIN', 'Give him a temporary PIN')
       : tile('index.html', 'Start store audit', 'Jonathan') +
-        tile('myscores.html', 'My scores', 'Jonathan');
+        tile('myscores.html', 'My scores', 'Jonathan') +
+        actionTile('change-pin', 'Change PIN', 'Choose a new PIN');
     return '<div class="screen" data-screen="menu" data-role="' + state.role + '">' +
       '<h1 style="font-size:28px;margin:14px 0 0">Store audit</h1>' +
       '<div class="reviewing-as">Signed in as ' + who + ' · <button type="button" data-act="switch">Switch role</button></div>' +
@@ -117,61 +176,66 @@
   }
 
   function markPin() {
-    var dots = document.querySelectorAll('#screen .dot');
-    if (state.screen !== 'pin' || dots.length !== 4) return false;
-    for (var i = 0; i < 4; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
+    var dots = document.querySelectorAll('#screen .dots .dot');
+    if ((state.screen !== 'pin' && state.screen !== 'reset') || dots.length !== 6) return false;
+    for (var i = 0; i < 6; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
     var msg = document.querySelector('#screen .pin-msg');
     if (msg && !state.retry) msg.textContent = state.message || '';
+    var go = document.querySelector('#screen [data-key="ok"]');
+    if (go) go.className = state.digits.length >= 4 ? 'key go' : 'key go off';
     var pad = document.querySelector('#screen .pad');
-    if (pad) pad.className = 'pad' + (state.shake ? ' shake' : '');
+    if (pad) pad.className = (state.screen === 'reset' ? 'pad compact' : 'pad') + (state.shake ? ' shake' : '');
     return true;
   }
 
-  function press(key) {
-    if (state.screen === 'checking') return;
-    var wasRetry = state.retry;
-    state.retry = false;
-    if (key === 'del') state.digits = state.digits.slice(0, -1);
-    else if (state.digits.length < 4) state.digits += key;
-    state.shake = false;
-    state.message = '';
-    if (state.digits.length === 4) {
-      state.pin = state.digits;
-      state.screen = 'checking';
-      paint();
-      var pin = state.pin;
-      var role = state.role;
-      setTimeout(function () { auth(role, pin); }, 0);
-      return;
-    }
-    if (wasRetry || !markPin()) paint();
+  function markRows() {
+    var rows = document.querySelectorAll('#screen .pin-row');
+    if (!rows.length) return false;
+    rows.forEach(function (row) {
+      var name = row.getAttribute('data-field');
+      var digits = state.fields[name] || '';
+      row.className = 'pin-row' + (name === state.active ? ' on' : '');
+      var dots = row.querySelectorAll('.dot');
+      for (var i = 0; i < dots.length; i++) dots[i].className = 'dot' + (i < digits.length ? ' f' : '');
+    });
+    var go = document.querySelector('#screen [data-key="ok"]');
+    if (go) go.className = (state.fields[state.active] || '').length >= 4 ? 'key go' : 'key go off';
+    var msg = document.querySelector('#screen .pin-msg');
+    if (msg && !state.retry) msg.textContent = state.message || '';
+    return true;
   }
 
-  function wrongPin() {
+  function showLock(message) {
+    state.locked = true;
     state.digits = '';
-    state.pin = '';
     state.retry = false;
-    state.shake = true;
-    state.screen = 'pin';
-    state.message = 'That PIN is not right.';
-    paint();
-  }
-
-  function keepPin() {
-    state.retry = true;
     state.shake = false;
-    state.message = '';
+    state.message = message || LOCK_TEXT;
     state.screen = 'pin';
-    state.digits = state.pin || state.digits;
     paint();
   }
 
   function auth(role, pin) {
     var action = role === 'jonathan' ? 'myScoresAuth' : 'checkAuth';
     AuditSync.read(action, { pin: pin }).then(function (res) {
+      if (res && res.locked) { showLock(res.error); return; }
       if (!res || !res.ok) {
-        if (res && res.pin) wrongPin();
-        else keepPin();
+        if (res && res.pin) {
+          state.digits = '';
+          state.pin = '';
+          state.retry = false;
+          state.shake = true;
+          state.screen = 'pin';
+          state.message = 'That PIN is not right.';
+          paint();
+        } else {
+          state.retry = true;
+          state.shake = false;
+          state.message = '';
+          state.screen = 'pin';
+          state.digits = pin;
+          paint();
+        }
         return;
       }
       state.role = role;
@@ -179,25 +243,154 @@
       state.digits = '';
       state.message = '';
       state.retry = false;
-      state.screen = 'menu';
+      state.locked = false;
+      if (res.mustSetPin) {
+        blankFields();
+        state.pin = pin;
+        state.role = role;
+        state.active = 'next';
+        state.screen = 'set';
+        paint();
+        return;
+      }
       saveSession(role, pin);
+      state.screen = 'menu';
+      paint();
+    });
+  }
+
+  function submitFields() {
+    var set = state.screen === 'set';
+    var current = set ? state.pin : state.fields.current;
+    var problem = Fmt.pinProblem(state.fields.next, current);
+    if (!set && state.fields.current.length < 4) {
+      state.message = 'Enter your current PIN.';
+      state.active = 'current';
+      paint();
+      return;
+    }
+    if (problem) {
+      state.message = problem;
+      state.shake = true;
+      state.active = 'next';
+      state.fields.next = '';
+      state.fields.again = '';
+      paint();
+      return;
+    }
+    if (state.fields.next !== state.fields.again) {
+      state.message = 'Those PINs don\'t match.';
+      state.shake = true;
+      state.active = 'again';
+      state.fields.again = '';
+      paint();
+      return;
+    }
+    state.screen = 'checking';
+    state.message = '';
+    paint();
+    var body = set
+      ? { action: 'pinSet', role: state.role, pin: state.pin, newPin: state.fields.next, confirm: state.fields.again }
+      : { action: 'pinChange', role: state.role, currentPin: state.fields.current, newPin: state.fields.next, confirm: state.fields.again };
+    var nextPin = state.fields.next;
+    AuditSync.post(body).then(function (res) {
+      if (res && res.locked) { showLock(res.error); return; }
+      if (!res || !res.ok) {
+        state.screen = set ? 'set' : 'change';
+        state.message = (res && res.error) || 'Couldn\'t save that PIN. Try again.';
+        state.shake = true;
+        paint();
+        return;
+      }
+      state.pin = nextPin;
+      saveSession(state.role, nextPin);
+      blankFields();
+      state.screen = 'menu';
+      paint();
+    });
+  }
+
+  function advanceField() {
+    var order = state.screen === 'set' ? ['next', 'again'] : ['current', 'next', 'again'];
+    var at = order.indexOf(state.active);
+    if (at < order.length - 1) {
+      state.active = order[at + 1];
+      if (!markRows()) paint();
+      return;
+    }
+    submitFields();
+  }
+
+  function pressField(key) {
+    var next = Fmt.pinEntry(state.fields[state.active], key);
+    state.fields[state.active] = next.digits;
+    state.message = '';
+    state.shake = false;
+    if (next.submit) { advanceField(); return; }
+    if (!markRows()) paint();
+  }
+
+  function pressSingle(key, mode) {
+    if (state.locked) return;
+    var next = Fmt.pinEntry(state.digits, key);
+    state.digits = next.digits;
+    state.message = state.retry ? state.message : '';
+    state.retry = false;
+    state.shake = false;
+    if (!next.submit) {
+      if (!markPin()) paint();
+      return;
+    }
+    var pin = state.digits;
+    state.screen = 'checking';
+    paint();
+    setTimeout(function () {
+      if (mode === 'reset') resetJonathan(pin);
+      else auth(state.role, pin);
+    }, 0);
+  }
+
+  function resetJonathan(pin) {
+    AuditSync.post({ action: 'pinResetJonathan', pin: pin }).then(function (res) {
+      if (res && res.locked) { showLock(res.error); return; }
+      if (!res || !res.ok) {
+        state.screen = 'reset';
+        state.digits = '';
+        state.shake = true;
+        state.message = (res && (res.locked ? res.error : res.pin ? 'That PIN is not right.' : res.error)) || 'That PIN is not right.';
+        paint();
+        return;
+      }
+      state.temporaryPin = res.temporaryPin || '';
+      state.digits = '';
+      state.message = '';
+      state.screen = 'reveal';
       paint();
     });
   }
 
   function onClick(event) {
     var key = event.target.closest('[data-key]');
-    if (key && state.screen === 'pin') { press(key.getAttribute('data-key')); return; }
+    if (key && (state.screen === 'pin' || state.screen === 'reset')) {
+      pressSingle(key.getAttribute('data-key'), state.screen === 'reset' ? 'reset' : 'sign');
+      return;
+    }
+    if (key && (state.screen === 'set' || state.screen === 'change')) {
+      pressField(key.getAttribute('data-key'));
+      return;
+    }
     var act = event.target.closest('[data-act]');
     if (!act) return;
     var action = act.getAttribute('data-act');
+    if (action === 'field') {
+      state.active = act.getAttribute('data-field');
+      state.message = '';
+      if (!markRows()) paint();
+      return;
+    }
     if (action === 'role') {
       state.role = act.getAttribute('data-role');
-      state.digits = '';
-      state.pin = '';
-      state.message = '';
-      state.retry = false;
-      state.shake = false;
+      blankFields();
       state.screen = 'pin';
       paint();
       return;
@@ -211,13 +404,32 @@
       setTimeout(function () { auth(role, pin); }, 0);
       return;
     }
+    if (action === 'change-pin') {
+      blankFields();
+      state.active = 'current';
+      state.screen = 'change';
+      paint();
+      return;
+    }
+    if (action === 'reset-jonathan') {
+      blankFields();
+      state.digits = '';
+      state.screen = 'reset';
+      paint();
+      return;
+    }
+    if (action === 'cancel-pin' || action === 'done-reset') {
+      state.temporaryPin = '';
+      state.message = '';
+      state.screen = 'menu';
+      paint();
+      return;
+    }
     if (action === 'switch') {
       clearSession();
+      blankFields();
       state.role = '';
       state.pin = '';
-      state.digits = '';
-      state.message = '';
-      state.retry = false;
       state.screen = 'role';
       paint();
     }

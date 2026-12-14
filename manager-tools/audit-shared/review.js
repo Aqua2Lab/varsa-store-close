@@ -90,10 +90,12 @@
 
   function markPin() {
     var dots = document.querySelectorAll('#screen .dot');
-    if (state.screen !== 'pin' || dots.length !== 4) return false;
-    for (var i = 0; i < 4; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
+    if (state.screen !== 'pin' || dots.length !== 6) return false;
+    for (var i = 0; i < 6; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
     var msg = document.querySelector('#screen .pin-msg');
     if (msg) msg.textContent = state.message || '';
+    var go = document.querySelector('#screen [data-key="ok"]');
+    if (go) go.className = state.digits.length >= 4 ? 'key go' : 'key go off';
     var pad = document.querySelector('#screen .pad');
     if (pad) pad.className = 'pad' + (state.shake ? ' shake' : '');
     return true;
@@ -107,24 +109,43 @@
         '<p class="muted" style="margin-top:10px">Not connected yet. Review opens once the sheet is connected.</p>' +
         '<div class="stack-bottom"><a class="back-link" href="index.html">‹ Back to audit</a></div></div>';
     }
-    var dots = '';
-    for (var i = 0; i < 4; i++) dots += '<div class="dot' + (i < state.digits.length ? ' f' : '') + '"></div>';
-    var keys = '';
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) {
-      keys += '<button class="key" type="button" data-key="' + n + '">' + n + '</button>';
-    });
-    keys += '<span></span><button class="key" type="button" data-key="0">0</button>' +
-      '<button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
+    var pad = Fmt.pinPad(state.digits, icon('backspace'));
     return '<div class="screen" data-screen="pin" style="align-items:center"><div class="lock">' + icon('lock') + '</div>' +
-      '<div class="pin-title">Manager review</div><div class="muted" style="font-size:15px;margin-top:6px;text-align:center">Enter your 4-digit PIN to review<br>today\'s audits</div>' +
-      '<div class="dots">' + dots + '</div>' + pinMessage() +
-      '<div class="pad' + (state.shake ? ' shake' : '') + '" id="pad">' + keys + '</div>' +
+      '<div class="pin-title">Manager review</div><div class="muted" style="font-size:15px;margin-top:6px;text-align:center">Enter your PIN to review<br>today\'s audits</div>' +
+      '<div class="dots">' + pad.dots + '</div>' + pinMessage() +
+      '<div class="pad' + (state.shake ? ' shake' : '') + '" id="pad">' + pad.keys + '</div>' +
       '<div class="stack-bottom"><a class="back-link" href="index.html">‹ Back to audit</a></div></div>';
   }
 
   function pinMessage() {
     if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
     return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
+  function holdPin(res) {
+    if (res && res.locked) {
+      state.fails = 0;
+      state.lockedUntil = 0;
+      state.digits = '';
+      state.pin = '';
+      state.retry = '';
+      state.shake = false;
+      state.screen = 'pin';
+      state.message = res.error || 'Too many tries. Please wait 10 minutes and try again.';
+      paint();
+      return true;
+    }
+    if (res && res.mustSetPin) {
+      state.digits = '';
+      state.pin = '';
+      state.retry = '';
+      state.shake = false;
+      state.screen = 'pin';
+      state.message = 'Set your PIN on the home screen first.';
+      paint();
+      return true;
+    }
+    return false;
   }
 
   function wrongPin() {
@@ -389,11 +410,11 @@
     if (state.screen === 'checking' || Date.now() < state.lockedUntil) return;
     var wasRetry = !!state.retry;
     state.retry = '';
-    if (key === 'del') state.digits = state.digits.slice(0, -1);
-    else if (state.digits.length < 4) state.digits += key;
+    var next = Fmt.pinEntry(state.digits, key);
+    state.digits = next.digits;
     state.shake = false;
     state.message = '';
-    if (state.digits.length === 4) {
+    if (next.submit) {
       state.pin = state.digits;
       state.screen = 'checking';
       paint();
@@ -406,6 +427,7 @@
 
   function authReview(pin) {
     AuditSync.read('reviewAuth', { pin: pin }).then(function (res) {
+      if (holdPin(res)) return;
       if (!res || !res.ok) {
         if (res && res.pin) wrongPin();
         else keepPin('auth');
@@ -420,6 +442,7 @@
 
   function loadReview() {
     AuditSync.read('reviewList', { pin: state.pin, date: state.date }).then(function (res) {
+      if (holdPin(res)) return;
       if (!res || !res.ok) {
         if (res && res.pin) wrongPin();
         else keepPin('list');

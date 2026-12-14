@@ -92,6 +92,19 @@ assert.strictEqual(noon.date, '2026-12-12');
 assert.strictEqual(noon.weekday, 6);
 assert.strictEqual(noon.hour, '18');
 assert.strictEqual(fmt.greeting(new Date('2026-12-13T00:43:00Z')), 'Good evening');
+assert.strictEqual(fmt.pinProblem('123'), 'Use 4 to 6 digits.');
+assert.strictEqual(fmt.pinProblem('0000'), 'Choose a PIN that isn\'t easy to guess.');
+assert.strictEqual(fmt.pinProblem('1111'), 'Choose a PIN that isn\'t easy to guess.');
+assert.strictEqual(fmt.pinProblem('1234'), 'Choose a PIN that isn\'t easy to guess.');
+assert.strictEqual(fmt.pinProblem('4321'), 'Choose a PIN that isn\'t easy to guess.');
+assert.strictEqual(fmt.pinProblem('123456'), 'Choose a PIN that isn\'t easy to guess.');
+assert.strictEqual(fmt.pinProblem('1212'), 'Choose a PIN that isn\'t easy to guess.');
+assert.strictEqual(fmt.pinProblem('7391', '7391'), 'Choose a different PIN from the one you use now.');
+assert.strictEqual(fmt.pinProblem('7391', '1357'), '');
+assert.strictEqual(fmt.pinEntry('739', '1').submit, false);
+assert.strictEqual(fmt.pinEntry('7391', 'ok').submit, true);
+assert.strictEqual(fmt.pinEntry('73915', '6').digits, '739156');
+assert.strictEqual(fmt.pinEntry('739156', '7').digits, '739156');
 
 assert.strictEqual(fmt.chicagoDay('2026-12-13'), '2026-12-13');
 assert.strictEqual(fmt.weekdayShort('2026-12-13'), 'Su');
@@ -447,9 +460,13 @@ assert.ok(share.indexOf('Month average: 40') !== -1);
 assert.ok(share.indexOf('Thank you for your work. – Varsa Group') !== -1);
 
 var gs = fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8');
-var pinOkSrc = gs.slice(gs.indexOf('function pinOk_'), gs.indexOf('function managerPinOk_'));
-assert.ok(pinOkSrc.indexOf('REVIEW_PIN') !== -1);
-assert.ok(pinOkSrc.indexOf('MANAGER_PIN') !== -1);
+var gateSrc = gs.slice(gs.indexOf('function gatePin_'), gs.indexOf('function authOk_'));
+assert.ok(gateSrc.indexOf('REVIEW_PIN') !== -1);
+assert.ok(gateSrc.indexOf('matchRolePin_') !== -1);
+assert.ok(gs.indexOf('PIN_HASH_JONATHAN') !== -1);
+assert.ok(gs.indexOf('PIN_HASH_MANAGEMENT') !== -1);
+assert.ok(gs.indexOf('PIN_SET_JONATHAN') !== -1);
+assert.ok(gs.indexOf('function pinResetJonathan_') !== -1);
 var recentSrc = gs.slice(gs.indexOf('function recentMonthKeys_'), gs.indexOf('function averageNumbers_'));
 var recentMonthKeys_ = new Function('Utilities', recentSrc + '\nreturn recentMonthKeys_;')({
   formatDate: function () { return '2026-12'; }

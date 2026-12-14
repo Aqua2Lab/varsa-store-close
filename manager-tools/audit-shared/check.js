@@ -213,10 +213,12 @@
 
   function markPin() {
     var dots = document.querySelectorAll('#screen .dot');
-    if (state.screen !== 'pin' || dots.length !== 4) return false;
-    for (var i = 0; i < 4; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
+    if (state.screen !== 'pin' || dots.length !== 6) return false;
+    for (var i = 0; i < 6; i++) dots[i].className = 'dot' + (i < state.digits.length ? ' f' : '');
     var msg = document.querySelector('#screen .pin-msg');
     if (msg) msg.textContent = state.message || '';
+    var go = document.querySelector('#screen [data-key="ok"]');
+    if (go) go.className = state.digits.length >= 4 ? 'key go' : 'key go off';
     var pad = document.querySelector('#screen .pad');
     if (pad) pad.className = 'pad' + (state.shake ? ' shake' : '');
     return true;
@@ -226,20 +228,40 @@
     if (!AuditSync.getStatus().configured) {
       return '<div class="screen" data-screen="pin"><div class="pin-title">Manager approval</div><p class="muted">Not connected yet.</p></div>';
     }
-    var dots = '';
-    for (var i = 0; i < 4; i++) dots += '<div class="dot' + (i < state.digits.length ? ' f' : '') + '"></div>';
-    var keys = '';
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(function (n) { keys += '<button class="key" type="button" data-key="' + n + '">' + n + '</button>'; });
-    keys += '<span></span><button class="key" type="button" data-key="0">0</button><button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
+    var pad = Fmt.pinPad(state.digits, icon('backspace'));
     return '<div class="screen" data-screen="pin" style="align-items:center"><div class="lock">' + icon('lock') + '</div>' +
-      '<div class="pin-title">Manager approval</div><p class="muted" style="text-align:center">Enter the manager PIN<br>Varun and Sanchari</p><div class="dots">' + dots + '</div>' +
-      pinMessage() + '<div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
+      '<div class="pin-title">Manager approval</div><p class="muted" style="text-align:center">Enter the management PIN</p><div class="dots">' + pad.dots + '</div>' +
+      pinMessage() + '<div class="pad' + (state.shake ? ' shake' : '') + '">' + pad.keys + '</div>' +
       '<a class="back-link" href="review.html">‹ Back to review</a></div>';
   }
 
   function pinMessage() {
     if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
     return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
+  function holdPin(res) {
+    if (res && res.locked) {
+      state.digits = '';
+      state.pin = '';
+      state.retry = '';
+      state.shake = false;
+      state.screen = 'pin';
+      state.message = res.error || 'Too many tries. Please wait 10 minutes and try again.';
+      paint();
+      return true;
+    }
+    if (res && res.mustSetPin) {
+      state.digits = '';
+      state.pin = '';
+      state.retry = '';
+      state.shake = false;
+      state.screen = 'pin';
+      state.message = 'Set your PIN on the home screen first.';
+      paint();
+      return true;
+    }
+    return false;
   }
 
   function wrongPin() {
@@ -663,9 +685,9 @@
       var wasRetry = !!state.retry;
       state.retry = '';
       if (Date.now() < state.lockedUntil) return;
-      if (keyName === 'del') state.digits = state.digits.slice(0, -1);
-      else if (state.digits.length < 4) state.digits += keyName;
-      if (state.digits.length === 4) {
+      var next = Fmt.pinEntry(state.digits, keyName);
+      state.digits = next.digits;
+      if (next.submit) {
         state.pin = state.digits;
         state.screen = 'checking';
         paint();
@@ -744,6 +766,7 @@
 
   function authManager(pin) {
     AuditSync.read('checkAuth', { pin: pin }).then(function (res) {
+      if (holdPin(res)) return;
       if (!res || !res.ok) {
         if (res && res.pin) wrongPin();
         else keepPin('auth');
@@ -760,6 +783,7 @@
 
   function loadApprovals() {
     AuditSync.read('approvalList', { pin: state.pin }).then(function (list) {
+      if (holdPin(list)) return;
       if (!list || !list.ok) {
         if (list && list.pin) wrongPin();
         else keepPin('list');

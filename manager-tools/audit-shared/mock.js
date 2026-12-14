@@ -35,6 +35,10 @@
           if (!mem.approvalItems) mem.approvalItems = {};
           if (!mem.acks) mem.acks = {};
           if (!mem.saves) mem.saves = 0;
+          if (!mem.pinFails) mem.pinFails = {};
+          if (!mem.pinLock) mem.pinLock = {};
+          if (mem.jonathanSet == null) mem.jonathanSet = true;
+          if (mem.managerSet == null) mem.managerSet = true;
           resolve();
         };
         req.onerror = function () { reject(req.error); };
@@ -62,79 +66,215 @@
     return false;
   }
 
+  var LOCK_MESSAGE = 'Too many tries. Please wait 10 minutes and try again.';
+
+  function acceptPin(role, pin, allowReview) {
+    if (!mem.pinFails) mem.pinFails = {};
+    if (!mem.pinLock) mem.pinLock = {};
+    var until = Number(mem.pinLock[role] || 0);
+    if (until && Date.now() < until) return Promise.resolve({ ok: false, locked: true, error: LOCK_MESSAGE });
+    var entered = String(pin || '');
+    if (!entered) return Promise.resolve({ ok: false, error: 'PIN required', pin: true });
+    var ok = false;
+    var temporary = false;
+    if (allowReview && mem.pin && entered === String(mem.pin)) ok = true;
+    else {
+      var expected = role === 'jonathan' ? mem.jonathanPin : mem.managerPin;
+      var setFlag = role === 'jonathan' ? mem.jonathanSet : mem.managerSet;
+      if (expected && entered === String(expected)) {
+        ok = true;
+        temporary = !setFlag;
+      }
+    }
+    if (!ok) {
+      mem.pinFails[role] = Number(mem.pinFails[role] || 0) + 1;
+      var locked = mem.pinFails[role] >= 5;
+      if (locked) {
+        mem.pinLock[role] = Date.now() + 10 * 60 * 1000;
+        mem.pinFails[role] = 0;
+      }
+      return persist().then(function () {
+        if (locked) return { ok: false, locked: true, error: LOCK_MESSAGE };
+        return { ok: false, error: 'PIN required', pin: true };
+      });
+    }
+    var hadFail = Number(mem.pinFails[role] || 0) > 0;
+    mem.pinFails[role] = 0;
+    var result = { ok: true, mustSetPin: temporary };
+    if (!hadFail) return Promise.resolve(result);
+    return persist().then(function () { return result; });
+  }
+
+  function continuePin(role, pin, allowReview, allowTemporary) {
+    return acceptPin(role, pin, allowReview).then(function (gate) {
+      if (!gate.ok) return gate;
+      if (gate.mustSetPin && !allowTemporary) return { ok: false, mustSetPin: true, error: 'Set your PIN on the home screen first.' };
+      return gate;
+    });
+  }
+
+  function randomTemp() {
+    var pin = String(1000 + Math.floor(Math.random() * 9000));
+    if (root.AuditFormat.easyPin(pin)) return randomTemp();
+    return pin;
+  }
+
+  function pinAdmin(payload) {
+    if (payload.action === 'pinResetJonathan') {
+      return acceptPin('management', payload.pin, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        if (gate.mustSetPin) return { ok: false, error: 'Set your management PIN first.' };
+        var temp = mem.forceTemp || randomTemp();
+        mem.jonathanPin = temp;
+        mem.jonathanSet = false;
+        mem.forceTemp = '';
+        if (!mem.pinLock) mem.pinLock = {};
+        if (!mem.pinFails) mem.pinFails = {};
+        mem.pinLock.jonathan = 0;
+        mem.pinFails.jonathan = 0;
+        return persist().then(function () { return { ok: true, temporaryPin: temp }; });
+      });
+    }
+    var role = payload.role === 'jonathan' ? 'jonathan' : payload.role === 'management' ? 'management' : '';
+    if (!role) return Promise.resolve({ ok: false, error: 'Missing role' });
+    var current = payload.action === 'pinChange' ? payload.currentPin : payload.pin;
+    return acceptPin(role, current, false).then(function (gate) {
+      if (!gate.ok) return gate;
+      var problem = root.AuditFormat.pinProblem(payload.newPin, current);
+      if (problem) return { ok: false, error: problem };
+      if (String(payload.newPin || '') !== String(payload.confirm || '')) return { ok: false, error: 'Those PINs don\'t match.' };
+      if (role === 'jonathan') {
+        mem.jonathanPin = String(payload.newPin);
+        mem.jonathanSet = true;
+      } else {
+        mem.managerPin = String(payload.newPin);
+        mem.managerSet = true;
+      }
+      return persist().then(function () { return { ok: true }; });
+    });
+  }
+
   function handleNow(payload) {
     payload = payload || {};
     if (payload.action === 'ping') return { ok: true, ready: true, app: 'Varsa Store Audit mock' };
     if (payload.action === 'carryover') return { ok: true, items: carryItems(payload.store) };
+    if (payload.action === 'pinSet' || payload.action === 'pinChange' || payload.action === 'pinResetJonathan') return pinAdmin(payload);
     if (payload.action === 'reviewAuth') {
-      if (!reviewPinOk(payload.pin)) return { ok: false, error: 'PIN required', pin: true };
-      return { ok: true };
-    }
-    if (payload.action === 'reviewList' || payload.action === 'review') {
-      if (!reviewPinOk(payload.pin)) return { ok: false, error: 'PIN required', pin: true };
+      return continuePin('management', payload.pin, true, true).then(function (gate) {
+        if (!gate.ok) return gate;
+        return { ok: true, mustSetPin: !!gate.mustSetPin };
+      });
     }
     if (payload.action === 'reviewList') {
-      return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date), approvals: approvalsNear(payload.date) };
-    }
-    if (payload.action === 'checkAuth' || payload.action === 'approvalList' || payload.action === 'approvalSource' || payload.action === 'saveApproval' || payload.action === 'saveApprovalItem') {
-      if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
-    }
-    if (payload.action === 'cashierScoresList' || payload.action === 'cashierScoreDetail') {
-      if (!mem.managerPin || String(payload.pin || '') !== String(mem.managerPin)) return { ok: false, error: 'PIN required', pin: true };
-    }
-    if (payload.action === 'cashierScoresList') return cashierScoresList(payload);
-    if (payload.action === 'cashierScoreDetail') return cashierScoreDetail(payload);
-    if (payload.action === 'myScoresAuth' || payload.action === 'myScoresList' || payload.action === 'myScoresDetail' || payload.action === 'myScoresAck') {
-      if (!mem.jonathanPin || String(payload.pin || '') !== String(mem.jonathanPin)) return { ok: false, error: 'PIN required', pin: true };
-    }
-    if (payload.action === 'myScoresAuth') return { ok: true };
-    if (payload.action === 'myScoresList') return myScoresList();
-    if (payload.action === 'myScoresDetail') return myScoresDetail(payload);
-    if (payload.action === 'myScoresAck') return myScoresAck(payload);
-    if (payload.action === 'checkAuth') return { ok: true };
-    if (payload.action === 'approvalList') return approvalList();
-    if (payload.action === 'approvalSource') return approvalSource(payload);
-    if (payload.action === 'saveApproval') {
-      var approval = payload.approval || {};
-      mem.approvals[approval.id] = root.AuditFormat.mergeAudit(mem.approvals[approval.id], approval);
-      mem.saves++;
-      return persist().then(function () { return { ok: true }; });
-    }
-    if (payload.action === 'saveApprovalItem') {
-      var itemPayload = payload.item || {};
-      if (!itemPayload.itemId) return { ok: false, error: 'Missing approval item' };
-      if (mem.failApprovalItems) {
-        mem.failApprovalItems -= 1;
-        return persist().then(function () { return { ok: false, error: 'save failed' }; });
-      }
-      var ak = (payload.approval || {}).id + '|' + itemPayload.itemId;
-      var incomingItem = Object.assign({}, itemPayload, { approvalId: payload.approval.id, auditId: payload.approval.auditId });
-      if (payload.photo && payload.photo.dataUrl) incomingItem.photo = payload.photo.dataUrl;
-      if (incomingItem.decision == null && mem.approvalItems[ak]) {
-        incomingItem.decision = mem.approvalItems[ak].decision;
-        incomingItem.reasons = mem.approvalItems[ak].reasons;
-        incomingItem.details = mem.approvalItems[ak].details;
-      }
-      mem.approvalItems[ak] = Object.assign({}, mem.approvalItems[ak] || {}, incomingItem);
-      mem.saves++;
-      return persist().then(function () { return { ok: true, photo: mem.approvalItems[ak].photo || '' }; });
+      return continuePin('management', payload.pin, true, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return { ok: true, audits: auditsOn(payload.date), answers: answersForDate(payload.date), review: reviewForDate(payload.date), approvals: approvalsNear(payload.date) };
+      });
     }
     if (payload.action === 'review') {
-      var rk = key(payload.auditId, payload.itemId);
-      mem.review[rk] = root.AuditFormat.mergeReview(mem.review[rk], {
-        id: rk,
-        auditId: payload.auditId,
-        itemId: payload.itemId,
-        store: payload.store,
-        date: payload.date,
-        actionName: payload.actionName,
-        assignee: payload.assignee || '',
-        comment: payload.comment || '',
-        carryOver: payload.carryOver ? 'yes' : 'no',
-        updatedAt: payload.updatedAt
+      return continuePin('management', payload.pin, true, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        var rk = key(payload.auditId, payload.itemId);
+        mem.review[rk] = root.AuditFormat.mergeReview(mem.review[rk], {
+          id: rk,
+          auditId: payload.auditId,
+          itemId: payload.itemId,
+          store: payload.store,
+          date: payload.date,
+          actionName: payload.actionName,
+          assignee: payload.assignee || '',
+          comment: payload.comment || '',
+          carryOver: payload.carryOver ? 'yes' : 'no',
+          updatedAt: payload.updatedAt
+        });
+        mem.saves++;
+        return persist().then(function () { return { ok: true }; });
       });
-      mem.saves++;
-      return persist().then(function () { return { ok: true }; });
+    }
+    if (payload.action === 'checkAuth') {
+      return continuePin('management', payload.pin, false, true).then(function (gate) {
+        if (!gate.ok) return gate;
+        return { ok: true, mustSetPin: !!gate.mustSetPin };
+      });
+    }
+    if (payload.action === 'approvalList') {
+      return continuePin('management', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return approvalList();
+      });
+    }
+    if (payload.action === 'approvalSource') {
+      return continuePin('management', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return approvalSource(payload);
+      });
+    }
+    if (payload.action === 'cashierScoresList') {
+      return continuePin('management', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return cashierScoresList(payload);
+      });
+    }
+    if (payload.action === 'cashierScoreDetail') {
+      return continuePin('management', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return cashierScoreDetail(payload);
+      });
+    }
+    if (payload.action === 'myScoresAuth') {
+      return continuePin('jonathan', payload.pin, false, true).then(function (gate) {
+        if (!gate.ok) return gate;
+        return { ok: true, mustSetPin: !!gate.mustSetPin };
+      });
+    }
+    if (payload.action === 'myScoresList') {
+      return continuePin('jonathan', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return myScoresList();
+      });
+    }
+    if (payload.action === 'myScoresDetail') {
+      return continuePin('jonathan', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return myScoresDetail(payload);
+      });
+    }
+    if (payload.action === 'myScoresAck') {
+      return continuePin('jonathan', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        return myScoresAck(payload);
+      });
+    }
+    if (payload.action === 'saveApproval') {
+      return continuePin('management', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        var approval = payload.approval || {};
+        mem.approvals[approval.id] = root.AuditFormat.mergeAudit(mem.approvals[approval.id], approval);
+        mem.saves++;
+        return persist().then(function () { return { ok: true }; });
+      });
+    }
+    if (payload.action === 'saveApprovalItem') {
+      return continuePin('management', payload.pin, false, false).then(function (gate) {
+        if (!gate.ok) return gate;
+        var itemPayload = payload.item || {};
+        if (!itemPayload.itemId) return { ok: false, error: 'Missing approval item' };
+        if (mem.failApprovalItems) {
+          mem.failApprovalItems -= 1;
+          return persist().then(function () { return { ok: false, error: 'save failed' }; });
+        }
+        var ak = (payload.approval || {}).id + '|' + itemPayload.itemId;
+        var incomingItem = Object.assign({}, itemPayload, { approvalId: payload.approval.id, auditId: payload.approval.auditId });
+        if (payload.photo && payload.photo.dataUrl) incomingItem.photo = payload.photo.dataUrl;
+        if (incomingItem.decision == null && mem.approvalItems[ak]) {
+          incomingItem.decision = mem.approvalItems[ak].decision;
+          incomingItem.reasons = mem.approvalItems[ak].reasons;
+          incomingItem.details = mem.approvalItems[ak].details;
+        }
+        mem.approvalItems[ak] = Object.assign({}, mem.approvalItems[ak] || {}, incomingItem);
+        mem.saves++;
+        return persist().then(function () { return { ok: true, photo: mem.approvalItems[ak].photo || '' }; });
+      });
     }
     if (payload.action === 'confirm') {
       if (payload.kind === 'myScoresAck') {
@@ -530,6 +670,25 @@
     setManagerPin: function (pin) {
       return ready.then(load).then(function () {
         mem.managerPin = String(pin);
+        mem.managerSet = true;
+        return persist();
+      });
+    },
+    setTemporaryPin: function (role, pin) {
+      return ready.then(load).then(function () {
+        if (role === 'jonathan') {
+          mem.jonathanPin = String(pin);
+          mem.jonathanSet = false;
+        } else {
+          mem.managerPin = String(pin);
+          mem.managerSet = false;
+        }
+        return persist();
+      });
+    },
+    setForceTemp: function (pin) {
+      return ready.then(load).then(function () {
+        mem.forceTemp = String(pin || '');
         return persist();
       });
     },
@@ -547,6 +706,7 @@
     setJonathanPin: function (pin) {
       return ready.then(load).then(function () {
         mem.jonathanPin = String(pin);
+        mem.jonathanSet = true;
         return persist();
       });
     },
