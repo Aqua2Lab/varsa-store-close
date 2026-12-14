@@ -120,6 +120,7 @@ async function main() {
     await priceTagTour(browser, origin, errors);
     await pinReachTour(browser, origin, errors);
     await hubTour(browser, origin, errors);
+    await ownPinTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -435,11 +436,14 @@ async function testTour(browser, origin, errors) {
   assert.strictEqual(await review.locator('.dot.f').count(), 3);
   assert.strictEqual(await review.locator('[data-screen="checking"]').count(), 0);
   await review.click('[data-key="0"]');
+  assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'pin');
+  await review.click('[data-key="ok"]');
   assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'checking');
   await review.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
   for (var good of '4829') await review.click('[data-key="' + good + '"]');
+  await review.click('[data-key="ok"]');
   await review.waitForSelector('[data-screen="review"]');
   var reviewText = await review.locator('#screen').innerText();
   assert.ok(reviewText.indexOf('Thomasville OutRun') !== -1);
@@ -541,6 +545,7 @@ async function approvalResultTour(browser, origin, errors) {
 async function enterManagerPin(page, pin) {
   await page.waitForSelector('[data-screen="pin"]');
   for (var i = 0; i < pin.length; i++) await page.click('[data-key="' + pin.charAt(i) + '"]');
+  await page.click('[data-key="ok"]');
 }
 
 async function approvalTour(browser, origin, errors) {
@@ -778,6 +783,7 @@ async function scoresTour(browser, origin, errors) {
     });
   });
   for (var digit of '1357') await page.click('[data-key="' + digit + '"]');
+  await page.click('[data-key="ok"]');
   await page.waitForSelector('[data-screen="daily"]');
   var daily = await page.locator('#screen').innerText();
   assert.ok(daily.indexOf('Waiting for manager review') !== -1);
@@ -852,6 +858,7 @@ async function cashierScoreTour(browser, origin, errors) {
     });
   });
   for (var digit of '2468') await page.click('[data-key="' + digit + '"]');
+  await page.click('[data-key="ok"]');
   await page.waitForSelector('[data-screen="daily"]');
   await page.locator('#scoreDate').fill('2026-12-12');
   await page.locator('#scoreDate').dispatchEvent('change');
@@ -917,6 +924,7 @@ async function priceTagTour(browser, origin, errors) {
 
 async function enterDigits(page, pin) {
   for (var i = 0; i < pin.length; i++) await page.click('[data-key="' + pin.charAt(i) + '"]');
+  await page.click('[data-key="ok"]');
 }
 
 async function pinReachTour(browser, origin, errors) {
@@ -958,6 +966,88 @@ async function pinReachTour(browser, origin, errors) {
   await context.close();
 }
 
+async function typeDigits(page, pin) {
+  for (var i = 0; i < pin.length; i++) await page.click('[data-key="' + pin.charAt(i) + '"]');
+}
+
+async function ownPinTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Chicago' });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/home.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="role"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setTemporaryPin('jonathan', '1357');
+    await AUDIT_MOCK.setManagerPin('2468');
+    await AUDIT_MOCK.setForceTemp('4826');
+  });
+  await page.click('[data-act="role"][data-role="jonathan"]');
+  await page.waitForSelector('[data-screen="pin"]');
+  await typeDigits(page, '1357');
+  await page.click('[data-key="ok"]');
+  await page.waitForSelector('[data-screen="set"]');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Set your PIN') !== -1);
+  await typeDigits(page, '1234');
+  await page.click('[data-key="ok"]');
+  await typeDigits(page, '1234');
+  await page.click('[data-key="ok"]');
+  await page.waitForFunction(function () {
+    var msg = document.getElementById('pinMsg');
+    return msg && msg.textContent.indexOf('easy to guess') !== -1;
+  });
+  await page.click('[data-field="next"]');
+  await typeDigits(page, '7391');
+  await page.click('[data-key="ok"]');
+  await page.waitForSelector('.pin-row.on[data-field="again"]');
+  await typeDigits(page, '7391');
+  await shot(page, 'pin-set');
+  await page.click('[data-key="ok"]');
+  await page.waitForSelector('[data-screen="menu"][data-role="jonathan"]');
+  await page.click('[data-act="change-pin"]');
+  await page.waitForSelector('[data-screen="change"]');
+  await typeDigits(page, '7391');
+  await page.click('[data-key="ok"]');
+  await typeDigits(page, '8026');
+  await page.click('[data-key="ok"]');
+  await typeDigits(page, '8026');
+  await shot(page, 'pin-change');
+  await page.click('[data-key="ok"]');
+  await page.waitForSelector('[data-screen="menu"][data-role="jonathan"]');
+  await page.click('[data-act="switch"]');
+  await page.waitForSelector('[data-screen="role"]');
+  await page.click('[data-act="role"][data-role="management"]');
+  await page.waitForSelector('[data-screen="pin"]');
+  await typeDigits(page, '2468');
+  await page.click('[data-key="ok"]');
+  await page.waitForSelector('[data-screen="menu"][data-role="management"]');
+  await page.click('[data-act="reset-jonathan"]');
+  await page.waitForSelector('[data-screen="reset"]');
+  await typeDigits(page, '2468');
+  await page.click('[data-key="ok"]');
+  await page.waitForSelector('[data-screen="reveal"]');
+  assert.strictEqual((await page.locator('.temp-pin').innerText()).trim(), '4826');
+  await shot(page, 'pin-reset');
+  await page.click('[data-act="done-reset"]');
+  await page.waitForSelector('[data-screen="menu"]');
+  await page.click('[data-act="switch"]');
+  await page.waitForSelector('[data-screen="role"]');
+  await page.click('[data-act="role"][data-role="jonathan"]');
+  await page.waitForSelector('[data-screen="pin"]');
+  for (var n = 0; n < 5; n++) {
+    await typeDigits(page, '0000');
+    await page.click('[data-key="ok"]');
+    await page.waitForFunction(function (attempt) {
+      var msg = document.getElementById('pinMsg');
+      if (!msg) return false;
+      if (attempt < 4) return msg.textContent.indexOf('not right') !== -1;
+      return msg.textContent.indexOf('10 minutes') !== -1;
+    }, n);
+  }
+  assert.strictEqual(await page.locator('[data-locked="1"]').count(), 1);
+  await shot(page, 'pin-lockout');
+  await context.close();
+}
+
 async function hubTour(browser, origin, errors) {
   var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   var page = await context.newPage();
@@ -979,16 +1069,20 @@ async function hubTour(browser, origin, errors) {
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'pin');
   assert.strictEqual(await page.locator('.dot.f').count(), 3);
   await page.click('[data-key="1"]');
+  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'pin');
+  assert.strictEqual(await page.locator('.dot.f').count(), 4);
+  await page.click('[data-key="ok"]');
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'checking');
   await page.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
   await enterDigits(page, '1357');
   await page.waitForSelector('[data-screen="menu"][data-role="jonathan"]');
-  var jonathanTiles = await page.locator('.hub-tile').evaluateAll(function (nodes) {
+  var jonathanTiles = await page.locator('a.hub-tile').evaluateAll(function (nodes) {
     return nodes.map(function (node) { return node.getAttribute('href'); });
   });
   assert.deepStrictEqual(jonathanTiles, ['index.html?mock=1', 'myscores.html?mock=1']);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Change PIN') !== -1);
   assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Jonathan') !== -1);
   await shot(page, 'audit-hub-jonathan');
   await page.goto(origin + '/manager-tools/audit-test/myscores.html?mock=1', { waitUntil: 'domcontentloaded' });
@@ -1001,10 +1095,11 @@ async function hubTour(browser, origin, errors) {
   await page.waitForSelector('[data-screen="pin"]');
   await enterDigits(page, '2468');
   await page.waitForSelector('[data-screen="menu"][data-role="management"]');
-  var managementTiles = await page.locator('.hub-tile').evaluateAll(function (nodes) {
+  var managementTiles = await page.locator('a.hub-tile').evaluateAll(function (nodes) {
     return nodes.map(function (node) { return node.getAttribute('href'); });
   });
   assert.deepStrictEqual(managementTiles, ['review.html?mock=1', 'check.html?mock=1', 'cashiers.html?mock=1']);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Reset Jonathan\'s PIN') !== -1);
   assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Management') !== -1);
   await shot(page, 'audit-hub-management');
   var keys = await page.evaluate(function () {

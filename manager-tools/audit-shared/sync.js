@@ -263,6 +263,16 @@
     read('ping', {});
   }
 
+  function post(payload) {
+    status.configured = configured();
+    status.online = navigator.onLine;
+    if (!status.configured) return Promise.resolve({ ok: false, error: 'Not connected yet' });
+    if (!status.online) return Promise.resolve({ ok: false, error: 'Offline' });
+    return callApi(payload).catch(function () {
+      return { ok: false, error: 'Offline' };
+    });
+  }
+
   function read(action, params) {
     status.configured = configured();
     status.online = navigator.onLine;
@@ -321,6 +331,7 @@
     flush: flush,
     retry: retry,
     read: read,
+    post: post,
     onStatus: function (fn) { listeners.push(fn); fn(status); },
     getStatus: function () {
       status.configured = configured();

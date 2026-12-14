@@ -6,9 +6,11 @@
  * Script properties (Project Settings → Script properties):
  *   SHEET_ID         spreadsheet id
  *   DRIVE_FOLDER_ID  photo folder id
- *   REVIEW_PIN       4-digit review PIN
- *   MANAGER_PIN      4-digit PIN for Varun and Sanchari
- *   JONATHAN_PIN     4-digit PIN for Jonathan's My scores page
+ *   REVIEW_PIN       legacy review PIN, still accepted for Review
+ *   MANAGER_PIN      temporary management PIN, until PIN_HASH_MANAGEMENT is set
+ *   JONATHAN_PIN     temporary Jonathan PIN, until PIN_HASH_JONATHAN is set
+ *   PIN_HASH_JONATHAN / PIN_HASH_MANAGEMENT   salted SHA-256, salt$hash
+ *   PIN_SET_JONATHAN / PIN_SET_MANAGEMENT     true after that person chooses a PIN
  *
  * Deploy → Web app → Execute as Me → Anyone.
  * Paste the /exec URL into manager-tools/audit/env.js or audit-test/env.js.
@@ -43,28 +45,29 @@ function doGet(e) {
     if (!ready_()) return out_({ ok: false, error: 'Not connected yet', ready: false }, p.callback);
     if (p.action === 'confirm') return out_(confirm_(p), p.callback);
     if (p.action === 'carryover') return out_({ ok: true, items: carryover_(p.store) }, p.callback);
-    if (p.action === 'reviewAuth') {
-      if (!pinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
-      return out_({ ok: true }, p.callback);
-    }
+    if (p.action === 'reviewAuth') return out_(authOk_(gatePin_(p, 'management', true)), p.callback);
     if (p.action === 'reviewList') {
-      if (!pinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
+      var reviewGate = openedPin_(p, 'management', true);
+      if (reviewGate) return out_(reviewGate, p.callback);
       return out_(reviewList_(p.date), p.callback);
     }
-    if (p.action === 'checkAuth' || p.action === 'approvalList' || p.action === 'approvalSource') {
-      if (!managerPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
-      if (p.action === 'checkAuth') return out_({ ok: true }, p.callback);
+    if (p.action === 'checkAuth') return out_(authOk_(gatePin_(p, 'management', false)), p.callback);
+    if (p.action === 'approvalList' || p.action === 'approvalSource') {
+      var approvalGate = openedPin_(p, 'management', false);
+      if (approvalGate) return out_(approvalGate, p.callback);
       if (p.action === 'approvalList') return out_(approvalList_(), p.callback);
       return out_(approvalSource_(p), p.callback);
     }
     if (p.action === 'cashierScoresList' || p.action === 'cashierScoreDetail') {
-      if (!managerPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
+      var cashierGate = openedPin_(p, 'management', false);
+      if (cashierGate) return out_(cashierGate, p.callback);
       if (p.action === 'cashierScoresList') return out_(cashierScoresList_(p), p.callback);
       return out_(cashierScoreDetail_(p), p.callback);
     }
-    if (p.action === 'myScoresAuth' || p.action === 'myScoresList' || p.action === 'myScoresDetail') {
-      if (!jonathanPinOk_(p)) return out_({ ok: false, error: 'PIN required', pin: true }, p.callback);
-      if (p.action === 'myScoresAuth') return out_({ ok: true }, p.callback);
+    if (p.action === 'myScoresAuth') return out_(authOk_(gatePin_(p, 'jonathan', false)), p.callback);
+    if (p.action === 'myScoresList' || p.action === 'myScoresDetail') {
+      var scoreGate = openedPin_(p, 'jonathan', false);
+      if (scoreGate) return out_(scoreGate, p.callback);
       if (p.action === 'myScoresList') return out_(myScoresList_(), p.callback);
       return out_(myScoresDetail_(p), p.callback);
     }
@@ -80,18 +83,24 @@ function doPost(e) {
     lock.waitLock(25000);
     var data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (!ready_()) return json_({ ok: false, error: 'Not connected yet', ready: false });
+    if (data.action === 'pinSet') return json_(pinSet_(data));
+    if (data.action === 'pinChange') return json_(pinChange_(data));
+    if (data.action === 'pinResetJonathan') return json_(pinResetJonathan_(data));
     if (data.action === 'save') return json_(save_(data));
     if (data.action === 'review') {
-      if (!pinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
+      var reviewGate = openedPin_(data, 'management', true);
+      if (reviewGate) return json_(reviewGate);
       return json_(saveReview_(data));
     }
     if (data.action === 'saveApproval' || data.action === 'saveApprovalItem') {
-      if (!managerPinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
+      var approvalGate = openedPin_(data, 'management', false);
+      if (approvalGate) return json_(approvalGate);
       if (data.action === 'saveApproval') return json_(saveApproval_(data));
       return json_(saveApprovalItem_(data));
     }
     if (data.action === 'myScoresAck') {
-      if (!jonathanPinOk_(data)) return json_({ ok: false, error: 'PIN required', pin: true });
+      var scoreGate = openedPin_(data, 'jonathan', false);
+      if (scoreGate) return json_(scoreGate);
       return json_(myScoresAck_(data));
     }
     if (data.action === 'ping') return json_(ping_());
@@ -129,24 +138,195 @@ function ping_() {
   };
 }
 
-function pinOk_(data) {
-  var entered = String(data.pin || '');
-  if (!entered) return false;
-  var review = props_().getProperty('REVIEW_PIN') || '';
-  var manager = props_().getProperty('MANAGER_PIN') || '';
-  if (review && entered === String(review)) return true;
-  if (manager && entered === String(manager)) return true;
+function lockMessage_() {
+  return 'Too many tries. Please wait 10 minutes and try again.';
+}
+
+function pinCache_() {
+  return CacheService.getScriptCache();
+}
+
+function pinLocked_(role) {
+  return !!pinCache_().get('pin-lock-' + role);
+}
+
+function clearPinFails_(role) {
+  var cache = pinCache_();
+  cache.remove('pin-fail-' + role);
+  cache.remove('pin-lock-' + role);
+}
+
+function notePinFail_(role) {
+  var cache = pinCache_();
+  var count = Number(cache.get('pin-fail-' + role) || '0') + 1;
+  if (count >= 5) {
+    cache.put('pin-lock-' + role, '1', 600);
+    cache.remove('pin-fail-' + role);
+    return true;
+  }
+  cache.put('pin-fail-' + role, String(count), 600);
   return false;
 }
 
-function managerPinOk_(data) {
-  var pin = props_().getProperty('MANAGER_PIN') || '';
-  return !!pin && String(data.pin || '') === String(pin);
+function bytesHex_(bytes) {
+  return bytes.map(function (b) {
+    var v = b < 0 ? b + 256 : b;
+    var s = v.toString(16);
+    return s.length === 1 ? '0' + s : s;
+  }).join('');
 }
 
-function jonathanPinOk_(data) {
-  var pin = props_().getProperty('JONATHAN_PIN') || '';
-  return !!pin && String(data.pin || '') === String(pin);
+function hashPin_(pin, salt) {
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(salt) + ':' + String(pin), Utilities.Charset.UTF_8);
+  return bytesHex_(digest);
+}
+
+function hashMatches_(stored, pin) {
+  var parts = String(stored || '').split('$');
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  return hashPin_(pin, parts[0]) === parts[1];
+}
+
+function savePinHash_(role, pin) {
+  var salt = '';
+  var i;
+  for (i = 0; i < 16; i++) salt += ('0' + Math.floor(Math.random() * 256).toString(16)).slice(-2);
+  var hashKey = role === 'jonathan' ? 'PIN_HASH_JONATHAN' : 'PIN_HASH_MANAGEMENT';
+  var setKey = role === 'jonathan' ? 'PIN_SET_JONATHAN' : 'PIN_SET_MANAGEMENT';
+  var plainKey = role === 'jonathan' ? 'JONATHAN_PIN' : 'MANAGER_PIN';
+  var props = props_();
+  props.setProperty(hashKey, salt + '$' + hashPin_(pin, salt));
+  props.setProperty(setKey, 'true');
+  props.deleteProperty(plainKey);
+}
+
+function easyPin_(pin) {
+  var text = String(pin || '');
+  if (!/^\d{4,6}$/.test(text)) return false;
+  if (/^(\d)\1+$/.test(text)) return true;
+  var up = true;
+  var down = true;
+  var i;
+  for (i = 1; i < text.length; i++) {
+    var diff = Number(text.charAt(i)) - Number(text.charAt(i - 1));
+    if (diff !== 1) up = false;
+    if (diff !== -1) down = false;
+  }
+  if (up || down) return true;
+  if (text.length % 2 === 0) {
+    var half = text.length / 2;
+    if (text.slice(0, half) === text.slice(half)) return true;
+  }
+  return false;
+}
+
+function pinProblem_(pin, previous) {
+  var text = String(pin || '');
+  if (!/^\d{4,6}$/.test(text)) return 'Use 4 to 6 digits.';
+  if (previous && text === String(previous)) return 'Choose a different PIN from the one you use now.';
+  if (easyPin_(text)) return 'Choose a PIN that isn\'t easy to guess.';
+  return '';
+}
+
+function randomPin_() {
+  var tries = 0;
+  var pin = '7391';
+  while (tries < 20) {
+    pin = ('0000' + Math.floor(Math.random() * 10000)).slice(-4);
+    if (!easyPin_(pin)) return pin;
+    tries += 1;
+  }
+  return '7391';
+}
+
+function matchRolePin_(role, entered) {
+  var hashKey = role === 'jonathan' ? 'PIN_HASH_JONATHAN' : 'PIN_HASH_MANAGEMENT';
+  var plainKey = role === 'jonathan' ? 'JONATHAN_PIN' : 'MANAGER_PIN';
+  var props = props_();
+  var stored = props.getProperty(hashKey) || '';
+  if (stored) {
+    if (hashMatches_(stored, entered)) return { ok: true, temporary: false };
+    return { ok: false };
+  }
+  var plain = props.getProperty(plainKey) || '';
+  if (plain && String(entered) === String(plain)) return { ok: true, temporary: true };
+  return { ok: false };
+}
+
+function gatePin_(data, role, allowReview) {
+  if (pinLocked_(role)) return { ok: false, locked: true, error: lockMessage_() };
+  var entered = String((data && data.pin) || '');
+  if (!entered) return { ok: false, error: 'PIN required', pin: true };
+  if (allowReview) {
+    var review = props_().getProperty('REVIEW_PIN') || '';
+    if (review && entered === String(review)) {
+      clearPinFails_(role);
+      return { ok: true, mustSetPin: false };
+    }
+  }
+  var match = matchRolePin_(role, entered);
+  if (!match.ok) {
+    if (notePinFail_(role)) return { ok: false, locked: true, error: lockMessage_() };
+    return { ok: false, error: 'PIN required', pin: true };
+  }
+  clearPinFails_(role);
+  return { ok: true, mustSetPin: !!match.temporary };
+}
+
+function authOk_(gate) {
+  if (!gate.ok) return gate;
+  return { ok: true, mustSetPin: !!gate.mustSetPin };
+}
+
+function openedPin_(data, role, allowReview) {
+  var gate = gatePin_(data, role, allowReview);
+  if (!gate.ok) return gate;
+  if (gate.mustSetPin) return { ok: false, mustSetPin: true, error: 'Set your PIN on the home screen first.' };
+  return null;
+}
+
+function roleName_(data) {
+  if (data && data.role === 'jonathan') return 'jonathan';
+  if (data && data.role === 'management') return 'management';
+  return '';
+}
+
+function pinSet_(data) {
+  var role = roleName_(data);
+  if (!role) return { ok: false, error: 'Missing role' };
+  var gate = gatePin_(data, role, false);
+  if (!gate.ok) return gate;
+  var problem = pinProblem_(data.newPin, data.pin);
+  if (problem) return { ok: false, error: problem };
+  if (String(data.newPin || '') !== String(data.confirm || '')) return { ok: false, error: 'Those PINs don\'t match.' };
+  savePinHash_(role, data.newPin);
+  return { ok: true };
+}
+
+function pinChange_(data) {
+  var role = roleName_(data);
+  if (!role) return { ok: false, error: 'Missing role' };
+  var current = String(data.currentPin || '');
+  var gate = gatePin_({ pin: current }, role, false);
+  if (!gate.ok) return gate;
+  var problem = pinProblem_(data.newPin, current);
+  if (problem) return { ok: false, error: problem };
+  if (String(data.newPin || '') !== String(data.confirm || '')) return { ok: false, error: 'Those PINs don\'t match.' };
+  savePinHash_(role, data.newPin);
+  return { ok: true };
+}
+
+function pinResetJonathan_(data) {
+  var gate = gatePin_(data, 'management', false);
+  if (!gate.ok) return gate;
+  if (gate.mustSetPin) return { ok: false, error: 'Set your management PIN first.' };
+  var temp = randomPin_();
+  var props = props_();
+  props.deleteProperty('PIN_HASH_JONATHAN');
+  props.setProperty('PIN_SET_JONATHAN', 'false');
+  props.setProperty('JONATHAN_PIN', temp);
+  clearPinFails_('jonathan');
+  return { ok: true, temporaryPin: temp };
 }
 
 function ss_() {
