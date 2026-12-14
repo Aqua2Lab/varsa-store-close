@@ -1,7 +1,9 @@
 var AUDIT_CACHE = 'varsa-audit-test-v13';
 var AUDIT_CACHE_PREFIX = 'varsa-audit-test-';
 var AUDIT_ASSETS = [
+  'home.html',
   'index.html',
+  'nav.js',
   'review.html',
   'check.html',
   'myscores.html',

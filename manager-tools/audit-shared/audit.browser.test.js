@@ -118,6 +118,7 @@ async function main() {
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
     await pinReachTour(browser, origin, errors);
+    await hubTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -883,6 +884,29 @@ async function pinReachTour(browser, origin, errors) {
   assert.strictEqual(kept, '2468');
   await page.click('[data-act="retry"]');
   await page.waitForSelector('[data-screen="list"]');
+  await context.close();
+}
+
+async function hubTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/home.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="hub"]');
+  var tiles = await page.locator('.hub-tile').evaluateAll(function (nodes) {
+    return nodes.map(function (node) { return { text: node.innerText, href: node.getAttribute('href') }; });
+  });
+  assert.deepStrictEqual(tiles.map(function (tile) { return tile.href; }), ['index.html', 'review.html', 'check.html', 'cashiers.html', 'myscores.html']);
+  assert.ok(tiles[0].text.indexOf('Start store audit') !== -1);
+  assert.ok(tiles[2].text.indexOf('Manager approval') !== -1);
+  await shot(page, 'audit-hub');
+  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  assert.strictEqual(await page.locator('.navbtn[href="home.html"]').innerText(), 'Home');
+  assert.strictEqual(await page.locator('#backBtn').innerText(), '‹ Back');
+  await shot(page, 'audit-hub-bar');
+  await page.click('#backBtn');
+  await page.waitForSelector('[data-screen="hub"]');
   await context.close();
 }
 

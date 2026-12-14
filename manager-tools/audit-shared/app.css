@@ -408,3 +408,43 @@ svg { display: block; }
   .qcard h3, .prompt { font-size: 22px; }
   .vf { min-height: 180px; }
 }
+.appbar.hubbar {
+  background: #1f3a5f;
+  color: #fff;
+  padding: 8px 10px;
+  gap: 6px;
+}
+.appbar.hubbar .brand { min-width: 0; }
+.appbar.hubbar .brand b { color: #fff; font-size: 13px; white-space: normal; }
+.appbar.hubbar .logo { background: #fff; color: #1f3a5f; }
+.navbtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(255, 255, 255, .45);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+}
+.hub-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+.hub-tile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 14px 16px;
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+  text-decoration: none;
+  color: inherit;
+}
+.hub-tile b { display: block; font-size: 17px; color: #1f3a5f; }
+.hub-tile span { display: block; margin-top: 2px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.hub-go { margin-left: auto; color: #1f3a5f; font-size: 22px; font-weight: 700; }

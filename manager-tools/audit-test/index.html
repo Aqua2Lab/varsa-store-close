@@ -16,11 +16,13 @@
 <div class="app">
   <div id="testBanner" class="test-banner">TEST MODE · practice only · not the real audit</div>
   <div id="offlineBanner" class="offline" hidden></div>
-  <header class="appbar">
+  <header class="appbar hubbar">
+    <button class="navbtn" id="backBtn" type="button">‹ Back</button>
     <button class="brand" id="homeBtn" type="button">
       <span class="logo">V</span>
       <b id="brandName">Varsa Group · Store Audit TEST</b>
     </button>
+    <a class="navbtn" href="home.html">Home</a>
     <div id="saveChip" class="save wait" role="status" aria-live="polite">Saved on phone</div>
     <div class="avatar" id="avatar" hidden>JC</div>
   </header>
@@ -35,5 +37,6 @@
 <script src="../audit-shared/sync.js"></script>
 <script src="../audit-shared/mock.js"></script>
 <script src="../audit-shared/walk.js"></script>
+<script src="nav.js"></script>
 </body>
 </html>
