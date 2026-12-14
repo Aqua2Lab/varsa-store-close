@@ -1,7 +1,10 @@
-var AUDIT_CACHE = 'varsa-audit-live-v12';
+var AUDIT_CACHE = 'varsa-audit-live-v13';
 var AUDIT_CACHE_PREFIX = 'varsa-audit-live-';
 var AUDIT_ASSETS = [
+  'home.html',
   'index.html',
+  'nav.js',
+  'hub.js',
   'review.html',
   'check.html',
   'myscores.html',
