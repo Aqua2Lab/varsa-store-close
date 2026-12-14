@@ -18,6 +18,7 @@
     message: '',
     lockedUntil: 0,
     fails: 0,
+    retry: '',
     zoom: ''
   };
   var commentTimer = null;
@@ -80,9 +81,49 @@
       '<button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
     return '<div class="screen" data-screen="pin" style="align-items:center"><div class="lock">' + icon('lock') + '</div>' +
       '<div class="pin-title">Manager review</div><div class="muted" style="font-size:15px;margin-top:6px;text-align:center">Enter your 4-digit PIN to review<br>today\'s audits</div>' +
-      '<div class="dots">' + dots + '</div><p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>' +
+      '<div class="dots">' + dots + '</div>' + pinMessage() +
       '<div class="pad' + (state.shake ? ' shake' : '') + '" id="pad">' + keys + '</div>' +
       '<div class="stack-bottom"><a class="back-link" href="index.html">‹ Back to audit</a></div></div>';
+  }
+
+  function pinMessage() {
+    if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
+    return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
+  function wrongPin() {
+    state.fails += 1;
+    state.digits = '';
+    state.pin = '';
+    state.retry = '';
+    state.shake = true;
+    state.screen = 'pin';
+    sessionStorage.removeItem(pinKey);
+    state.message = state.fails >= 5 ? 'Wait a minute, then try again.' : 'That PIN is not right.';
+    if (state.fails >= 5) state.lockedUntil = Date.now() + 60000;
+    paint();
+  }
+
+  function keepPin(which) {
+    state.retry = which;
+    state.shake = false;
+    state.message = '';
+    state.screen = 'pin';
+    state.digits = state.pin || state.digits;
+    paint();
+  }
+
+  function retryPin() {
+    var which = state.retry;
+    state.retry = '';
+    state.message = '';
+    state.screen = 'checking';
+    paint();
+    var pin = state.pin;
+    setTimeout(function () {
+      if (which === 'list') loadReview();
+      else authReview(pin);
+    }, 0);
   }
 
   function auditsFor(store) {
@@ -320,6 +361,8 @@
 
   function press(key) {
     if (state.screen === 'checking' || Date.now() < state.lockedUntil) return;
+    var wasRetry = !!state.retry;
+    state.retry = '';
     if (key === 'del') state.digits = state.digits.slice(0, -1);
     else if (state.digits.length < 4) state.digits += key;
     state.shake = false;
@@ -332,12 +375,16 @@
       setTimeout(function () { authReview(pin); }, 0);
       return;
     }
-    if (!markPin()) paint();
+    if (wasRetry || !markPin()) paint();
   }
 
   function authReview(pin) {
     AuditSync.read('reviewAuth', { pin: pin }).then(function (res) {
-      if (!res || res.pin || !res.ok) { rejectPin(res); return; }
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('auth');
+        return;
+      }
       sessionStorage.setItem(pinKey, pin);
       state.screen = 'skeleton';
       paint();
@@ -347,23 +394,15 @@
 
   function loadReview() {
     AuditSync.read('reviewList', { pin: state.pin, date: state.date }).then(function (res) {
-      if (!res || res.pin || !res.ok) { rejectPin(res); return; }
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('list');
+        return;
+      }
       applyList(res);
       state.screen = 'board';
       paint();
     });
-  }
-
-  function rejectPin(res) {
-    state.fails += 1;
-    state.digits = '';
-    state.pin = '';
-    state.shake = true;
-    state.screen = 'pin';
-    sessionStorage.removeItem(pinKey);
-    state.message = !res || res.pin ? (state.fails >= 5 ? 'Wait a minute, then try again.' : 'That PIN is not right.') : (res.error === 'Offline' ? 'Offline. Try again when the signal is back.' : 'Not connected yet.');
-    if (state.fails >= 5) state.lockedUntil = Date.now() + 60000;
-    paint();
   }
 
   function checkPin(value) {
@@ -489,6 +528,7 @@
     var act = event.target.closest('[data-act]');
     if (!act) return;
     var name = act.getAttribute('data-act');
+    if (name === 'retry') { retryPin(); return; }
     if (name === 'carry') {
       state.carryOn = !state.carryOn;
       var audit = currentAudit();

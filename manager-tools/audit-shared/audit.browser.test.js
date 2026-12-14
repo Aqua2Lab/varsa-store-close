@@ -117,6 +117,7 @@ async function main() {
     await scoresTour(browser, origin, errors);
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
+    await pinReachTour(browser, origin, errors);
     assert.deepStrictEqual(errors, []);
     console.log('browser audit tests ok');
   } finally {
@@ -828,6 +829,49 @@ async function priceTagTour(browser, origin, errors) {
   await page.waitForSelector('[data-screen="follow"]');
   assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
   await shot(page, 'price-tags-follow');
+  await context.close();
+}
+
+async function enterDigits(page, pin) {
+  for (var i = 0; i < pin.length; i++) await page.click('[data-key="' + pin.charAt(i) + '"]');
+}
+
+async function pinReachTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setManagerPin('2468');
+    await AUDIT_MOCK.setFailReads('approvalList', 1);
+  });
+  await enterDigits(page, '2468');
+  await page.waitForSelector('[data-screen="list"]');
+  assert.strictEqual(await page.locator('[data-act="retry"]').count(), 0);
+  await context.close();
+
+  context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setManagerPin('2468');
+    await AUDIT_MOCK.setFailReads('approvalList', 2);
+  });
+  await enterDigits(page, '2468');
+  await page.waitForSelector('[data-act="retry"]');
+  var msg = await page.locator('#pinMsg').innerText();
+  assert.ok(msg.indexOf('Couldn\'t reach the server, tap to retry') !== -1);
+  assert.ok(msg.indexOf('not right') === -1);
+  assert.strictEqual(await page.locator('.dot.f').count(), 4);
+  var kept = await page.evaluate(function () {
+    return sessionStorage.getItem('varsa-store-audit-test-v1-mock:manager-pin');
+  });
+  assert.strictEqual(kept, '2468');
+  await page.click('[data-act="retry"]');
+  await page.waitForSelector('[data-screen="list"]');
   await context.close();
 }
 

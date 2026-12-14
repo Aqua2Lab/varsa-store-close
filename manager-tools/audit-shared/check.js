@@ -7,7 +7,7 @@
   var REASONS = ['Photo doesn\'t show it', 'Not actually done', 'Wrong item', 'Other'];
   var pinKey = (ENV.storage || 'audit') + ':manager-pin';
   var state = {
-    screen: 'pin', digits: '', pin: '', message: '', shake: false, fails: 0, lockedUntil: 0,
+    screen: 'pin', digits: '', pin: '', message: '', shake: false, fails: 0, lockedUntil: 0, retry: '',
     reviewer: '', audits: [], approvals: [], remoteItems: [],
     audit: null, items: [], index: 0, approval: null, decisions: {}, urls: {},
     sheet: false, confirmAll: false, zoom: '', scored: null
@@ -187,8 +187,46 @@
     keys += '<span></span><button class="key" type="button" data-key="0">0</button><button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
     return '<div class="screen" data-screen="pin" style="align-items:center"><div class="lock">' + icon('lock') + '</div>' +
       '<div class="pin-title">Manager approval</div><p class="muted" style="text-align:center">Enter the manager PIN<br>Varun and Sanchari</p><div class="dots">' + dots + '</div>' +
-      '<p class="pin-msg">' + Fmt.esc(state.message) + '</p><div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
+      pinMessage() + '<div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
       '<a class="back-link" href="review.html">‹ Back to review</a></div>';
+  }
+
+  function pinMessage() {
+    if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
+    return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
+  function wrongPin() {
+    state.digits = '';
+    state.pin = '';
+    state.retry = '';
+    state.shake = true;
+    state.screen = 'pin';
+    sessionStorage.removeItem(pinKey);
+    state.message = 'That PIN is not right.';
+    paint();
+  }
+
+  function keepPin(which) {
+    state.retry = which;
+    state.shake = false;
+    state.message = '';
+    state.screen = 'pin';
+    state.digits = state.pin || state.digits;
+    paint();
+  }
+
+  function retryPin() {
+    var which = state.retry;
+    state.retry = '';
+    state.message = '';
+    state.screen = 'checking';
+    paint();
+    var pin = state.pin;
+    setTimeout(function () {
+      if (which === 'list') loadApprovals();
+      else authManager(pin);
+    }, 0);
   }
 
   function latestApproval(auditId) {
@@ -503,6 +541,8 @@
     var key = event.target.closest('[data-key]');
     if (key && state.screen === 'pin') {
       var keyName = key.getAttribute('data-key');
+      var wasRetry = !!state.retry;
+      state.retry = '';
       if (Date.now() < state.lockedUntil) return;
       if (keyName === 'del') state.digits = state.digits.slice(0, -1);
       else if (state.digits.length < 4) state.digits += keyName;
@@ -514,12 +554,13 @@
         setTimeout(function () { authManager(pin); }, 0);
         return;
       }
-      if (!markPin()) paint();
+      if (wasRetry || !markPin()) paint();
       return;
     }
     var act = event.target.closest('[data-act]');
     if (!act) return;
     var action = act.getAttribute('data-act');
+    if (action === 'retry') { retryPin(); return; }
     if (action === 'reviewer') { state.reviewer = act.getAttribute('data-name'); paint(); return; }
     if (action === 'open') { openAudit(act.getAttribute('data-id')); return; }
     if (action === 'approved') { approve(itemNow()).then(goNext, onSaveError); return; }
@@ -569,17 +610,14 @@
 
   function authManager(pin) {
     AuditSync.read('checkAuth', { pin: pin }).then(function (res) {
-      if (!res || res.pin || !res.ok) {
-        state.digits = '';
-        state.pin = '';
-        state.shake = true;
-        state.screen = 'pin';
-        sessionStorage.removeItem(pinKey);
-        state.message = res && res.pin ? 'That PIN is not right.' : 'Not connected yet.';
-        paint();
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('auth');
         return;
       }
       sessionStorage.setItem(pinKey, pin);
+      state.pin = pin;
+      state.retry = '';
       state.screen = 'skeleton';
       paint();
       loadApprovals();
@@ -588,13 +626,9 @@
 
   function loadApprovals() {
     AuditSync.read('approvalList', { pin: state.pin }).then(function (list) {
-      if (!list || list.pin || !list.ok) {
-        state.digits = '';
-        state.pin = '';
-        state.screen = 'pin';
-        sessionStorage.removeItem(pinKey);
-        state.message = 'That PIN is not right.';
-        paint();
+      if (!list || !list.ok) {
+        if (list && list.pin) wrongPin();
+        else keepPin('list');
         return;
       }
       state.audits = list.audits || [];

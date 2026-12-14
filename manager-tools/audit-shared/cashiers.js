@@ -6,7 +6,7 @@
   var icon = window.AuditIcons;
   var pinKey = (ENV.storage || 'audit') + ':manager-pin';
   var state = {
-    screen: 'pin', digits: '', pin: '', message: '', shake: false,
+    screen: 'pin', digits: '', pin: '', message: '', shake: false, retry: '',
     tab: 'daily', date: '', month: '', list: null, detail: null, zoom: ''
   };
 
@@ -89,23 +89,58 @@
     keys += '<span></span><button class="key" type="button" data-key="0">0</button><button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
     return '<div class="screen" data-screen="pin" style="align-items:center"><div class="lock">' + icon('lock') + '</div>' +
       '<div class="pin-title">Cashier scores</div><p class="muted" style="text-align:center">Enter the manager PIN<br>Varun and Sanchari</p><div class="dots">' + dots + '</div>' +
-      '<p class="pin-msg">' + Fmt.esc(state.message) + '</p><div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
+      pinMessage() + '<div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
       '<a class="back-link" href="review.html">‹ Back to review</a></div>';
+  }
+
+  function pinMessage() {
+    if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
+    return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
+  function wrongPin() {
+    state.pin = '';
+    state.digits = '';
+    state.retry = '';
+    state.shake = true;
+    state.message = 'That PIN is not right.';
+    state.screen = 'pin';
+    sessionStorage.removeItem(pinKey);
+    paint();
+  }
+
+  function keepPin(which) {
+    state.retry = which;
+    state.shake = false;
+    state.message = '';
+    state.screen = 'pin';
+    state.digits = state.pin || state.digits;
+    paint();
+  }
+
+  function retryPin() {
+    var which = state.retry;
+    state.retry = '';
+    state.message = '';
+    state.screen = 'checking';
+    paint();
+    var pin = state.pin;
+    setTimeout(function () {
+      if (which === 'list') loadList();
+      else authManager(pin);
+    }, 0);
   }
 
   function authManager(pin) {
     AuditSync.read('checkAuth', { pin: pin }).then(function (res) {
-      if (!res || res.pin || !res.ok) {
-        state.pin = '';
-        state.digits = '';
-        state.shake = true;
-        state.message = res && res.pin ? 'That PIN is not right.' : 'Not connected yet.';
-        state.screen = 'pin';
-        sessionStorage.removeItem(pinKey);
-        paint();
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('auth');
         return;
       }
       sessionStorage.setItem(pinKey, pin);
+      state.pin = pin;
+      state.retry = '';
       state.screen = 'skeleton';
       paint();
       loadList();
@@ -114,11 +149,16 @@
 
   function loadList() {
     var params = { pin: state.pin };
-    if (state.tab === 'month') params.month = state.month;
-    else params.date = state.date;
+    if (state.tab === 'month') {
+      if (!/^\d{4}-\d{2}$/.test(state.month || '')) state.month = Fmt.ctParts(new Date()).date.slice(0, 7);
+      params.month = state.month;
+    } else params.date = state.date;
     return AuditSync.read('cashierScoresList', params).then(function (res) {
-      if (!res || res.pin) { state.pin = ''; state.digits = ''; state.message = 'That PIN is not right.'; state.screen = 'pin'; sessionStorage.removeItem(pinKey); paint(); return; }
-      if (!res.ok) { state.message = 'Not connected yet.'; state.screen = 'pin'; paint(); return; }
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('list');
+        return;
+      }
       state.list = res;
       state.screen = 'list';
       paint();
@@ -280,6 +320,7 @@
     var act = event.target.closest('[data-act]');
     if (!act) return;
     var action = act.getAttribute('data-act');
+    if (action === 'retry') { retryPin(); return; }
     if (action === 'tab') {
       state.tab = act.getAttribute('data-tab');
       state.screen = 'list';

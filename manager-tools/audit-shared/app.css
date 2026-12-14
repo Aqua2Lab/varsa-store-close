@@ -319,6 +319,7 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 16px calc(18px
   75% { transform: translateX(-4px); }
 }
 .pin-msg { text-align: center; color: #8A5A00; font-weight: 700; min-height: 22px; margin: 0 0 8px; }
+button.pin-msg { display: block; width: 100%; background: none; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
 .scard { background: #fff; border-radius: 18px; padding: 13px 14px; box-shadow: var(--shadow); flex: 1; text-align: left; border: 2px solid transparent; }
 .scard.on { border-color: var(--navy); }
 .scard h3 { font-size: 15px; line-height: 1.2; margin: 0; }

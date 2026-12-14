@@ -6,7 +6,7 @@
   var icon = window.AuditIcons;
   var pinKey = (ENV.storage || 'audit') + ':jonathan-pin';
   var state = {
-    screen: 'pin', digits: '', pin: '', message: '', shake: false,
+    screen: 'pin', digits: '', pin: '', message: '', shake: false, retry: '',
     tab: 'daily', audits: [], month: '', detail: null, itemId: '', zoom: ''
   };
 
@@ -83,23 +83,58 @@
     keys += '<span></span><button class="key" type="button" data-key="0">0</button><button class="key ghost" type="button" data-key="del" aria-label="Delete">' + icon('backspace') + '</button>';
     return '<div class="screen" data-screen="pin" style="align-items:center"><div class="lock">' + icon('lock') + '</div>' +
       '<div class="pin-title">My scores</div><p class="muted" style="text-align:center">Enter your PIN</p><div class="dots">' + dots + '</div>' +
-      '<p class="pin-msg">' + Fmt.esc(state.message) + '</p><div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
+      pinMessage() + '<div class="pad' + (state.shake ? ' shake' : '') + '">' + keys + '</div>' +
       '<a class="back-link" href="index.html">‹ Back to the audit</a></div>';
+  }
+
+  function pinMessage() {
+    if (state.retry) return '<button type="button" class="pin-msg" id="pinMsg" data-act="retry">Couldn\'t reach the server, tap to retry</button>';
+    return '<p class="pin-msg" id="pinMsg">' + Fmt.esc(state.message) + '</p>';
+  }
+
+  function wrongPin() {
+    state.pin = '';
+    state.digits = '';
+    state.retry = '';
+    state.shake = true;
+    state.message = 'That PIN is not right.';
+    state.screen = 'pin';
+    sessionStorage.removeItem(pinKey);
+    paint();
+  }
+
+  function keepPin(which) {
+    state.retry = which;
+    state.shake = false;
+    state.message = '';
+    state.screen = 'pin';
+    state.digits = state.pin || state.digits;
+    paint();
+  }
+
+  function retryPin() {
+    var which = state.retry;
+    state.retry = '';
+    state.message = '';
+    state.screen = 'checking';
+    paint();
+    var pin = state.pin;
+    setTimeout(function () {
+      if (which === 'list') openList();
+      else authJonathan(pin);
+    }, 0);
   }
 
   function authJonathan(pin) {
     AuditSync.read('myScoresAuth', { pin: pin }).then(function (res) {
-      if (!res || res.pin || !res.ok) {
-        state.pin = '';
-        state.digits = '';
-        state.shake = true;
-        state.message = res && res.pin ? 'That PIN is not right.' : 'Not connected yet.';
-        state.screen = 'pin';
-        sessionStorage.removeItem(pinKey);
-        paint();
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('auth');
         return;
       }
       sessionStorage.setItem(pinKey, pin);
+      state.pin = pin;
+      state.retry = '';
       state.screen = 'skeleton';
       paint();
       openList();
@@ -108,8 +143,11 @@
 
   function openList() {
     return AuditSync.read('myScoresList', { pin: state.pin }).then(function (res) {
-      if (!res || res.pin) { state.pin = ''; state.digits = ''; state.message = 'That PIN is not right.'; state.screen = 'pin'; sessionStorage.removeItem(pinKey); paint(); return; }
-      if (!res.ok) { state.message = 'Not connected yet.'; state.screen = 'pin'; paint(); return; }
+      if (!res || !res.ok) {
+        if (res && res.pin) wrongPin();
+        else keepPin('list');
+        return;
+      }
       state.audits = res.audits || [];
       state.screen = 'list';
       state.message = '';
@@ -405,6 +443,7 @@
     var act = event.target.closest('[data-act]');
     if (!act) return;
     var action = act.getAttribute('data-act');
+    if (action === 'retry') { retryPin(); return; }
     if (action === 'tab') { state.tab = act.getAttribute('data-tab'); state.screen = 'list'; paint(); return; }
     if (action === 'open') { openAudit(act.getAttribute('data-id')); return; }
     if (action === 'item') { state.itemId = act.getAttribute('data-id'); state.screen = 'item'; paint(); return; }

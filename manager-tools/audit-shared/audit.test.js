@@ -412,6 +412,13 @@ assert.ok(share.indexOf('Month average: 40') !== -1);
 assert.ok(share.indexOf('Thank you for your work. – Varsa Group') !== -1);
 
 var gs = fs.readFileSync(path.join(__dirname, 'Code.gs'), 'utf8');
+var recentSrc = gs.slice(gs.indexOf('function recentMonthKeys_'), gs.indexOf('function averageNumbers_'));
+var recentMonthKeys_ = new Function('Utilities', recentSrc + '\nreturn recentMonthKeys_;')({
+  formatDate: function () { return '2026-12'; }
+});
+assert.deepStrictEqual(recentMonthKeys_('2026-12'), ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+assert.deepStrictEqual(recentMonthKeys_(''), ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
+assert.ok(recentMonthKeys_('').indexOf('1970-01') === -1);
 var rosterBlock = gs.slice(gs.indexOf('var ACTIVE_CASHIERS'), gs.indexOf('var CASHIER_TAGS'));
 checklist.stores[0].cashiers.forEach(function (name) {
   assert.ok(rosterBlock.indexOf("'" + name + "'") !== -1, name);
