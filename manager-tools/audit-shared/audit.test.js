@@ -140,8 +140,8 @@ assert.strictEqual(onTimeScore.late, false);
 var lateScore = fmt.scoreAudit(checklist, [{ id: 'outside-walk', prompt: 'Walk around the building' }], {
   'outside-walk': { result: 'ok' }
 }, { date: '2026-12-12', deadline: '10:00', finishedAt: '2026-12-12T16:30:00Z', status: 'complete' });
-assert.strictEqual(lateScore.late, true);
-assert.strictEqual(lateScore.score, 95);
+assert.strictEqual(lateScore.late, false);
+assert.strictEqual(lateScore.score, 100);
 
 var mixed = fmt.scoreAudit(checklist, [
   { id: 'outside-walk', prompt: 'Walk around the building' },
@@ -213,6 +213,10 @@ assert.ok(text.indexOf('Score: 86/100 – Needs attention') !== -1);
 assert.ok(text.indexOf('40 OK · 1 Fixed · 0 Not OK') !== -1);
 assert.ok(text.indexOf('*Fixed*') !== -1);
 assert.ok(text.indexOf('Receipt paper loaded in every pump (refill if low)') !== -1);
+assert.ok(text.indexOf('Started 8:02 AM') !== -1);
+assert.ok(text.indexOf('Finished 9:42 AM') !== -1);
+assert.ok(text.indexOf('On time') === -1);
+assert.ok(text.indexOf('Late') === -1);
 var chevronSaturday = fmt.visibleItems(checklist, 'Thomasville Chevron', 6);
 assert.strictEqual(chevronSaturday.length, 47);
 var approvalRows = chevronSaturday.map(function (item, index) {
