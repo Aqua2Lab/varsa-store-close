@@ -6,7 +6,8 @@
   var icon = window.AuditIcons;
   var state = {
     screen: 'home', audits: [], audit: null, items: [], answers: {}, index: 0, selected: '', urls: {},
-    cashierChoice: '', cashierOther: '', openingChoice: '', openingOther: '', recentCashiers: [], editingCashier: false, editingOpening: false
+    cashierChoice: '', cashierOther: '', openingChoice: '', openingOther: '', recentCashiers: [], editingCashier: false, editingOpening: false,
+    queueOpen: false
   };
   var noteTimer = null;
   var busy = false;
@@ -178,8 +179,8 @@
         payload: {
           action: 'save',
           audit: auditBody(state.audit),
-          answer: { itemId: item.id, updatedAt: answer.updatedAt },
-          photo: { slot: opts.photo, label: photo.label || '' }
+          answer: { itemId: item.id, prompt: item.prompt, updatedAt: answer.updatedAt },
+          photo: { slot: opts.photo, label: photo.label || item.prompt || '' }
         }
       });
     });
@@ -193,19 +194,63 @@
     });
   }
 
-  function chrome() {
+  function numberFor(entry) {
+    var id = entry && entry.itemId;
+    if (!id) return 0;
+    for (var i = 0; i < state.items.length; i++) if (state.items[i].id === id) return i + 1;
+    return 0;
+  }
+
+  function statusNow() {
     var st = AuditSync.getStatus();
+    var nums = [];
+    (st.queue || []).forEach(function (entry) {
+      var n = numberFor(entry);
+      if (n && nums.indexOf(n) === -1) nums.push(n);
+    });
+    st.itemNumbers = nums;
+    return st;
+  }
+
+  function queueHost() {
+    var host = document.getElementById('queueHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'queueHost';
+      document.querySelector('.app').appendChild(host);
+    }
+    return host;
+  }
+
+  function paintQueue(st) {
+    var host = queueHost();
+    if (!state.queueOpen || !(st.pending || st.failed)) {
+      host.innerHTML = '';
+      if (!(st.pending || st.failed)) state.queueOpen = false;
+      return;
+    }
+    host.innerHTML = Fmt.queueSheet(Fmt.queueLines(st.queue, numberFor));
+  }
+
+  function chrome() {
+    var st = statusNow();
     var chip = Fmt.chipText(st, state.screen);
     var el = $('saveChip');
     var homeQuiet = state.screen === 'home' && chip.tone === 'ok';
     el.hidden = homeQuiet;
     $('avatar').hidden = !homeQuiet;
-    el.className = 'save' + (chip.tone === 'wait' ? ' wait' : '');
+    el.className = 'save' + (chip.tone === 'wait' ? ' wait' : '') + (st.pending ? ' tap' : '');
     el.innerHTML = icon('cloud') + ' ' + Fmt.esc(chip.text);
     var banner = $('offlineBanner');
     var text = Fmt.offlineBanner(st);
     banner.hidden = !text;
     banner.innerHTML = text ? (icon('cloud') + '<span>' + Fmt.esc(text) + '</span>') : '';
+    var gate = Fmt.saveGate(st);
+    var box = document.getElementById('saveGate');
+    var finish = document.getElementById('submitBtn');
+    if (box) box.innerHTML = gate.html;
+    if (finish) finish.disabled = !gate.ready || busy;
+    paintQueue(st);
   }
 
   function paint() {
@@ -589,7 +634,8 @@
         Fmt.esc((row.section ? row.section + ' · ' : '') + row.prompt) + '</span><span class="cost">' +
         Fmt.esc(Fmt.pointsLostLabel(row.cost, row.critical)) + '</span></button>';
     });
-    html += '<div class="stack-bottom gap"><button class="btn green" type="button" id="submitBtn" data-act="submit">' + icon('check') + ' Submit audit</button>' +
+    var gate = Fmt.saveGate(statusNow());
+    html += '<div class="stack-bottom gap"><div id="saveGate">' + gate.html + '</div><button class="btn green" type="button" id="submitBtn" data-act="submit"' + (gate.ready && !busy ? '' : ' disabled') + '>' + icon('check') + ' Submit audit</button>' +
       '<button class="btn wa" type="button" data-act="share">' + icon('wa') + ' Share summary to WhatsApp</button>' +
       '<a class="btn outline" href="myscores.html">My scores</a>' +
       '<button class="back-link" type="button" data-act="back">‹ Back to questions</button></div></div>';
@@ -714,7 +760,10 @@
 
   function submit() {
     if (busy) return;
+    if (!Fmt.saveGate(statusNow()).ready) return;
     busy = true;
+    var button = $('submitBtn');
+    if (button) button.disabled = true;
     state.audit.status = 'complete';
     state.audit.finishedAt = new Date().toISOString();
     state.audit.updatedAt = state.audit.finishedAt;
@@ -905,6 +954,8 @@
       return;
     }
     if (act === 'share') { share(); return; }
+    if (act === 'see-queue') { state.queueOpen = true; chrome(); return; }
+    if (act === 'retry-save') { AuditSync.retry(''); return; }
     if (act === 'submit') { submit(); return; }
     if (act === 'jump') {
       var itemId = el.getAttribute('data-id');
@@ -1005,6 +1056,19 @@
       return AuditDB.meta('session');
     }).then(function (session) {
       $('screen').addEventListener('click', onClick);
+      $('saveChip').addEventListener('click', function () {
+        var st = AuditSync.getStatus();
+        if (!st.pending && !st.failed) return;
+        state.queueOpen = true;
+        chrome();
+      });
+      document.querySelector('.app').addEventListener('click', function (event) {
+        var act = event.target.closest('[data-act]');
+        if (!act || event.target.closest('#screen')) return;
+        var action = act.getAttribute('data-act');
+        if (action === 'close-queue') { state.queueOpen = false; chrome(); return; }
+        if (action === 'retry-queue') AuditSync.retry(act.getAttribute('data-id') || '');
+      });
       $('screen').addEventListener('input', onInput);
       $('screen').addEventListener('change', function (event) {
         if (event.target.id === 'cam' || event.target.id === 'lib') onFile(event.target.files && event.target.files[0]);

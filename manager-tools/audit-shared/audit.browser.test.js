@@ -304,11 +304,15 @@ async function testTour(browser, origin, errors) {
   await page.waitForFunction(function () {
     var chip = document.getElementById('saveChip').textContent;
     var banner = document.getElementById('offlineBanner');
-    return chip.indexOf('Saved on phone') !== -1 && banner && !banner.hidden && /waiting/i.test(banner.textContent);
+    return /waiting/i.test(chip) && banner && !banner.hidden && /waiting/i.test(banner.textContent);
   });
   await shot(page, 'test-offline');
   var pendingWhileOffline = await page.evaluate(function () { return AuditSync.getStatus().pending; });
   assert.ok(pendingWhileOffline >= 1);
+  await page.click('#saveChip');
+  await page.waitForSelector('.queue-sheet');
+  assert.ok((await page.locator('.queue-sheet').innerText()).indexOf('waiting') !== -1);
+  await page.click('[data-act="close-queue"]');
 
   await context.setOffline(false);
   await page.evaluate(function () { return AuditSync.flush(); });
@@ -410,6 +414,10 @@ async function testTour(browser, origin, errors) {
   await page.waitForFunction(function () { return AuditApp.shareText().indexOf('Varun Shah') !== -1; });
   assert.ok(await page.locator('.ring').count() > 0);
   assert.ok(await page.locator('[data-score]').getAttribute('data-score') !== '');
+  await page.waitForFunction(function () {
+    var button = document.getElementById('submitBtn');
+    return button && !button.disabled;
+  });
   await page.click('#submitBtn');
   await page.waitForSelector('[data-screen="home"]');
   assert.ok((await page.locator('[data-store="Thomasville OutRun"]').innerText()).indexOf('Finished') !== -1);
