@@ -426,7 +426,7 @@
       '<div class="band-label" style="color:' + band.color + '">' + Fmt.esc(band.name) + '</div></div>' +
       '<div class="stats score-stats"><div class="stat" style="border-color:#48a36e"><b style="color:#48a36e">' + scored.approved + '</b><span>Approved</span></div>' +
       '<div class="stat" style="border-color:#718096"><b style="color:#718096">' + scored.notApprovedCount + '</b><span>Not approved</span></div>' +
-      '<div class="stat" style="border-color:#1f3a5f"><b style="color:#1f3a5f">' + (state.audit.score === '' || state.audit.score == null ? '–' : state.audit.score) + '</b><span>Store score</span></div></div>' +
+      '<div class="stat" style="border-color:#1f3a5f"><b style="color:#1f3a5f" data-store-score="' + Fmt.esc(storeScoreText()) + '">' + Fmt.esc(storeScoreText()) + '</b><span>Store score</span></div></div>' +
       '<div class="small" style="margin-top:8px;font-weight:700">Reviewed by ' + Fmt.esc(state.approval.reviewer) + ' · ' + Fmt.esc(Fmt.formatTime(state.approval.finishedAt || state.approval.updatedAt)) + '</div>' +
       '<div class="label">Not approved</div>';
     if (!scored.notApproved.length) html += '<div class="card" style="padding:14px">None.</div>';
@@ -437,17 +437,36 @@
     });
     html += '<div class="label">7-day approval</div>' + trendHtml();
     html += '<div class="stack-bottom gap"><button class="btn wa" type="button" data-act="share">Share on WhatsApp</button>' +
-      '<a class="btn outline" href="review.html">Back to review</a></div></div>';
+      '<button class="btn outline" type="button" data-act="approvals">Back to manager approvals</button></div></div>';
     return html;
+  }
+
+  function storeScoreNumber() {
+    var audit = state.audit || {};
+    var raw = audit.score;
+    if (raw === '' || raw == null) {
+      var id = audit.id || (state.approval && state.approval.auditId);
+      var listed = (state.audits || []).filter(function (row) { return row.id === id; })[0];
+      raw = listed ? listed.score : '';
+    }
+    if (raw === '' || raw == null || isNaN(Number(raw))) return null;
+    return Number(raw);
+  }
+
+  function storeScoreText() {
+    var score = storeScoreNumber();
+    return score == null ? '–' : String(score);
   }
 
   function trendHtml() {
     var html = '<div class="trend">';
-    Fmt.recentDates(state.approval.date, 7).forEach(function (date) {
-      var rows = state.approvals.filter(function (row) {
-        return row.store === state.approval.store && String(row.date).slice(0, 10) === date && (row.status === 'complete' || row.finishedAt);
+    var end = Fmt.chicagoDay(state.approval && state.approval.date);
+    Fmt.recentDates(end, 7).forEach(function (date) {
+      var rows = (state.approvals || []).filter(function (row) {
+        return row.store === state.approval.store && Fmt.chicagoDay(row.date) === date && (row.status === 'complete' || row.finishedAt);
       });
-      var score = rows.length && rows[0].score !== '' && rows[0].score != null ? Number(rows[0].score) : (date === state.approval.date ? state.scored && state.scored.score : null);
+      rows.sort(function (a, b) { return String(a.finishedAt || '') < String(b.finishedAt || '') ? 1 : -1; });
+      var score = rows.length && rows[0].score !== '' && rows[0].score != null ? Number(rows[0].score) : (date === end ? state.scored && state.scored.score : null);
       var band = Fmt.approvalBand(score);
       var color = band ? band.color : '#718096';
       var height = score == null ? 4 : Math.max(6, Math.round(score / 100 * 36));
@@ -465,7 +484,7 @@
       'Approval: ' + scored.score + '/100 – ' + (scored.band ? scored.band.name : ''),
       'Reviewed by ' + state.approval.reviewer + ' · ' + Fmt.formatTime(state.approval.finishedAt || state.approval.updatedAt),
       scored.approved + ' approved · ' + scored.notApprovedCount + ' not approved',
-      'Jonathan\'s store score: ' + (state.audit.score === '' || state.audit.score == null ? '–' : state.audit.score),
+      'Jonathan\'s store score: ' + storeScoreText(),
       'Cashier on previous shift: ' + Fmt.cashierLabel(state.audit && state.audit.cashier),
       'Current cashier: ' + Fmt.cashierLabel(state.audit && state.audit.openingCashier)
     ];
@@ -483,11 +502,17 @@
     if (!state.reviewer) { state.pickFor = auditId; state.message = ''; paint(); return; }
     AuditSync.read('approvalSource', { pin: state.pin, auditId: auditId }).then(function (res) {
       if (!res || !res.ok) { state.message = 'Could not open that audit.'; paint(); return; }
-      state.audit = res.audit;
+      state.audit = res.audit || {};
+      var listed = (state.audits || []).filter(function (row) { return row.id === state.audit.id; })[0];
+      if ((state.audit.score === '' || state.audit.score == null) && listed && listed.score !== '' && listed.score != null) state.audit.score = listed.score;
       state.message = '';
       state.decisions = {};
       state.items = (res.items || []).map(normalizeItem);
-      state.approvals = res.approvals || state.approvals;
+      var kept = {};
+      (state.approvals || []).forEach(function (row) { if (row && row.id) kept[row.id] = row; });
+      (res.approvals || []).forEach(function (row) { if (row && row.id) kept[row.id] = row; });
+      var merged = Object.keys(kept).map(function (id) { return kept[id]; });
+      if (merged.length) state.approvals = merged;
       var existing = (res.approvals || []).slice().sort(function (a, b) { return (a.startedAt || '') < (b.startedAt || '') ? 1 : -1; })[0];
       (res.decisions || []).forEach(function (row) {
         if (!existing || row.approvalId !== existing.id || !row.itemId) return;
@@ -693,6 +718,7 @@
       return;
     }
     if (action === 'cancel-sheet') { state.sheet = false; paint(); return; }
+    if (action === 'approvals') { state.screen = 'list'; state.sheet = false; state.message = ''; paint(); return; }
     if (action === 'back') {
       if (state.index === 0) { state.screen = 'list'; paint(); return; }
       state.index -= 1;

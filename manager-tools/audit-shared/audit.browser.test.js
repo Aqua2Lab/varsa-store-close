@@ -114,6 +114,7 @@ async function main() {
     await liveTour(browser, origin, errors);
     await testTour(browser, origin, errors);
     await approvalTour(browser, origin, errors);
+    await approvalResultTour(browser, origin, errors);
     await scoresTour(browser, origin, errors);
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
@@ -472,6 +473,68 @@ async function testTour(browser, origin, errors) {
   await live.waitForSelector('[data-screen="home"]');
   assert.strictEqual(await live.locator('.resume').count(), 0);
   assert.strictEqual(await live.locator('#testBanner').isVisible(), false);
+  await context.close();
+}
+
+async function approvalResultTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/Chicago' });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="pin"]');
+  await page.evaluate(async function () {
+    await AUDIT_MOCK.setManagerPin('2468');
+    var saturday = {
+      id: 'aud_sat', store: 'Thomasville OutRun', auditor: 'Jonathan Cowan', date: '2026-12-12',
+      status: 'complete', score: 40, finishedAt: '2026-12-12T15:38:00.000Z', updatedAt: '2026-12-12T15:38:00.000Z'
+    };
+    var sunday = {
+      id: 'aud_mxm0ccszdnmdiv', store: 'Thomasville OutRun', auditor: 'Jonathan Cowan', date: '2026-12-13',
+      status: 'complete', score: 92, startedAt: '2026-12-13T15:37:39.539Z', finishedAt: '2026-12-13T15:54:00.736Z',
+      cashier: 'Nicole Anderson', openingCashier: 'Latrice Boykin', updatedAt: '2026-12-13T15:54:00.736Z'
+    };
+    await AUDIT_MOCK.handle({ action: 'save', audit: saturday });
+    await AUDIT_MOCK.handle({ action: 'save', audit: sunday, answer: { itemId: 'outside-walk', prompt: 'Walk around the building', result: 'ok', updatedAt: '2026-12-13T15:40:00.000Z' } });
+    await AUDIT_MOCK.handle({
+      action: 'saveApproval', pin: '2468',
+      approval: { id: 'apv_sat', auditId: saturday.id, store: saturday.store, date: '2026-12-12', reviewer: 'Varun Shah', status: 'complete', score: 40, startedAt: '2026-12-12T16:00:00.000Z', finishedAt: '2026-12-12T16:10:00.000Z', updatedAt: '2026-12-12T16:10:00.000Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApproval', pin: '2468',
+      approval: { id: 'apv_sun', auditId: sunday.id, store: sunday.store, date: '2026-12-14T03:06:12.976Z', reviewer: 'Varun Shah', status: 'complete', score: 100, startedAt: '2026-12-14T02:55:00.000Z', finishedAt: '2026-12-14T03:06:12.976Z', updatedAt: '2026-12-14T03:06:12.976Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'saveApprovalItem', pin: '2468',
+      approval: { id: 'apv_sun', auditId: sunday.id },
+      item: { itemId: 'outside-walk', decision: 'approved', updatedAt: '2026-12-14T03:00:00.000Z' }
+    });
+  });
+  await enterManagerPin(page, '2468');
+  await page.waitForSelector('[data-screen="list"]');
+  await page.click('[data-act="reviewer"][data-name="Varun Shah"]');
+  await page.click('[data-id="aud_mxm0ccszdnmdiv"] [data-act="open"]');
+  await page.waitForSelector('[data-screen="summary"]');
+  var chart = await page.evaluate(function () {
+    return {
+      days: Array.from(document.querySelectorAll('.trend .day')).map(function (node) { return node.textContent; }),
+      labs: Array.from(document.querySelectorAll('.trend .barlab')).map(function (node) { return node.textContent; }),
+      store: document.querySelector('[data-store-score]') ? document.querySelector('[data-store-score]').textContent : '',
+      back: document.querySelector('[data-act="approvals"]') ? document.querySelector('[data-act="approvals"]').textContent : '',
+      href: document.querySelector('.stack-bottom a') ? document.querySelector('.stack-bottom a').getAttribute('href') : ''
+    };
+  });
+  assert.deepStrictEqual(chart.days, ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+  assert.strictEqual(chart.labs[5], '40');
+  assert.strictEqual(chart.labs[6], '100');
+  assert.strictEqual(chart.store, '92');
+  assert.strictEqual(chart.back, 'Back to manager approvals');
+  assert.strictEqual(chart.href, '');
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Reviewed by Varun Shah · 9:06 PM') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('review.html') === -1);
+  await page.click('[data-act="approvals"]');
+  await page.waitForSelector('[data-screen="list"]');
+  assert.ok(page.url().indexOf('check.html') !== -1);
+  assert.ok(page.url().indexOf('review.html') === -1);
   await context.close();
 }
 

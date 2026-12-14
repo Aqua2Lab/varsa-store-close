@@ -195,7 +195,7 @@
   function dualTrend() {
     var html = '<div class="trend">';
     Fmt.recentDates(Fmt.ctParts(new Date()).date, 7).forEach(function (date) {
-      var rows = released().filter(function (audit) { return String(audit.date || '').slice(0, 10) === date; });
+      var rows = released().filter(function (audit) { return Fmt.chicagoDay(audit.date) === date; });
       var store = Fmt.averageScore(rows.map(function (audit) { return storePack(audit).score; }));
       var approval = Fmt.averageScore(rows.map(function (audit) { return approvalPack(audit).score; }));
       var approvalBand = Fmt.approvalBand(approval);
@@ -245,7 +245,7 @@
   }
 
   function monthAudits() {
-    return released().filter(function (audit) { return String(audit.date || '').slice(0, 7) === state.month; });
+    return released().filter(function (audit) { return Fmt.chicagoDay(audit.date).slice(0, 7) === state.month; });
   }
 
   function monthHtml() {
@@ -267,7 +267,7 @@
   function monthBars(rows) {
     var html = '<div class="month-chart">';
     Fmt.monthDates(state.month).forEach(function (date) {
-      var dayRows = rows.filter(function (audit) { return String(audit.date || '').slice(0, 10) === date; });
+      var dayRows = rows.filter(function (audit) { return Fmt.chicagoDay(audit.date) === date; });
       var score = Fmt.averageScore(dayRows.map(function (audit) { return storePack(audit).score; }));
       var band = Fmt.approvalBand(score);
       var height = score == null ? 4 : Math.max(6, Math.round(score / 100 * 56));
@@ -279,7 +279,7 @@
   function monthTrend() {
     var html = '<div class="trend">';
     Fmt.recentMonths(state.month, 6).forEach(function (ym) {
-      var rows = released().filter(function (audit) { return String(audit.date || '').slice(0, 7) === ym; });
+      var rows = released().filter(function (audit) { return Fmt.chicagoDay(audit.date).slice(0, 7) === ym; });
       var score = Fmt.averageScore(rows.map(function (audit) { return storePack(audit).score; }));
       var band = Fmt.approvalBand(score);
       var height = score == null ? 4 : Math.max(6, Math.round(score / 100 * 36));
