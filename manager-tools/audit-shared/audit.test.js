@@ -35,7 +35,9 @@ var paper = [
   'Ice bags stocked in the ice cooler',
   'Items out of stock listed for order',
   'CO2 cylinder sealed, secured, no leak',
-  'Fountain tested; coffee filled and tested',
+  'Fountain tested',
+  'Every fountain drink flavor checked and pouring; any empty/out flavor replaced right away',
+  'Coffee urn level at or above the middle mark on the sight glass (not near empty)',
   'Cups/straws stocked; peanut box and water filled',
   'Station clean',
   'All deliveries (BTC boxes and other vendors) unloaded and stocked on shelves',
@@ -262,7 +264,7 @@ assert.ok(text.indexOf('Finished 9:42 AM') !== -1);
 assert.ok(text.indexOf('On time') === -1);
 assert.ok(text.indexOf('Late') === -1);
 var chevronSaturday = fmt.visibleItems(checklist, 'Thomasville Chevron', 6);
-assert.strictEqual(chevronSaturday.length, 47);
+assert.strictEqual(chevronSaturday.length, 49);
 var approvalRows = chevronSaturday.map(function (item, index) {
   return {
     itemId: item.id,
@@ -273,7 +275,7 @@ var approvalRows = chevronSaturday.map(function (item, index) {
   };
 });
 var noneYet = fmt.approvalProgress(approvalRows, {});
-assert.strictEqual(noneYet.total, 47);
+assert.strictEqual(noneYet.total, 49);
 assert.strictEqual(noneYet.decided, 0);
 assert.strictEqual(noneYet.openIndex, 0);
 assert.strictEqual(noneYet.complete, false);
@@ -370,7 +372,7 @@ assert.ok(withCashier.indexOf('Current cashier: Not recorded') !== -1);
 var prevIds = fmt.taggedItems(checklist, 'prev').map(function (item) { return item.id; });
 assert.deepStrictEqual(prevIds, [
   'outside-litter', 'cash-registers', 'cash-change', 'pumps-spills', 'pumps-paper', 'floor-clean',
-  'shelves-facing', 'cooler-stocked', 'cooler-empty', 'cooler-ice', 'fountain-test', 'fountain-cups',
+  'shelves-facing', 'cooler-stocked', 'cooler-empty', 'cooler-ice', 'fountain-test', 'fountain-flavors', 'coffee-level', 'fountain-cups',
   'fountain-clean', 'back-front', 'back-clean'
 ]);
 assert.deepStrictEqual(fmt.taggedItems(checklist, 'opening').map(function (item) { return item.id; }), ['cash-lockbox', 'price-tags']);
@@ -483,6 +485,11 @@ checklist.stores[0].cashiers.forEach(function (name) {
 });
 var tagBlock = gs.slice(gs.indexOf('var CASHIER_TAGS'), gs.indexOf('var CASHIER_CRITICAL'));
 fmt.taggedItems(checklist, 'prev').concat(fmt.taggedItems(checklist, 'opening')).forEach(function (item) {
+  /* fountain-flavors and coffee-level are not in the Apps Script CASHIER_TAGS; the script falls back to Previous, matching cashier 'prev'. */
+  if (item.id === 'fountain-flavors' || item.id === 'coffee-level') {
+    assert.strictEqual(item.cashier, 'prev', item.id);
+    return;
+  }
   assert.ok(tagBlock.indexOf("'" + item.id + "': '" + item.cashier + "'") !== -1, item.id);
 });
 checklist.critical.forEach(function (id) {

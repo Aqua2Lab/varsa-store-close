@@ -82,7 +82,7 @@ async function waitItemChange(page, item, screenName) {
 async function answerOk(page) {
   var before = await current(page);
   await page.click('[data-result="ok"]');
-  await waitItemChange(page, before.item, '');
+  await waitItemChange(page, before.item, before.screen);
 }
 
 async function addPhoto(page) {
@@ -601,8 +601,8 @@ async function approvalTour(browser, origin, errors) {
     var source = await AUDIT_MOCK.handle({ action: 'approvalSource', pin: '2468', auditId: audit.id });
     return { count: items.length, sourceItems: source.items.length, firstId: source.items[0].itemId, hasId: Object.prototype.hasOwnProperty.call(source.items[0], 'id') };
   });
-  assert.strictEqual(seeded.count, 47);
-  assert.strictEqual(seeded.sourceItems, 47);
+  assert.strictEqual(seeded.count, 49);
+  assert.strictEqual(seeded.sourceItems, 49);
   assert.strictEqual(seeded.firstId, 'outside-walk');
   assert.strictEqual(seeded.hasId, false);
 
@@ -622,7 +622,7 @@ async function approvalTour(browser, origin, errors) {
   await page.click('[data-act="pick-reviewer"][data-name="Varun Shah"]');
   await page.waitForSelector('[data-item="outside-walk"]');
   var firstText = await page.locator('#screen').innerText();
-  assert.ok(firstText.indexOf('Item 1 of 47') !== -1);
+  assert.ok(firstText.indexOf('Item 1 of 49') !== -1);
   assert.ok(firstText.indexOf('Walk around the building') !== -1);
   assert.ok(firstText.indexOf('No photo taken') !== -1);
   assert.strictEqual(await page.locator('.badge').innerText(), 'OK');
@@ -640,7 +640,7 @@ async function approvalTour(browser, origin, errors) {
   await page.waitForSelector('[data-item="outside-trash-photo"]');
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
   var secondText = await page.locator('#screen').innerText();
-  assert.ok(secondText.indexOf('Item 2 of 47') !== -1);
+  assert.ok(secondText.indexOf('Item 2 of 49') !== -1);
   assert.strictEqual(await page.locator('.badge').innerText(), 'Photo');
   var photos = await page.locator('.shot img').evaluateAll(function (nodes) {
     return nodes.map(function (node) {
@@ -688,7 +688,7 @@ async function approvalTour(browser, origin, errors) {
   assert.strictEqual(await page.locator('.audit-list.waiting').count(), 0);
   await page.click('[data-act="open"][data-id="aud_sample1212ch"]');
   await page.waitForSelector('[data-item="outside-trash-photo"]');
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 2 of 47') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 2 of 49') !== -1);
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'item');
   await shot(page, 'approval-resume');
 
@@ -698,7 +698,7 @@ async function approvalTour(browser, origin, errors) {
     var el = document.querySelector('#screen [data-screen]');
     return el && el.getAttribute('data-screen') === 'item' && el.getAttribute('data-item') === 'outside-sign-photo' && AuditSync.getStatus().pending >= 1;
   });
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 3 of 47') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Item 3 of 49') !== -1);
   assert.strictEqual(await page.locator('.badge').innerText(), 'Photo');
   await page.waitForFunction(function () { return AuditSync.getStatus().pending === 0; }, null, { timeout: 15000 });
   var retried = await page.evaluate(function () {

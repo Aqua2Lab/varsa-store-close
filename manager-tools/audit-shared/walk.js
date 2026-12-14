@@ -80,6 +80,7 @@
       return photos.length > 0;
     }
     if (!answer.result) return false;
+    if (item.photo === 'required' && !photos.length) return false;
     if (answer.result === 'ok') return true;
     if (!String(answer.note || '').trim()) return false;
     if (item.photo === 'issue' && !photos.length) return false;
@@ -427,6 +428,7 @@
     if (item.kind === 'photo') return photoHtml(item, answer);
     if (item.kind === 'temp') return tempHtml(item, answer);
     if (answer.result === 'not_ok' || answer.result === 'fixed') return followHtml(item, answer);
+    if (item.photo === 'required' && answer.result === 'ok') return followHtml(item, answer);
     var sub = item.detail || (item.sectionIndex === 1 ? item.sectionDetail : '');
     var offline = Fmt.offlineBanner(AuditSync.getStatus());
     var src = answer.result ? thumbSrc(answer) : '';
@@ -492,6 +494,7 @@
   function hint(item) {
     if (item.locator === 'pump') return "Tap one answer. If something is wrong, you'll be asked for a note, the pump # and a photo.";
     if (item.locator === 'door') return "Tap one answer. If something is wrong, you'll be asked for a note, the door # and a photo.";
+    if (item.photo === 'required') return "Tap one answer, then take the required photo. Next unlocks once the photo is saved.";
     if (item.photo === 'issue') return "Tap one answer. If a shelf is empty or something still needs a photo, you'll be asked for a note and a photo.";
     return "Tap one answer. If something is wrong, you'll be asked for a note and a photo.";
   }
@@ -509,11 +512,11 @@
       '<div class="note"><textarea id="note" rows="2" placeholder="What you found and what got fixed">' + Fmt.esc(answer.note || '') + '</textarea>' +
       '<button class="mic" type="button" data-act="mic" aria-label="Speak">' + icon('mic') + '</button></div>' +
       locatorHtml(item, answer) +
-      '<div class="field-lbl"><span>Photo' + (item.photo === 'issue' ? '' : ' (optional)') + '</span><span class="muted">' + ((answer.photoIds || []).length ? '1 attached' : '') + '</span></div>' +
+      '<div class="field-lbl"><span>Photo' + (item.photo === 'issue' || item.photo === 'required' ? '' : ' (optional)') + '</span><span class="muted">' + ((answer.photoIds || []).length ? '1 attached' : '') + '</span></div>' +
       '<div class="photo-row"><button class="cam-btn" type="button" data-act="pick">' + icon('camera') + 'Add photo</button>' +
       (src ? '<div class="thumb"><img alt="Attached photo" src="' + Fmt.esc(src) + '"><button class="x" type="button" data-act="clear-photo" aria-label="Remove photo">×</button></div>' : '') +
       '</div>' +
-      (item.photo === 'issue' && !(answer.photoIds || []).length ? '<div class="hint">' + icon('camera') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' : '') +
+      ((item.photo === 'issue' || item.photo === 'required') && !(answer.photoIds || []).length ? '<div class="hint">' + icon('camera') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' : '') +
       '<div class="stack-bottom"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (canAdvance(item, answer) ? '' : ' disabled') + '>Next ›</button>' +
       navRow() + '</div>' +
       '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
@@ -651,7 +654,7 @@
     }
     answer.result = result;
     answer.updatedAt = new Date().toISOString();
-    if (result === 'ok') {
+    if (result === 'ok' && item.photo !== 'required') {
       busy = true;
       persist().then(function () { busy = false; advance(); });
       return;
