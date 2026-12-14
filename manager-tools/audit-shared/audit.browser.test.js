@@ -133,10 +133,12 @@ async function liveTour(browser, origin, errors) {
   var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   var page = await context.newPage();
   watch(page, errors);
+  await page.route('**/*script.google.com/**', function (route) { return route.abort(); });
   await page.goto(origin + '/manager-tools/audit/index.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-screen="home"]');
   await page.waitForFunction(function () {
-    return document.getElementById('saveChip').textContent.indexOf('Not connected yet') !== -1;
+    var chip = document.getElementById('saveChip').textContent;
+    return chip.indexOf('Not connected yet') === -1 && chip.indexOf('Saved') !== -1;
   });
   assert.strictEqual(await page.locator('#testBanner').isVisible(), false);
   assert.strictEqual(await page.title(), 'Varsa Group · Store Audit');
@@ -183,7 +185,8 @@ async function liveTour(browser, origin, errors) {
 
   await page.goto(origin + '/manager-tools/audit/review.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-screen="pin"]');
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Not connected yet') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Enter your PIN') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Not connected yet') === -1);
   await shot(page, 'live-review-locked');
   await context.close();
 }
@@ -473,6 +476,7 @@ async function testTour(browser, origin, errors) {
 
   var live = await context.newPage();
   watch(live, errors);
+  await live.route('**/*script.google.com/**', function (route) { return route.abort(); });
   await live.goto(origin + '/manager-tools/audit/index.html', { waitUntil: 'domcontentloaded' });
   await live.waitForSelector('[data-screen="home"]');
   assert.strictEqual(await live.locator('.resume').count(), 0);

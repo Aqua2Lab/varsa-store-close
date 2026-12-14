@@ -1,7 +1,7 @@
 {
   "name": "Varsa Group · Store Audit",
   "short_name": "Store Audit",
-  "start_url": "./index.html",
+  "start_url": "./home.html",
   "scope": "./",
   "display": "standalone",
   "background_color": "#F3F5F8",
