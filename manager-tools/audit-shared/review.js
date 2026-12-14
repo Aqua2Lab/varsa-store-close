@@ -206,7 +206,7 @@
 
   function dayScore(store, date) {
     var list = (state.historyAudits || []).filter(function (audit) {
-      return audit.store === store && String(audit.date || '').slice(0, 10) === date;
+      return audit.store === store && Fmt.chicagoDay(audit.date) === date;
     }).sort(function (a, b) { return (a.startedAt || '') < (b.startedAt || '') ? 1 : -1; });
     var audit = list.filter(finished)[0] || list[0];
     if (!audit) return null;
@@ -302,7 +302,7 @@
 
   function approvalOn(store, date) {
     var list = (state.approvals || []).filter(function (row) {
-      return row.store === store && String(row.date || '').slice(0, 10) === String(date || '').slice(0, 10);
+      return row.store === store && Fmt.chicagoDay(row.date) === Fmt.chicagoDay(date);
     });
     var done = list.filter(function (row) { return row.status === 'complete' || row.finishedAt; });
     return done[0] || list[0] || null;

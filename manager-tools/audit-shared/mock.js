@@ -208,7 +208,7 @@
   }
 
   function monthKey(iso) {
-    return String(iso || '').slice(0, 7);
+    return root.AuditFormat.chicagoDay(iso).slice(0, 7);
   }
 
   function recentMonthKeys(ym) {
@@ -289,7 +289,7 @@
         mode: 'date',
         date: date,
         roster: rosterNames(),
-        shifts: shiftRows(audits.filter(function (audit) { return String(audit.date).slice(0, 10) === date; }))
+        shifts: shiftRows(audits.filter(function (audit) { return root.AuditFormat.chicagoDay(audit.date) === date; }))
       };
     }
     var months = recentMonthKeys(month);

@@ -477,8 +477,22 @@
     return { score: score, penalty: penalty, max: max, mismatches: mismatches, band: scoreBand(score) };
   }
 
+  // Calendar day in America/Chicago. A bare yyyy-mm-dd is already that day.
+  // A timestamp is the Chicago calendar day of that instant, so Sunday 9:06 PM
+  // (Monday 03:06 UTC) stays Sunday and does not land on Saturday or Monday.
+  function chicagoDay(input) {
+    if (input instanceof Date) return ctParts(input).date;
+    var text = String(input == null ? '' : input).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+    if (/^\d{4}-\d{2}-\d{2}T/.test(text)) return ctParts(text).date;
+    var dated = text.match(/^(\d{4}-\d{2}-\d{2})/);
+    return dated ? dated[1] : '';
+  }
+
   function shiftDate(isoDate, days) {
-    var d = new Date(isoDate + 'T12:00:00Z');
+    var day = chicagoDay(isoDate);
+    if (!day) return '';
+    var d = new Date(day + 'T18:00:00Z');
     d.setUTCDate(d.getUTCDate() + days);
     return d.toISOString().slice(0, 10);
   }
@@ -486,12 +500,16 @@
   function recentDates(end, count) {
     var out = [];
     var n = count || 7;
-    for (var i = n - 1; i >= 0; i--) out.push(shiftDate(end, -i));
+    var start = chicagoDay(end);
+    if (!start) return out;
+    for (var i = n - 1; i >= 0; i--) out.push(shiftDate(start, -i));
     return out;
   }
 
   function weekdayShort(isoDate) {
-    return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short' }).format(new Date(isoDate + 'T12:00:00Z')).slice(0, 2);
+    var day = chicagoDay(isoDate);
+    if (!day) return '';
+    return new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'short' }).format(new Date(day + 'T18:00:00Z')).slice(0, 2);
   }
 
   function cashierLabel(name) {
@@ -1037,6 +1055,7 @@
     accuracyScore: accuracyScore,
     approvalBand: approvalBand,
     approvalScore: approvalScore,
+    chicagoDay: chicagoDay,
     shiftDate: shiftDate,
     recentDates: recentDates,
     weekdayShort: weekdayShort,

@@ -93,6 +93,19 @@ assert.strictEqual(noon.weekday, 6);
 assert.strictEqual(noon.hour, '18');
 assert.strictEqual(fmt.greeting(new Date('2026-12-13T00:43:00Z')), 'Good evening');
 
+assert.strictEqual(fmt.chicagoDay('2026-12-13'), '2026-12-13');
+assert.strictEqual(fmt.weekdayShort('2026-12-13'), 'Su');
+assert.strictEqual(fmt.weekdayShort('2026-12-12'), 'Sa');
+var sunWeek = fmt.recentDates('2026-12-13', 7);
+assert.strictEqual(sunWeek[sunWeek.length - 1], '2026-12-13');
+assert.strictEqual(fmt.weekdayShort(sunWeek[sunWeek.length - 1]), 'Su');
+assert.strictEqual(fmt.weekdayShort(sunWeek[sunWeek.length - 2]), 'Sa');
+assert.strictEqual(fmt.chicagoDay('2026-12-14T03:06:12.976Z'), '2026-12-13');
+assert.strictEqual(fmt.weekdayShort('2026-12-14T03:06:12.976Z'), 'Su');
+assert.strictEqual(fmt.recentDates('2026-12-14T03:06:12.976Z', 7).pop(), '2026-12-13');
+assert.strictEqual(fmt.chicagoDay('2026-12-13T00:43:00Z'), '2026-12-12');
+assert.strictEqual(fmt.weekdayShort('2026-12-13T00:43:00Z'), 'Sa');
+
 assert.strictEqual(fmt.onTimeState('2026-12-12T15:00:00Z', '2026-12-12', '10:00'), 'on_time');
 assert.strictEqual(fmt.onTimeState('2026-12-12T16:30:00Z', '2026-12-12', '10:00'), 'late');
 assert.strictEqual(fmt.onTimeState('2026-12-12T16:30:00Z', '2026-12-12', '12:00'), 'on_time');
