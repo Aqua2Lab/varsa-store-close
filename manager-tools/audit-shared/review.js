@@ -224,40 +224,30 @@
 
   function statusLine(audit) {
     if (!audit) return 'No audit yet';
-    var store = Fmt.storeByName(CL, audit.store);
-    var label = store ? store.deadlineLabel : audit.deadline;
-    var deadline = audit.deadline || (store && store.deadline) || '12:00';
-    if (audit.status === 'complete' || audit.finishedAt) {
-      var st = Fmt.onTimeState(audit.finishedAt, audit.date, deadline);
-      return 'Done · ' + Fmt.formatTime(audit.finishedAt) + ' · ' + Fmt.onTimeText(st, label);
-    }
-    var open = Fmt.onTimeState('', audit.date, deadline);
+    var times = Fmt.auditTimes(audit);
+    if (audit.status === 'complete' || audit.finishedAt) return 'Done · ' + times;
     var where = audit.currentItem ? audit.currentItem : ((audit.answered || 0) + ' of ' + (audit.total || 0));
-    return 'In progress · ' + Fmt.onTimeText(open, label) + ' · ' + where;
+    return 'In progress · ' + times + ' · ' + where;
   }
 
   function card(storeName) {
     var audit = featured(storeName);
     var on = state.store === storeName ? ' on' : '';
-    var store = Fmt.storeByName(CL, storeName);
-    var label = store ? store.deadlineLabel : '';
     var scored = audit ? auditScore(audit) : null;
     var band = scored && scored.band;
     var html = '<div class="scard' + on + '" data-store="' + Fmt.esc(storeName) + '"><div class="row-between"><h3>' + Fmt.esc(storeName) + '</h3>' +
       (band ? '<span class="pill" style="background:' + band.color + '22;color:' + band.color + '">' + Fmt.esc(band.name) + '</span>' : '') + '</div>';
     if (!audit) {
-      html += '<div style="margin-top:7px"><span class="pill prog">Not started</span></div><div class="small muted" style="margin-top:6px">Due ' + Fmt.esc(label) + '</div>';
+      html += '<div style="margin-top:7px"><span class="pill prog">Not started</span></div>';
     } else {
       html += '<div class="big-score" style="color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + (scored.score == null ? '–' : scored.score) + '</div>';
       if (scored.soFar) html += '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';font-weight:700">so far</div>';
       html += '<div class="small muted" style="margin-top:2px">' + (audit.ok || 0) + ' OK · ' + (audit.fixed || 0) + ' fixed · ' + (audit.issues || 0) + ' not OK</div>';
       html += '<div class="small muted" style="margin-top:2px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>';
-      if (finished(audit)) {
-        var st = Fmt.onTimeState(audit.finishedAt, audit.date, audit.deadline || (store && store.deadline));
-        html += '<div style="margin-top:6px"><span class="pill ' + (st === 'late' ? 'late' : 'done') + '">' + icon('check') + ' Done · ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) + '</span></div>';
-      } else {
-        html += '<div style="margin-top:6px"><span class="pill prog">In progress</span></div>';
-      }
+      auditsFor(storeName).forEach(function (row) {
+        var times = Fmt.auditTimes(row);
+        html += '<div class="small" style="margin-top:6px;font-weight:700">' + (finished(row) ? icon('check') + ' ' : '') + Fmt.esc(times || 'In progress') + '</div>';
+      });
       if (alsoOpen(storeName, audit)) html += '<div class="small" style="margin-top:4px;color:#8A5A00;font-weight:700">Also in progress</div>';
     }
     var approval = approvalOn(storeName, state.date);
@@ -507,7 +497,7 @@
         counts = (scored.score == null ? '–' : scored.score) + '/100' + (scored.band ? ' · ' + scored.band.name : '') +
           ' · ' + (audit.ok || 0) + ' OK · ' + (audit.issues || 0) + ' not OK · ' + (audit.fixed || 0) + ' fixed';
       }
-      return { store: store.name, statusLine: audit ? statusLine(audit) : 'No audit yet · Due ' + store.deadlineLabel, countsLine: counts, issues: issues };
+      return { store: store.name, statusLine: audit ? statusLine(audit) : 'No audit yet', countsLine: counts, issues: issues };
     });
     var text = Fmt.meetingText(Fmt.formatDay(state.date), blocks);
     if (navigator.share) {

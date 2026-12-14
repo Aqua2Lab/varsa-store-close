@@ -275,17 +275,18 @@
     });
     html += '<div class="label">Or start a new audit · pick a store</div>';
     CL.stores.forEach(function (store) {
-      var active = open.some(function (a) { return a.store === store.name; });
-      var done = state.audits.filter(function (a) { return a.store === store.name && a.status === 'complete' && a.date === Fmt.ctParts(now).date; })[0];
-      var sub = 'Report by ' + store.deadlineLabel;
-      if (active) sub += ' · in progress';
-      else if (done) sub += ' · done ' + Fmt.formatTime(done.finishedAt);
-      var on = state.selected === store.name && !active;
-      html += '<button class="card store' + (on ? ' on' : '') + (active ? ' dim' : '') + '" type="button" data-act="store" data-store="' + Fmt.esc(store.name) + '"' + (active ? ' disabled' : '') + '>' +
+      var today = Fmt.ctParts(now).date;
+      var finished = state.audits.filter(function (a) {
+        return a.store === store.name && a.status === 'complete' && a.date === today;
+      }).sort(function (a, b) { return (a.finishedAt || '') < (b.finishedAt || '') ? 1 : -1; });
+      var sub = 'Start any time';
+      if (finished.length) sub = Fmt.auditTimes(finished[0]) + (finished.length > 1 ? ' · ' + finished.length + ' today' : '');
+      var on = state.selected === store.name;
+      html += '<button class="card store' + (on ? ' on' : '') + '" type="button" data-act="store" data-store="' + Fmt.esc(store.name) + '">' +
         '<span class="store-ic">' + icon('store') + '</span><span style="flex:1"><b>' + Fmt.esc(store.name) + '</b><span>' + Fmt.esc(sub) + '</span></span>' +
-        (active ? '' : icon('chevron')) + '</button>';
+        icon('chevron') + '</button>';
     });
-    if (state.selected && !open.some(function (a) { return a.store === state.selected; })) {
+    if (state.selected) {
       html += cashierField('Cashier on previous shift', 'cashierPick', 'cashierOther', state.selected, state.cashierChoice, state.cashierOther);
       html += cashierField('Current cashier', 'openingPick', 'openingOther', state.selected, state.openingChoice, state.openingOther);
     }
@@ -298,7 +299,6 @@
 
   function canStart() {
     if (!state.selected) return false;
-    if (state.audits.some(function (audit) { return audit.store === state.selected && audit.status === 'in_progress'; })) return false;
     return !!chosenCashier() && !!chosenOpening();
   }
 
@@ -558,7 +558,6 @@
       '<text x="60" y="58" text-anchor="middle" font-size="32" font-weight="800" fill="' + band.color + '">' + (scored.score == null ? '–' : scored.score) + '</text>' +
       '<text x="60" y="76" text-anchor="middle" font-size="13" fill="' + Fmt.SCORE_GRAY + '">/100</text></svg>' +
       '<div class="band-label" style="color:' + band.color + '">' + Fmt.esc(band.name || '') + '</div>' +
-      (scored.late ? '<div class="small" style="color:' + Fmt.SCORE_GRAY + ';font-weight:700;margin-top:4px">5 off for finishing late</div>' : '') +
       '</div>';
   }
 
@@ -566,9 +565,6 @@
     var view = viewAudit();
     var counts = Fmt.countsOf(state.items, state.answers);
     var scored = Fmt.scoreAudit(CL, state.items, state.answers, view);
-    var timing = Fmt.onTimeState(view.finishedAt, view.date, view.deadline);
-    var timingLabel = timing === 'late' ? 'Late' : 'On time';
-    var timingColor = timing === 'late' ? Fmt.SCORE_AMBER : Fmt.SCORE_GREEN;
     var savedCashier = Fmt.cashierLabel(state.audit.cashier) === 'Not recorded' ? '' : String(state.audit.cashier || '').trim();
     var savedOpening = Fmt.cashierLabel(state.audit.openingCashier) === 'Not recorded' ? '' : String(state.audit.openingCashier || '').trim();
     var names = Fmt.cashiersFor(CL, state.audit.store, state.recentCashiers);
@@ -576,6 +572,7 @@
     var customOpening = state.editingOpening || (savedOpening && names.indexOf(savedOpening) === -1);
     var html = '<div class="screen" data-screen="summary" data-ready="1" data-item="summary">' +
       '<div class="store-chip">' + Fmt.esc(state.audit.store + ' · ' + Fmt.formatShort(state.audit.date)) + '</div>' +
+      '<div class="small" style="font-weight:800;margin-top:8px">' + Fmt.esc(Fmt.auditTimes(state.audit)) + '</div>' +
       '<div class="small" style="font-weight:800;margin-top:8px">Cashier on previous shift: ' + Fmt.esc(Fmt.cashierLabel(state.audit.cashier)) + '</div>' +
       cashierField('Cashier on previous shift', 'cashierEdit', 'cashierOtherEdit', state.audit.store, custom ? '__other' : savedCashier, state.editingCashier ? (state.cashierOther || '') : (custom ? savedCashier : '')) +
       '<div class="small" style="font-weight:800;margin-top:8px">Current cashier: ' + Fmt.esc(Fmt.cashierLabel(state.audit.openingCashier)) + '</div>' +
@@ -584,8 +581,7 @@
       '<div class="stats score-stats">' +
       '<div class="stat" style="border-color:' + Fmt.SCORE_GREEN + '"><b style="color:' + Fmt.SCORE_GREEN + '">' + counts.ok + '</b><span>OK</span></div>' +
       '<div class="stat" style="border-color:' + Fmt.SCORE_GRAY + '"><b style="color:' + Fmt.SCORE_NAVY + '">' + counts.fixed + '</b><span>Fixed</span></div>' +
-      '<div class="stat" style="border-color:' + Fmt.SCORE_AMBER + '"><b style="color:#9A6A08">' + counts.issues + '</b><span>Not OK</span></div>' +
-      '<div class="stat" style="border-color:' + timingColor + '"><b style="color:' + timingColor + ';font-size:15px;padding-top:8px">' + timingLabel + '</b><span>Deadline</span></div></div>';
+      '<div class="stat" style="border-color:' + Fmt.SCORE_AMBER + '"><b style="color:#9A6A08">' + counts.issues + '</b><span>Not OK</span></div></div>';
     html += '<div class="label">Points lost</div>';
     if (!scored.lost.length) html += '<div class="card" style="padding:14px;color:' + Fmt.SCORE_GRAY + '">Nothing lost.</div>';
     scored.lost.forEach(function (row) {
@@ -751,8 +747,6 @@
       startedAt: now,
       finishedAt: '',
       status: 'in_progress',
-      deadline: store.deadline,
-      deadlineLabel: store.deadlineLabel,
       cursor: 0,
       carryItems: [],
       carryApplied: false,

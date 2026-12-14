@@ -279,7 +279,7 @@
       var band = Fmt.scoreBand(audit.score === '' ? null : Number(audit.score));
       return '<div class="card audit-card" data-act="open" data-id="' + Fmt.esc(audit.id) + '" style="padding:14px;margin-bottom:10px">' +
         '<div class="row-between"><b>' + Fmt.esc(audit.store.replace('Thomasville ', '')) + '</b><span class="small muted">' + Fmt.esc(Fmt.formatShort(audit.date)) + '</span></div>' +
-        '<div class="small muted" style="margin-top:4px">Finished ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) +
+        '<div class="small muted" style="margin-top:4px">' + Fmt.esc(Fmt.auditTimes(audit)) +
         (audit.score !== '' && audit.score != null ? ' · Score ' + audit.score : '') + '</div>' +
         '<div class="small muted" style="margin-top:2px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>' +
         '<div class="small" style="margin-top:6px;font-weight:800;color:' + (band ? band.color : Fmt.SCORE_GRAY) + '">' + Fmt.esc(statusLine(audit)) + '</div>' +

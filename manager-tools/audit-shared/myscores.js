@@ -225,7 +225,7 @@
       var approval = approvalPack(audit);
       return '<button class="card" type="button" data-act="open" data-id="' + Fmt.esc(audit.id) + '" style="display:block;width:100%;text-align:left;padding:14px;margin-bottom:10px">' +
         '<div class="row-between"><b>' + Fmt.esc(audit.store) + '</b><span class="small muted">' + Fmt.esc(Fmt.formatShort(audit.date)) + '</span></div>' +
-        '<div class="small muted" style="margin-top:4px">Finished ' + Fmt.esc(Fmt.formatTime(audit.finishedAt)) + '</div>' +
+        '<div class="small muted" style="margin-top:4px">' + Fmt.esc(Fmt.auditTimes(audit)) + '</div>' +
         '<div class="small muted">' + Fmt.esc(cashier) + '</div>' +
         scoreLine('Store score', store) + scoreLine('Approval score', approval) +
         '<div class="small" style="margin-top:6px;font-weight:800">Reviewed by ' + Fmt.esc(audit.approval.reviewer) + ', ' + Fmt.esc(Fmt.formatTime(audit.approval.finishedAt)) + '</div>' +
@@ -252,13 +252,11 @@
     var rows = monthAudits();
     var storeAvg = Fmt.averageScore(rows.map(function (audit) { return storePack(audit).score; }));
     var approvalAvg = Fmt.averageScore(rows.map(function (audit) { return approvalPack(audit).score; }));
-    var onTime = Fmt.onTimePercent(rows);
     var html = '<div class="screen" data-screen="month" data-store-avg="' + (storeAvg == null ? '' : storeAvg) + '" data-approval-avg="' + (approvalAvg == null ? '' : approvalAvg) + '" data-reviewed="' + rows.length + '">' +
       '<h1 style="font-size:26px;margin:8px 0">My scores</h1>' + tabs() +
       '<label class="field-lbl" for="scoreMonth"><span>Month</span></label><input id="scoreMonth" class="cmt" type="month" value="' + Fmt.esc(state.month) + '">' +
       '<div class="pair-rings">' + ring(storeAvg, Fmt.approvalBand(storeAvg), 'Store') + ring(approvalAvg, Fmt.approvalBand(approvalAvg), 'Approval') + '</div>' +
-      '<div class="stats score-stats"><div class="stat" style="border-color:#1f3a5f"><b style="color:#1f3a5f">' + rows.length + '</b><span>Reviewed</span></div>' +
-      '<div class="stat" style="border-color:#48a36e"><b style="color:#48a36e">' + (onTime == null ? '–' : onTime + '%') + '</b><span>On time</span></div></div>' +
+      '<div class="stats score-stats"><div class="stat" style="border-color:#1f3a5f"><b style="color:#1f3a5f">' + rows.length + '</b><span>Reviewed</span></div></div>' +
       '<div class="label">Each day</div>' + monthBars(rows) +
       '<div class="label">Last 6 months</div>' + monthTrend() +
       '<div class="label">Most missed items</div>' + missedHtml(rows) +
@@ -340,7 +338,7 @@
     });
     var html = '<div class="screen" data-screen="audit" data-id="' + Fmt.esc(audit.id) + '"><button class="back-link" type="button" data-act="back-list">‹ My scores</button>' +
       '<h1 style="font-size:24px;margin:8px 0">' + Fmt.esc(audit.store) + '</h1>' +
-      '<div class="small muted">' + Fmt.esc(Fmt.formatDay(audit.date) + ' · finished ' + Fmt.formatTime(audit.finishedAt)) + '</div>' +
+      '<div class="small muted">' + Fmt.esc(Fmt.formatDay(audit.date) + (Fmt.auditTimes(audit) ? ' · ' + Fmt.auditTimes(audit) : '')) + '</div>' +
       '<div class="small" style="font-weight:800;margin-top:4px">Previous shift: ' + Fmt.esc(Fmt.cashierLabel(audit.cashier)) + ' · Current: ' + Fmt.esc(Fmt.cashierLabel(audit.openingCashier)) + '</div>' +
       '<div class="pair-rings">' + ring(store.score, store.band, 'Store') + ring(approval.score, approval.band, 'Approval') + '</div>' +
       '<div class="stats score-stats"><div class="stat" style="border-color:#48a36e"><b>' + ok + '</b><span>OK</span></div>' +

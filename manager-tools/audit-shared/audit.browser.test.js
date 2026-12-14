@@ -412,7 +412,7 @@ async function testTour(browser, origin, errors) {
   assert.ok(await page.locator('[data-score]').getAttribute('data-score') !== '');
   await page.click('#submitBtn');
   await page.waitForSelector('[data-screen="home"]');
-  assert.ok((await page.locator('[data-store="Thomasville OutRun"]').innerText()).indexOf('done') !== -1);
+  assert.ok((await page.locator('[data-store="Thomasville OutRun"]').innerText()).indexOf('Finished') !== -1);
   await page.waitForFunction(function () { return AuditSync.getStatus().pending === 0; });
 
   var review = await context.newPage();
@@ -435,7 +435,7 @@ async function testTour(browser, origin, errors) {
   var reviewText = await review.locator('#screen').innerText();
   assert.ok(reviewText.indexOf('Thomasville OutRun') !== -1);
   assert.ok(reviewText.indexOf('Varun Shah') !== -1);
-  assert.ok(reviewText.indexOf('Done') !== -1);
+  assert.ok(reviewText.indexOf('Finished') !== -1);
   await shot(review, 'test-review');
   var paperCard = review.locator('.prob', { hasText: 'Receipt paper loaded' });
   await paperCard.locator('[data-act="resolved"]').click();

@@ -45,6 +45,15 @@
     }).format(new Date(iso));
   }
 
+  function auditTimes(audit) {
+    var start = formatTime(audit && audit.startedAt);
+    var end = formatTime(audit && audit.finishedAt);
+    if (start && end) return 'Started ' + start + ' · Finished ' + end;
+    if (end) return 'Finished ' + end;
+    if (start) return 'Started ' + start;
+    return '';
+  }
+
   function formatDay(input) {
     var d = input instanceof Date ? input : new Date(input);
     if (typeof input === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(input)) {
@@ -290,18 +299,13 @@
       }
     });
     var score = possible ? Math.round((earned / possible) * 100) : null;
-    var late = false;
     var finished = audit && (audit.finishedAt || audit.status === 'complete');
-    if (finished && audit.finishedAt && audit.date && audit.deadline && score != null) {
-      late = onTimeState(audit.finishedAt, audit.date, audit.deadline) === 'late';
-      if (late) score = Math.max(0, score - 5);
-    }
     return {
       score: score,
       earned: earned,
       possible: possible,
       lost: lost,
-      late: late,
+      late: false,
       soFar: !finished,
       band: scoreBand(score)
     };
@@ -727,7 +731,7 @@
   }
 
   function summaryText(audit, counts, issues, score) {
-    var when = onTimeText(onTimeState(audit.finishedAt, audit.date, audit.deadline), audit.deadlineLabel);
+    var when = auditTimes(audit);
     var scoreLine = 'Score';
     if (score && score.soFar) scoreLine += ' so far';
     scoreLine += ': ' + (score && score.score != null ? score.score : '–') + '/100 – ' + (score && score.band ? score.band.name : '');
@@ -927,6 +931,7 @@
   return {
     ctParts: ctParts,
     formatTime: formatTime,
+    auditTimes: auditTimes,
     formatDay: formatDay,
     formatShort: formatShort,
     greeting: greeting,
