@@ -3,6 +3,7 @@
    Wording matches the paper "Daily Opening Walkthrough" sheet.
    days: [1] means Monday only (0 is Sunday). stores limits an item to those store names.
    kind "photo" is a required photo. photo "issue" means a photo is required only for Not OK or Fixed.
+   photo "required" on a check item means a photo is required for every answer, OK included.
    locator "pump" or "door" asks for the number when something is wrong.
    cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. Jonathan can change it. Scores follow the saved choice. */
 (function (root, factory) {
@@ -143,7 +144,9 @@
         title: 'Fountain & coffee',
         items: [
           { id: 'fountain-co2', prompt: 'CO2 cylinder sealed, secured, no leak' },
-          { id: 'fountain-test', cashier: 'prev', prompt: 'Fountain tested; coffee filled and tested' },
+          { id: 'fountain-test', cashier: 'prev', prompt: 'Fountain tested' },
+          { id: 'fountain-flavors', cashier: 'prev', photo: 'issue', prompt: 'Every fountain drink flavor checked and pouring; any empty/out flavor replaced right away', detail: 'Test each fountain valve. If any flavor is out or pouring water or weak, replace the syrup box immediately. Mark Fixed if you replaced it, or Not OK if it cannot be replaced (report it in the Varsa Management Group).' },
+          { id: 'coffee-level', cashier: 'prev', photo: 'required', prompt: 'Coffee urn level at or above the middle mark on the sight glass (not near empty)', detail: 'Check the coffee level on the sight glass. If it is below the middle mark, brew more coffee. Take a photo of the gauge.' },
           { id: 'fountain-cups', cashier: 'prev', prompt: 'Cups/straws stocked; peanut box and water filled' },
           { id: 'fountain-clean', cashier: 'prev', prompt: 'Station clean' }
         ]
