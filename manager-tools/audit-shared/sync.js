@@ -2,7 +2,8 @@
    Each queued save uses audit id + item id. The server updates that same row. */
 (function (root) {
   var ENV = null;
-  var status = { configured: false, online: true, pending: 0, syncing: false };
+  var status = { configured: false, online: true, pending: 0, syncing: false, failed: false, activeId: '', queue: [] };
+  var failedIds = {};
   var listeners = [];
   var timer = null;
   var delayMs = 2500;
@@ -20,9 +21,30 @@
     });
   }
 
+  function queueEntry(row) {
+    var payload = row.payload || {};
+    var answer = payload.answer || {};
+    var item = payload.item || {};
+    var photo = payload.photo || {};
+    return {
+      id: row.id,
+      kind: row.kind || '',
+      itemId: answer.itemId || item.itemId || payload.itemId || '',
+      prompt: answer.prompt || item.prompt || payload.prompt || photo.label || ''
+    };
+  }
+
   function refreshPending() {
     return root.AuditDB.all('queue').then(function (rows) {
+      var live = {};
+      status.queue = rows.map(function (row) {
+        live[row.id] = true;
+        return queueEntry(row);
+      });
+      Object.keys(failedIds).forEach(function (id) { if (!live[id]) delete failedIds[id]; });
       status.pending = rows.length;
+      status.failed = Object.keys(failedIds).length > 0;
+      if (!rows.length) status.activeId = '';
       emit();
       return rows;
     });
@@ -155,6 +177,17 @@
     });
   }
 
+  function forget(id) {
+    return root.AuditDB.del('queue', id).then(function () {
+      status.queue = (status.queue || []).filter(function (row) { return row.id !== id; });
+      status.pending = status.queue.length;
+      delete failedIds[id];
+      if (status.activeId === id) status.activeId = '';
+      status.failed = Object.keys(failedIds).length > 0;
+      emit();
+    });
+  }
+
   function flush() {
     if (flushing) return Promise.resolve();
     status.configured = configured();
@@ -172,13 +205,15 @@
       rows.forEach(function (item) {
         chain = chain.then(function () {
           if (!navigator.onLine) throw new Error('offline');
+          status.activeId = item.id;
+          emit();
           return withPhoto(item).then(function (payload) {
-            if (!payload) return root.AuditDB.del('queue', item.id);
+            if (!payload) return forget(item.id);
             return callApi(payload).then(function (res) {
-              if (res && res.pin) return root.AuditDB.del('queue', item.id);
+              if (res && res.pin) return forget(item.id);
               if (!res || !res.ok) throw new Error((res && res.error) || 'not confirmed');
               return rememberLinks(item, res).then(function () {
-                return root.AuditDB.del('queue', item.id);
+                return forget(item.id);
               });
             });
           });
@@ -186,8 +221,14 @@
       });
       return chain;
     }).then(function () {
+      status.failed = false;
+      status.activeId = '';
+      failedIds = {};
       delayMs = 2500;
     }, function () {
+      if (status.activeId) failedIds[status.activeId] = true;
+      status.failed = true;
+      status.activeId = '';
       delayMs = Math.min(delayMs * 2, 60000);
       schedule(delayMs);
     }).then(function () {
@@ -244,6 +285,19 @@
     return jsonp(params);
   }
 
+  function retry(id) {
+    if (id) delete failedIds[id];
+    else failedIds = {};
+    status.failed = Object.keys(failedIds).length > 0;
+    status.online = navigator.onLine;
+    delayMs = 2500;
+    if (!status.online || !status.configured) {
+      emit();
+      return Promise.resolve();
+    }
+    return flush();
+  }
+
   function start(env) {
     ENV = env;
     status.configured = configured();
@@ -265,6 +319,7 @@
     warm: warm,
     enqueue: enqueue,
     flush: flush,
+    retry: retry,
     read: read,
     onStatus: function (fn) { listeners.push(fn); fn(status); },
     getStatus: function () {
@@ -274,7 +329,18 @@
         configured: status.configured,
         online: status.online,
         pending: status.pending,
-        syncing: status.syncing
+        syncing: status.syncing,
+        failed: status.failed,
+        queue: (status.queue || []).map(function (row) {
+          return {
+            id: row.id,
+            kind: row.kind,
+            itemId: row.itemId,
+            prompt: row.prompt,
+            active: row.id === status.activeId,
+            failed: !!failedIds[row.id]
+          };
+        })
       };
     }
   };

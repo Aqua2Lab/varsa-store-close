@@ -73,6 +73,7 @@ button { cursor: pointer; }
   width: 30px; height: 30px; border-radius: 9px; background: var(--navy); color: #fff;
   display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; flex: none;
 }
+.save.tap { cursor: pointer; }
 .save {
   display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; line-height: 1.15;
   padding: 6px 10px; border-radius: 999px; background: var(--green-bg); color: var(--green); flex: 0 0 auto; margin-left: auto; max-width: 12rem;
@@ -202,6 +203,13 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 16px calc(18px
   width: 36px; height: 36px; border-radius: 50%; border: 3px solid #E4EAF2; border-top-color: #1f3a5f;
   margin: 18px auto; animation: spin .7s linear infinite;
 }
+.save-gate { display: flex; align-items: center; gap: 10px; margin: 12px 0; color: #1f3a5f; }
+.save-gate .spin { width: 22px; height: 22px; margin: 0; flex: none; }
+.save-gate p { margin: 0; color: #4a5568; font-weight: 800; }
+.save-gate[data-gate="retry"] { flex-direction: column; align-items: stretch; }
+.queue-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-bottom: 1px solid #E4EAF2; color: #1f3a5f; font-weight: 700; }
+.queue-row.failed { color: #8A5A00; }
+.queue-row button { background: none; border: 0; color: #1f3a5f; font-weight: 800; text-decoration: underline; padding: 0; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .sk { height: 84px; border-radius: 16px; background: #E4EAF2; margin-bottom: 10px; }
 .qnav { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

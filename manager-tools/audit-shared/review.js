@@ -19,23 +19,59 @@
     lockedUntil: 0,
     fails: 0,
     retry: '',
-    zoom: ''
+    zoom: '',
+    queueOpen: false
   };
   var commentTimer = null;
 
   function $(id) { return document.getElementById(id); }
 
-  function chrome() {
+  function numberFor(entry) {
+    var id = entry && entry.itemId;
+    if (!id) return 0;
+    var items = Fmt.visibleItems(CL, state.store || (CL.stores[0] && CL.stores[0].name), Fmt.ctParts(state.date || new Date()).weekday);
+    for (var i = 0; i < items.length; i++) if (items[i].id === id) return i + 1;
+    return 0;
+  }
+
+  function statusNow() {
     var st = AuditSync.getStatus();
+    var nums = [];
+    (st.queue || []).forEach(function (entry) {
+      var n = numberFor(entry);
+      if (n && nums.indexOf(n) === -1) nums.push(n);
+    });
+    st.itemNumbers = nums;
+    return st;
+  }
+
+  function paintQueue(st) {
+    var host = document.getElementById('queueHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'queueHost';
+      document.querySelector('.app').appendChild(host);
+    }
+    if (!state.queueOpen || !(st.pending || st.failed)) {
+      host.innerHTML = '';
+      if (!(st.pending || st.failed)) state.queueOpen = false;
+      return;
+    }
+    host.innerHTML = Fmt.queueSheet(Fmt.queueLines(st.queue, numberFor));
+  }
+
+  function chrome() {
+    var st = statusNow();
     var chip = Fmt.chipText(st, 'review');
     var el = $('saveChip');
     el.hidden = state.screen === 'pin' || (chip.tone === 'ok' && !st.pending);
-    el.className = 'save' + (chip.tone === 'wait' ? ' wait' : '');
+    el.className = 'save' + (chip.tone === 'wait' ? ' wait' : '') + (st.pending ? ' tap' : '');
     el.innerHTML = icon('cloud') + ' ' + Fmt.esc(chip.text);
     var banner = $('offlineBanner');
     var text = Fmt.offlineBanner(st);
     banner.hidden = !text;
     banner.textContent = text || '';
+    paintQueue(st);
   }
 
   function paint() {
@@ -576,6 +612,19 @@
       AuditSync.warm();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
+      $('saveChip').addEventListener('click', function () {
+        var st = AuditSync.getStatus();
+        if (!st.pending && !st.failed) return;
+        state.queueOpen = true;
+        chrome();
+      });
+      document.querySelector('.app').addEventListener('click', function (event) {
+        var act = event.target.closest('[data-act]');
+        if (!act || event.target.closest('#screen')) return;
+        var action = act.getAttribute('data-act');
+        if (action === 'close-queue') { state.queueOpen = false; chrome(); return; }
+        if (action === 'retry-queue') AuditSync.retry(act.getAttribute('data-id') || '');
+      });
       $('screen').addEventListener('error', function (event) {
         var img = event.target;
         if (!img || img.tagName !== 'IMG') return;

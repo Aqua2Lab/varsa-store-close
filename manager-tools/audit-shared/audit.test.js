@@ -109,6 +109,24 @@ assert.strictEqual(fmt.chipText({ configured: false, online: true, pending: 2 })
 assert.strictEqual(fmt.chipText({ configured: true, online: false, pending: 3 }).text, 'Saved on phone');
 assert.strictEqual(fmt.chipText({ configured: true, online: true, pending: 2 }).text, 'Saved on phone, 2 waiting');
 assert.strictEqual(fmt.chipText({ configured: true, online: true, pending: 0 }).text, 'Saved');
+assert.strictEqual(fmt.itemWaitText([3, 4]), 'Items 3\u20134 waiting');
+assert.strictEqual(fmt.itemWaitText([3, 7, 9]), 'Items 3, 7, 9 waiting');
+assert.strictEqual(fmt.itemWaitText([9]), 'Item 9 waiting');
+assert.strictEqual(fmt.itemWaitText([3, 4, 5, 6, 9]), 'Items 3\u20136, 9 waiting');
+assert.strictEqual(fmt.itemWaitText([1, 3, 5, 7, 9, 11]), 'Items 1, 3, 5\u2026 +3 more waiting');
+assert.strictEqual(fmt.chipText({ configured: true, online: true, pending: 2, itemNumbers: [3, 4] }).text, 'Items 3\u20134 waiting');
+var waitingGate = fmt.saveGate({ configured: true, online: true, pending: 2, itemNumbers: [3, 4] });
+assert.strictEqual(waitingGate.ready, false);
+assert.ok(waitingGate.html.indexOf('Items 3\u20134 waiting') !== -1);
+assert.ok(waitingGate.html.indexOf('See details') !== -1);
+var offlineGate = fmt.saveGate({ configured: true, online: false, pending: 1, failed: false });
+assert.strictEqual(offlineGate.ready, false);
+assert.ok(offlineGate.html.indexOf('Not saved yet. Check your connection and tap Retry') !== -1);
+assert.strictEqual(fmt.saveGate({ configured: true, online: true, pending: 0, syncing: false, failed: false }).ready, true);
+var lines = fmt.queueLines([{ id: 'q1', kind: 'answer', itemId: 'price-tags', prompt: 'Price tags on impulse and novelty items', failed: false }], function () { return 9; });
+assert.ok(lines[0].text.indexOf('Item 9') !== -1);
+assert.ok(lines[0].text.indexOf('Price tags on impulse and novelty items') !== -1);
+assert.ok(lines[0].text.indexOf('waiting') !== -1);
 assert.ok(fmt.offlineBanner({ configured: true, online: false, pending: 3 }).indexOf('3 answers') !== -1);
 
 var first = fmt.mergeAnswer(null, { auditId: 'a', itemId: 'pumps-paper', result: 'not_ok', note: 'Pump 4', updatedAt: '2026-12-12T14:00:00Z' });

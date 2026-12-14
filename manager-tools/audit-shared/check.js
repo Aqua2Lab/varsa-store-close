@@ -11,23 +11,67 @@
     screen: 'pin', digits: '', pin: '', message: '', shake: false, fails: 0, lockedUntil: 0, retry: '', pickFor: '', editingReviewer: false,
     reviewer: '', audits: [], approvals: [], remoteItems: [],
     audit: null, items: [], index: 0, approval: null, decisions: {}, urls: {},
-    sheet: false, confirmAll: false, zoom: '', scored: null
+    sheet: false, confirmAll: false, zoom: '', scored: null, queueOpen: false, finishing: false
   };
 
   function $(id) { return document.getElementById(id); }
   function firstName(name) { return String(name || '').split(' ')[0]; }
 
-  function chrome() {
+  function numberFor(entry) {
+    var id = entry && entry.itemId;
+    if (!id) return 0;
+    for (var i = 0; i < state.items.length; i++) if ((state.items[i].id || state.items[i].itemId) === id) return i + 1;
+    return 0;
+  }
+
+  function statusNow() {
     var st = AuditSync.getStatus();
+    var nums = [];
+    (st.queue || []).forEach(function (entry) {
+      var n = numberFor(entry);
+      if (n && nums.indexOf(n) === -1) nums.push(n);
+    });
+    st.itemNumbers = nums;
+    return st;
+  }
+
+  function queueHost() {
+    var host = document.getElementById('queueHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'queueHost';
+      document.querySelector('.app').appendChild(host);
+    }
+    return host;
+  }
+
+  function paintQueue(st) {
+    var host = queueHost();
+    if (!state.queueOpen || !(st.pending || st.failed)) {
+      host.innerHTML = '';
+      if (!(st.pending || st.failed)) state.queueOpen = false;
+      return;
+    }
+    host.innerHTML = Fmt.queueSheet(Fmt.queueLines(st.queue, numberFor));
+  }
+
+  function chrome() {
+    var st = statusNow();
     var chip = Fmt.chipText(st, 'summary');
     var el = $('saveChip');
     el.hidden = state.screen === 'pin';
-    el.className = 'save' + (chip.tone === 'wait' ? ' wait' : '');
+    el.className = 'save' + (chip.tone === 'wait' ? ' wait' : '') + (st.pending ? ' tap' : '');
     el.innerHTML = icon('cloud') + ' ' + Fmt.esc(chip.text);
     var banner = $('offlineBanner');
     var text = Fmt.offlineBanner(st);
     banner.hidden = !text;
     banner.textContent = text || '';
+    var gate = Fmt.saveGate(st);
+    var box = document.getElementById('saveGate');
+    var finish = document.getElementById('finishBtn');
+    if (box) box.innerHTML = gate.html;
+    if (finish) finish.disabled = !gate.ready || state.finishing;
+    paintQueue(st);
   }
 
   function itemNow() { return state.items[state.index] || null; }
@@ -123,8 +167,9 @@
           action: 'saveApprovalItem',
           pin: state.pin,
           approval: approvalBody(),
-          item: {
+            item: {
             itemId: decision.itemId,
+            prompt: item ? item.prompt : '',
             decision: decision.decision,
             reasons: decision.reasons,
             details: decision.details,
@@ -145,7 +190,7 @@
           action: 'saveApprovalItem',
           pin: state.pin,
           approval: approvalBody(),
-          item: { itemId: decision.itemId, updatedAt: decision.updatedAt },
+          item: { itemId: decision.itemId, prompt: item ? item.prompt : '', updatedAt: decision.updatedAt },
           photo: { slot: 1 }
         }
       });
@@ -332,6 +377,11 @@
       '<button class="ans fix" type="button" data-act="not">Not approved</button>' +
       '<button class="back-link" type="button" data-act="approve-ok">Approve all remaining OK items with photos</button>' +
       '<button class="back-link" type="button" data-act="back">‹ Back to previous item</button></div>';
+    if (progress().complete) {
+      var gate = Fmt.saveGate(statusNow());
+      html += '<div id="saveGate">' + gate.html + '</div><button class="btn navy" type="button" id="finishBtn" data-act="finish"' +
+        (gate.ready && !state.finishing ? '' : ' disabled') + '>Finish review</button>';
+    }
     if (state.confirmAll) {
       html += '<div class="card" style="padding:14px;margin-top:12px"><b>Approve every remaining OK item that already has a photo?</b>' +
         '<div class="gap" style="margin-top:10px"><button class="btn green" type="button" data-act="confirm-yes">Approve them</button>' +
@@ -502,19 +552,26 @@
   }
 
   function finishReview() {
+    if (state.finishing) return;
+    if (!Fmt.saveGate(statusNow()).ready) return;
     if (!progress().complete) {
       state.screen = 'item';
       state.message = 'This review stays open until every item is saved.';
       paint();
       return;
     }
+    state.finishing = true;
     state.approval.status = 'complete';
     state.approval.finishedAt = new Date().toISOString();
     state.scored = Fmt.approvalScore(CL, state.items, state.decisions);
     state.screen = 'summary';
     state.sheet = false;
     state.message = '';
-    persist(null).then(paint, function () {
+    persist(null).then(function () {
+      state.finishing = false;
+      paint();
+    }, function () {
+      state.finishing = false;
       state.approval.status = 'in_progress';
       state.approval.finishedAt = '';
       state.screen = 'item';
@@ -528,7 +585,8 @@
     state.confirmAll = false;
     var prog = progress();
     if (prog.complete) {
-      finishReview();
+      state.message = '';
+      paint();
       return;
     }
     var current = itemNow();
@@ -642,6 +700,9 @@
       paint();
       return;
     }
+    if (action === 'see-queue') { state.queueOpen = true; chrome(); return; }
+    if (action === 'retry-save') { AuditSync.retry(''); return; }
+    if (action === 'finish') { finishReview(); return; }
     if (action === 'approve-ok') { state.confirmAll = true; paint(); return; }
     if (action === 'confirm-no') { state.confirmAll = false; paint(); return; }
     if (action === 'confirm-yes') { approveRemaining(); return; }
@@ -695,6 +756,19 @@
       AuditSync.warm();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
       $('screen').addEventListener('click', onClick);
+      $('saveChip').addEventListener('click', function () {
+        var st = AuditSync.getStatus();
+        if (!st.pending && !st.failed) return;
+        state.queueOpen = true;
+        chrome();
+      });
+      document.querySelector('.app').addEventListener('click', function (event) {
+        var act = event.target.closest('[data-act]');
+        if (!act || event.target.closest('#screen')) return;
+        var action = act.getAttribute('data-act');
+        if (action === 'close-queue') { state.queueOpen = false; chrome(); return; }
+        if (action === 'retry-queue') AuditSync.retry(act.getAttribute('data-id') || '');
+      });
       $('screen').addEventListener('error', function (event) {
         var img = event.target;
         if (!img || img.tagName !== 'IMG') return;

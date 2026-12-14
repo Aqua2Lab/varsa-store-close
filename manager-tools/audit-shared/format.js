@@ -160,14 +160,90 @@
     return 'Due ' + deadlineLabel;
   }
 
+  function itemWaitText(numbers) {
+    var nums = [];
+    (numbers || []).forEach(function (n) {
+      n = Number(n);
+      if (!n || nums.indexOf(n) !== -1) return;
+      nums.push(n);
+    });
+    nums.sort(function (a, b) { return a - b; });
+    if (!nums.length) return '';
+    var groups = [];
+    var start = nums[0];
+    var prev = nums[0];
+    var i;
+    for (i = 1; i <= nums.length; i++) {
+      if (nums[i] === prev + 1) { prev = nums[i]; continue; }
+      groups.push({ text: start === prev ? String(start) : (start + '\u2013' + prev), count: prev - start + 1 });
+      start = nums[i];
+      prev = nums[i];
+    }
+    var shown = [];
+    var covered = 0;
+    for (i = 0; i < groups.length && shown.length < 3; i++) {
+      shown.push(groups[i].text);
+      covered += groups[i].count;
+    }
+    var extra = nums.length - covered;
+    var body = shown.join(', ');
+    if (extra > 0) body += '\u2026 +' + extra + ' more';
+    return (nums.length === 1 ? 'Item ' : 'Items ') + body + ' waiting';
+  }
+
   function chipText(st, where) {
     if (!st || !st.configured) return { text: 'Not connected yet', tone: 'wait' };
+    var named = itemWaitText(st.itemNumbers);
+    if (named && st.pending) return { text: named, tone: 'wait' };
     if (!st.online) {
       return { text: st.pending ? 'Saved on phone' : 'Offline', tone: 'wait' };
     }
     if (st.pending) return { text: 'Saved on phone, ' + st.pending + ' waiting', tone: 'wait' };
     if (where === 'summary') return { text: 'All saved', tone: 'ok' };
     return { text: 'Saved', tone: 'ok' };
+  }
+
+  function saveGate(st) {
+    st = st || {};
+    var n = st.pending || 0;
+    var busy = n > 0 || !!st.syncing;
+    var phrase = itemWaitText(st.itemNumbers);
+    var details = n ? '<button type="button" class="back-link" data-act="see-queue">See details</button>' : '';
+    if (!st.configured || !st.online || st.failed) {
+      return {
+        ready: false,
+        html: '<div class="save-gate" data-gate="retry"><p>Not saved yet. Check your connection and tap Retry</p>' +
+          details + '<button type="button" class="btn navy" data-act="retry-save">Retry</button></div>'
+      };
+    }
+    if (busy) {
+      return {
+        ready: false,
+        html: '<div class="save-gate" data-gate="wait"><div class="spin" role="status" aria-label="Saving"></div><div><p>' +
+          esc(phrase || ('Please wait, saving\u2026 (' + (n || 1) + ' left)')) + '</p>' + details + '</div></div>'
+      };
+    }
+    return { ready: true, html: '' };
+  }
+
+  function queueLines(queue, numberFor) {
+    return (queue || []).map(function (entry) {
+      var n = numberFor ? numberFor(entry) : 0;
+      var title = entry.prompt || '';
+      var stateLabel = entry.failed ? 'failed' : (entry.active && entry.kind === 'photo' ? 'uploading photo' : (entry.active ? 'saving' : 'waiting'));
+      var head = n ? ('Item ' + n + (title ? ' \u00b7 ' + title : '')) : (title || 'This save');
+      return { id: entry.id || '', text: head + ' \u2014 ' + stateLabel, failed: !!entry.failed };
+    });
+  }
+
+  function queueSheet(lines) {
+    var rows = (lines || []).map(function (line) {
+      return '<div class="queue-row' + (line.failed ? ' failed' : '') + '"><span>' + esc(line.text) + (line.failed ? ', ' : '') + '</span>' +
+        (line.failed ? '<button type="button" data-act="retry-queue" data-id="' + esc(line.id) + '">Retry</button>' : '') + '</div>';
+    }).join('');
+    if (!rows) rows = '<p class="muted">All saved</p>';
+    return '<div class="who-back" data-act="close-queue"></div><div class="who-sheet queue-sheet" role="dialog" aria-label="Saving"><h2>Saving</h2>' +
+      rows + '<button type="button" class="btn outline" data-act="close-queue">Close</button></div>';
   }
 
   function offlineBanner(st) {
@@ -943,6 +1019,10 @@
     onTimeState: onTimeState,
     onTimeText: onTimeText,
     chipText: chipText,
+    itemWaitText: itemWaitText,
+    saveGate: saveGate,
+    queueLines: queueLines,
+    queueSheet: queueSheet,
     offlineBanner: offlineBanner,
     resultLabel: resultLabel,
     isIssue: isIssue,
