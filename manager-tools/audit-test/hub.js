@@ -1,4 +1,4 @@
-/* Role sign-in for the audit hub. Jonathan and Management each choose their own PIN. */
+/* Role sign-in for the audit hub. Cashier Audit and Management each choose their own PIN. */
 (function () {
   var ENV = window.AUDIT_ENV;
   var Fmt = window.AuditFormat;
@@ -84,7 +84,7 @@
     return '<div class="screen" data-screen="role">' +
       '<h1 style="font-size:28px;margin:14px 0 0">Store audit</h1>' +
       '<div class="step-card"><h2>Step 1: Select your role</h2>' +
-      roleButton('jonathan', 'Jonathan') +
+      roleButton('jonathan', 'Cashier Audit') +
       roleButton('management', 'Management') +
       '</div></div>';
   }
@@ -98,7 +98,7 @@
     var pad = Fmt.pinPad(state.digits, icon('backspace'));
     return '<div class="screen" data-screen="pin" data-locked="' + (state.locked ? '1' : '0') + '" style="align-items:center">' +
       '<div class="step-card" style="width:100%"><h2>Step 1: Select your role</h2>' +
-      roleButton('jonathan', 'Jonathan') + roleButton('management', 'Management') + '</div>' +
+      roleButton('jonathan', 'Cashier Audit') + roleButton('management', 'Management') + '</div>' +
       '<h2 class="step-two">Step 2: Enter your PIN</h2>' +
       '<div class="dots">' + pad.dots + '</div>' + pinMessage() +
       '<div class="pad' + (state.shake ? ' shake' : '') + '">' + pad.keys + '</div></div>';
@@ -130,8 +130,8 @@
   function resetHtml() {
     var pad = Fmt.pinPad(state.digits, icon('backspace'));
     return '<div class="screen" data-screen="reset" style="align-items:center">' +
-      '<h1 style="font-size:26px;margin:8px 0 0">Reset Jonathan\'s PIN</h1>' +
-      '<p class="muted" style="text-align:center">Enter the management PIN to create a temporary PIN for Jonathan.</p>' +
+      '<h1 style="font-size:26px;margin:8px 0 0">Reset Cashier Audit PIN</h1>' +
+      '<p class="muted" style="text-align:center">Enter the management PIN to create a temporary PIN for Cashier Audit.</p>' +
       '<div class="dots">' + pad.dots + '</div>' + pinMessage() +
       '<div class="pad compact' + (state.shake ? ' shake' : '') + '">' + pad.keys + '</div>' +
       '<button class="btn outline" type="button" data-act="cancel-pin" style="margin-top:12px">Cancel</button></div>';
@@ -139,8 +139,8 @@
 
   function revealHtml() {
     return '<div class="screen" data-screen="reveal">' +
-      '<h1 style="font-size:26px;margin:8px 0 0">Jonathan\'s temporary PIN</h1>' +
-      '<p class="muted">Shown once. He uses this the next time he signs in, then chooses his own PIN.</p>' +
+      '<h1 style="font-size:26px;margin:8px 0 0">Cashier Audit temporary PIN</h1>' +
+      '<p class="muted">Shown once. Use this the next time you sign in, then choose a new PIN.</p>' +
       '<div class="temp-pin" data-temp="' + Fmt.esc(state.temporaryPin) + '">' + Fmt.esc(state.temporaryPin) + '</div>' +
       '<button class="btn navy" type="button" data-act="done-reset">Done</button></div>';
   }
@@ -159,15 +159,15 @@
 
   function menuHtml() {
     var management = state.role === 'management';
-    var who = management ? 'Management' : 'Jonathan';
+    var who = management ? 'Management' : 'Cashier Audit';
     var tiles = management
-      ? tile('review.html', 'Review', "Jonathan's audit review") +
+      ? tile('review.html', 'Review', 'Cashier Audit review') +
         tile('check.html', 'Manager approval', 'Varun and Sanchari') +
         tile('cashiers.html', 'Cashier scores', 'Varun and Sanchari') +
         actionTile('change-pin', 'Change PIN', 'Choose a new management PIN') +
-        actionTile('reset-jonathan', 'Reset Jonathan\'s PIN', 'Give him a temporary PIN')
-      : tile('index.html', 'Start store audit', 'Jonathan') +
-        tile('myscores.html', 'My scores', 'Jonathan') +
+        actionTile('reset-jonathan', 'Reset Cashier Audit PIN', 'Create a temporary PIN')
+      : tile('index.html', 'Start store audit', 'Cashier Audit') +
+        tile('myscores.html', 'My scores', 'Cashier Audit') +
         actionTile('change-pin', 'Change PIN', 'Choose a new PIN');
     return '<div class="screen" data-screen="menu" data-role="' + state.role + '">' +
       '<h1 style="font-size:28px;margin:14px 0 0">Store audit</h1>' +

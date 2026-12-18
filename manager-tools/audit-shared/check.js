@@ -1,4 +1,4 @@
-/* Manager approval. Varun or Sanchari review Jonathan's finished audit. They do not re-audit. */
+/* Manager approval. Varun or Sanchari review a finished Cashier Audit. They do not re-audit. */
 (function () {
   var ENV = window.AUDIT_ENV;
   var CL = window.AUDIT_CHECKLIST;
@@ -354,7 +354,7 @@
     }).join('');
     if (!state.audits.length) cards = '<div class="card" style="padding:14px">No finished audits yet.</div>';
     return '<div class="screen" data-screen="list"><h1 style="font-size:26px;margin:8px 0">Manager approval</h1>' +
-      '<p class="muted">Review Jonathan\'s finished audit. Mark each item approved or not approved.</p>' +
+      '<p class="muted">Review the finished Cashier Audit. Mark each item approved or not approved.</p>' +
       (state.message ? '<p class="pin-msg">' + Fmt.esc(state.message) + '</p>' : '') +
       stepOne() +
       '<h2 class="step-two">Step 2: Pick an audit to review</h2>' +
@@ -381,7 +381,7 @@
     var pct = Math.round((n / total) * 100);
     var badge = Fmt.resultLabel(item.result) || 'OK';
     var badgeCls = item.result === 'fixed' ? ' fixed' : item.result === 'photo' ? ' photo' : item.result === 'ok' ? ' ok' : '';
-    var shots = Fmt.photoSet([item.photo1, item.photo2], "Jonathan's photo");
+    var shots = Fmt.photoSet([item.photo1, item.photo2], 'Cashier Audit photo');
     var html = '<div class="screen" data-screen="item" data-item="' + Fmt.esc(item.id) + '">' +
       '<div class="sec"><h2>Item ' + n + ' of ' + total + '</h2><span>' + pct + '%</span></div>' +
       '<div class="track"><i style="width:' + pct + '%"></i></div>' +
@@ -506,7 +506,7 @@
       'Approval: ' + scored.score + '/100 – ' + (scored.band ? scored.band.name : ''),
       'Reviewed by ' + state.approval.reviewer + ' · ' + Fmt.formatTime(state.approval.finishedAt || state.approval.updatedAt),
       scored.approved + ' approved · ' + scored.notApprovedCount + ' not approved',
-      'Jonathan\'s store score: ' + storeScoreText(),
+      'Cashier Audit store score: ' + storeScoreText(),
       'Cashier on previous shift: ' + Fmt.cashierLabel(state.audit && state.audit.cashier),
       'Current cashier: ' + Fmt.cashierLabel(state.audit && state.audit.openingCashier)
     ];

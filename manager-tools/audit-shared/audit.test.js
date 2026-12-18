@@ -310,7 +310,7 @@ assert.strictEqual(fmt.driveFileId(driveView), 'AbC_123');
 assert.strictEqual(fmt.driveThumb(driveView), 'https://drive.google.com/thumbnail?id=AbC_123&sz=w1200');
 assert.strictEqual(fmt.driveFallback(driveView), 'https://lh3.googleusercontent.com/d/AbC_123');
 assert.strictEqual(fmt.driveFileId('https://drive.google.com/open?id=signPhotoId'), 'signPhotoId');
-var photoHtml = fmt.photoSet([driveView, approvalRows[1].photo2], "Jonathan's photo");
+var photoHtml = fmt.photoSet([driveView, approvalRows[1].photo2], 'Cashier Audit photo');
 assert.strictEqual((photoHtml.match(/Open photo/g) || []).length, 2);
 assert.ok(photoHtml.indexOf('https://drive.google.com/thumbnail?id=AbC_123&amp;sz=w1200') !== -1);
 assert.ok(photoHtml.indexOf('https://lh3.googleusercontent.com/d/AbC_123') !== -1);

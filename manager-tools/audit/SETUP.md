@@ -17,10 +17,10 @@ Leave the Cashier Post Audit page and its script alone. That script is for a dif
 | Photo folder | Varsa Store Audit Photos TEST | Varsa Store Audit Photos |
 | Phone link | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/ | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/ |
 | Review link (2 PM, asks for a PIN) | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/review.html | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/review.html |
-| My scores (Jonathan's PIN) | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/myscores.html | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/myscores.html |
+| My scores (Cashier Audit PIN) | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/myscores.html | https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/myscores.html |
 | File that gets the web address | `manager-tools/audit-test/env.js` | `manager-tools/audit/env.js` |
 
-The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meeting. My scores is on his home screen and uses a different PIN. Cashier scores is linked from the review page and uses MANAGER_PIN. The script adds an OpeningCashier column at the end of Audits and a Responsible column at the end of Answers the next time it runs. The screen label for OpeningCashier is Current cashier. No new script property is required.
+The review link is not on the Cashier Audit screen. Bookmark it for the 2 PM meeting. My scores is on the Cashier Audit home screen and uses a different PIN. Cashier scores is linked from the review page and uses MANAGER_PIN. The script adds an OpeningCashier column at the end of Audits and a Responsible column at the end of Answers the next time it runs. The screen label for OpeningCashier is Current cashier. No new script property is required.
 
 ## Steps
 
@@ -41,9 +41,9 @@ The review link is not on Jonathan's audit screen. Bookmark it for the 2 PM meet
    | DRIVE_FOLDER_ID | the folder id from step 5 |
    | REVIEW_PIN | a 4-digit PIN you choose for the 2 PM review |
    | MANAGER_PIN | a different 4-digit PIN for Varun and Sanchari's manager approval |
-   | JONATHAN_PIN | a different 4-digit PIN for Jonathan's My scores page |
+   | JONATHAN_PIN | a different 4-digit PIN for the Cashier Audit My scores page |
 
-   Do not use 1234. Do not use the same number for these PINs. Do not text a PIN to the store. REVIEW_PIN is for the 2 PM meeting. MANAGER_PIN is only for Varun and Sanchari when they approve Jonathan's finished audit. JONATHAN_PIN is only for Jonathan on My scores. He sees a finished audit only after a manager approval is finished. Changing a PIN later does not need a new deploy. Edit the property and save.
+   Do not use 1234. Do not use the same number for these PINs. Do not text a PIN to the store. REVIEW_PIN is for the 2 PM meeting. MANAGER_PIN is only for Varun and Sanchari when they approve a finished Cashier Audit. JONATHAN_PIN is only for Cashier Audit on My scores. A finished audit shows there only after a manager approval is finished. Changing a PIN later does not need a new deploy. Edit the property and save.
 
 10. Click **Deploy → New deployment**.
 11. Click the gear next to "Select type" and choose **Web app**.

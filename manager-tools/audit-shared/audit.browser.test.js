@@ -1087,7 +1087,7 @@ async function hubTour(browser, origin, errors) {
   });
   assert.deepStrictEqual(jonathanTiles, ['index.html?mock=1', 'myscores.html?mock=1']);
   assert.ok((await page.locator('#screen').innerText()).indexOf('Change PIN') !== -1);
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Jonathan') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Cashier Audit') !== -1);
   await shot(page, 'audit-hub-jonathan');
   await page.goto(origin + '/manager-tools/audit-test/myscores.html?mock=1', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-screen="daily"]');
@@ -1103,7 +1103,7 @@ async function hubTour(browser, origin, errors) {
     return nodes.map(function (node) { return node.getAttribute('href'); });
   });
   assert.deepStrictEqual(managementTiles, ['review.html?mock=1', 'check.html?mock=1', 'cashiers.html?mock=1']);
-  assert.ok((await page.locator('#screen').innerText()).indexOf('Reset Jonathan\'s PIN') !== -1);
+  assert.ok((await page.locator('#screen').innerText()).indexOf('Reset Cashier Audit PIN') !== -1);
   assert.ok((await page.locator('#screen').innerText()).indexOf('Signed in as Management') !== -1);
   await shot(page, 'audit-hub-management');
   var keys = await page.evaluate(function () {
