@@ -1,4 +1,4 @@
-/* Jonathan's read-only scores. A finished audit stays locked until a manager approval is finished. */
+/* Cashier Audit read-only scores. A finished audit stays locked until a manager approval is finished. */
 (function () {
   var ENV = window.AUDIT_ENV;
   var CL = window.AUDIT_CHECKLIST;

@@ -5,7 +5,7 @@
    kind "photo" is a required photo. photo "issue" means a photo is required only for Not OK or Fixed.
    photo "required" on a check item means a photo is required for every answer, OK included.
    locator "pump" or "door" asks for the number when something is wrong.
-   cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. Jonathan can change it. Scores follow the saved choice. */
+   cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. The auditor can change it. Scores follow the saved choice. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -25,9 +25,9 @@
   ];
   return {
     timezone: 'America/Chicago',
-    auditor: { name: 'Jonathan Cowan', short: 'JC', greetingName: 'Jonathan' },
+    auditor: { name: 'Cashier Audit', short: 'CA', greetingName: 'Cashier Audit' },
     reviewer: { short: 'VS' },
-    assignees: ['Jonathan Cowan', 'Varun', 'Sanchari', 'Cashier on duty'],
+    assignees: ['Cashier Audit', 'Varun', 'Sanchari', 'Cashier on duty'],
     checkers: ['Varun Shah', 'Sanchari Shah'],
     cooler: { min: 33, max: 40 },
     /* Point weights. Everything else is worth 1.

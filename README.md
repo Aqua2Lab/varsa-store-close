@@ -42,7 +42,7 @@ Open hours and shift times are edited in `manager-tools/config.js`. The base pay
 
 ## Store Audit
 
-Jonathan's daily opening walkthrough for Thomasville Chevron (by 12:00 PM CT) and Thomasville OutRun (by 10:00 AM CT).
+Cashier Audit opening walkthrough for Thomasville Chevron (by 12:00 PM CT) and Thomasville OutRun (by 10:00 AM CT).
 
 - Live: https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/
 - Live review (2 PM, PIN): https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/review.html

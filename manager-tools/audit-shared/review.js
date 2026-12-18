@@ -340,7 +340,7 @@
     var audit = featured(state.store);
     var rows = problems(audit);
     var html = '<div class="screen" data-screen="review"><div class="review-head row-between"><div><h1>Review · 2 PM meeting</h1>' +
-      '<div class="small muted">' + Fmt.esc(Fmt.formatShort(state.date) + ' · ' + CL.auditor.greetingName + "'s audits") + '</div></div>' +
+      '<div class="small muted">' + Fmt.esc(Fmt.formatShort(state.date) + ' · ' + CL.auditor.greetingName) + '</div></div>' +
       '<div class="row-between" style="gap:8px"><label class="round-ic datebtn" aria-label="Pick a date">' + icon('calendar') +
       '<input id="reviewDate" type="date" value="' + Fmt.esc(state.date) + '" style="position:absolute;opacity:0;width:36px;height:36px"></label>' +
       '<div class="avatar">' + Fmt.esc(CL.reviewer.short) + '</div></div></div>' +
@@ -360,14 +360,14 @@
         });
         html += '<article class="prob"><b>' + Fmt.esc((jon && jon.prompt) || row.itemId) + '</b><div class="small muted" style="margin-top:4px">' +
           Fmt.esc(row.reasons || '') + (row.details ? ' · ' + Fmt.esc(row.details) : '') + '</div><div class="pair">' +
-          side('Jonathan', jon && jon.result, jon && jon.note, jon ? [jon.photo1, jon.photo2] : []) +
+          side('Cashier Audit', jon && jon.result, jon && jon.note, jon ? [jon.photo1, jon.photo2] : []) +
           side('Manager', 'not_ok', row.details, [row.photo]) + '</div></article>';
       });
     }
     rows.forEach(function (answer) {
       var action = reviewFor(audit.id, answer.itemId);
       var thumb = thumbHtml(answer.photo1 || answer.photo2 || '');
-      var shots = Fmt.photoSet([answer.photo1, answer.photo2], "Jonathan's photo");
+      var shots = Fmt.photoSet([answer.photo1, answer.photo2], 'Cashier Audit photo');
       var note = answer.note || '';
       if (answer.tempF !== '' && answer.tempF != null) note = (note ? note + ' · ' : '') + answer.tempF + '°F';
       html += '<article class="prob" data-item="' + Fmt.esc(answer.itemId) + '"><div class="top"><div class="th">' +
