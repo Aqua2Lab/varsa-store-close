@@ -130,6 +130,9 @@ input:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px #1
 }
 .tabs button[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
 .search { margin-top: 12px; }
+.cashier-home { padding-top: 16px; }
+.cashier-home .tool { min-height: 88px; padding: 18px 16px; }
+.cashier-home .tool b { font-size: 1.2rem; }
 .section { margin-top: 18px; }
 .section h2 { font-size: 1.05rem; color: var(--navy); }
 .cards { display: flex; flex-direction: column; gap: 8px; }

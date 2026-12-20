@@ -220,33 +220,44 @@
     if (href.indexOf('portal/') !== 0) return href;
     return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
   }
+  function toolCard(tool) {
+    var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+    return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+  }
+  function dashHeader(user) {
+    return '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>' +
+      '<button type="button" class="logout" id="logout">Sign out</button></header>';
+  }
+  function renderCashierDash() {
+    var tools = catalog.toolsFor('cashier');
+    var cards = tools.map(toolCard).join('');
+    document.getElementById('app').innerHTML =
+      dashHeader(state.user) +
+      '<div class="wrap cashier-home"><div class="cards">' + cards + '</div></div>';
+  }
   function renderDash() {
     var user = state.user;
-    var groups = catalog.groupsFor(user.role);
-    var leader = catalog.isLeader(user.role);
-    var tabs = '';
-    if (leader) {
-      tabs = '<div class="tabs" role="tablist" aria-label="Tool groups">' +
-        '<button type="button" data-tab="manager" aria-pressed="' + (state.tab === 'manager' ? 'true' : 'false') + '">Manager Tools</button>' +
-        '<button type="button" data-tab="cashier" aria-pressed="' + (state.tab === 'cashier' ? 'true' : 'false') + '">Store / Cashier Tools</button>' +
-        '</div>';
+    if (!catalog.isLeader(user.role)) {
+      renderCashierDash();
+      return;
     }
-    var shown = groups.filter(function (g) { return !leader || g.id === state.tab; });
+    var groups = catalog.groupsFor(user.role);
+    var tabs = '<div class="tabs" role="tablist" aria-label="Tool groups">' +
+      '<button type="button" data-tab="manager" aria-pressed="' + (state.tab === 'manager' ? 'true' : 'false') + '">Manager Tools</button>' +
+      '<button type="button" data-tab="cashier" aria-pressed="' + (state.tab === 'cashier' ? 'true' : 'false') + '">Store / Cashier Tools</button>' +
+      '</div>';
+    var shown = groups.filter(function (g) { return g.id === state.tab; });
     var body = shown.map(function (group) {
       var tools = group.tools.filter(matches);
-      var cards = tools.map(function (tool) {
-        var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-        return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
-      }).join('');
+      var cards = tools.map(toolCard).join('');
       return '<section class="section" data-group="' + h(group.id) + '"><h2>' + h(group.name) + '</h2>' +
         (cards ? '<div class="cards">' + cards + '</div>' : '<p class="empty">Nothing matches that search.</p>') +
         '</section>';
     }).join('');
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>' +
-      '<button type="button" class="logout" id="logout">Sign out</button></header>' +
+      dashHeader(user) +
       '<div class="wrap">' + demoBar() +
-      '<div class="hero-copy"><h1>Your tools</h1><p class="muted">Thomasville Chevron and Thomasville Outrun. ' + (leader ? 'One sign-in for manager tools and store tools.' : 'Open My Hours to review your clock time.') + '</p></div>' +
+      '<div class="hero-copy"><h1>Your tools</h1><p class="muted">Thomasville Chevron and Thomasville Outrun. One sign-in for manager tools and store tools.</p></div>' +
       tabs +
       '<label class="visually-hidden" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search tools</label>' +
       '<input class="search" id="q" type="search" placeholder="Search tools" value="' + h(state.q) + '" autocomplete="off">' +

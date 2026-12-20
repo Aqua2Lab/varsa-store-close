@@ -91,6 +91,8 @@ assert.ok(homeJs.indexOf("postJson('register'") >= 0);
 assert.ok(homeJs.indexOf("postJson('lookup'") >= 0);
 assert.ok(homeJs.indexOf("postJson('load'") >= 0);
 assert.ok(homeJs.indexOf('id="logout"') >= 0);
+assert.ok(homeJs.indexOf('renderCashierDash') >= 0);
+assert.ok(homeJs.indexOf('cashier-home') >= 0);
 assert.strictEqual(/sunshine/i.test(index + homeJs + homeTools + homeCss + storeClose), false);
 assert.strictEqual(/Thomasville Outrun/.test(index + homeJs + homeTools), true);
 assert.strictEqual(/password\s*[:=]\s*['"][^'"]+['"]/i.test(homeJs.replace(/DEMO_PASSWORD = 'portal-demo'/, '')), false);

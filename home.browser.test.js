@@ -102,6 +102,15 @@ async function main() {
   assert.ok(cashierTools.indexOf('Invoice Upload') === -1);
   assert.ok(cashierTools.indexOf('Manager Tools') === -1);
   assert.strictEqual(await page.locator('[data-tab="manager"]').count(), 0);
+  assert.strictEqual(await page.locator('#q').count(), 0);
+  assert.strictEqual(await page.locator('.search').count(), 0);
+  assert.strictEqual(await page.locator('.tabs').count(), 0);
+  assert.strictEqual(await page.locator('.foot').count(), 0);
+  assert.strictEqual(await page.locator('.hero-copy').count(), 0);
+  assert.strictEqual(await page.locator('.demo').count(), 0);
+  assert.strictEqual(await page.locator('.section h2').count(), 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Store / Cashier Tools') === -1);
+  assert.ok((await page.locator('body').innerText()).indexOf('Search tools') === -1);
   await page.screenshot({ path: path.join(shots, 'portal-cashier-mobile.png'), fullPage: true });
 
   await page.click('[data-tool="hours"]');
