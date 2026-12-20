@@ -221,6 +221,7 @@
       return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
     }
     if (href.indexOf('my-schedule/') === 0) return 'my-schedule/?demo=1';
+    if (href.indexOf('training/') === 0) return 'training/?demo=1';
     return href;
   }
   function toolCard(tool) {

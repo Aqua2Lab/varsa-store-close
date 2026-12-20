@@ -1,0 +1,114 @@
+/* Cashier training. Uses the shared Employee Portal session. */
+(function (root) {
+  'use strict';
+
+  var SESSION_KEY = 'varsa.portal.session.v1';
+  var modules = (root.VARSA_TRAINING && root.VARSA_TRAINING.MODULES) || [];
+
+  function h(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+  function qs(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  function moduleById(id) {
+    var i;
+    for (i = 0; i < modules.length; i++) if (modules[i].id === id) return modules[i];
+    return null;
+  }
+
+  if (!root.document) return;
+
+  var state = {
+    demo: qs('demo') === '1',
+    user: null,
+    moduleId: (location.hash || '').replace(/^#/, ''),
+    store: 'chevron'
+  };
+
+  function homeHref() { return state.demo ? '../?demo=1' : '../'; }
+  function loadSession() {
+    try {
+      var raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (!data || data.demo !== state.demo || !data.user || !data.exp || Date.now() > data.exp) return null;
+      return data;
+    } catch (e) { return null; }
+  }
+  function showingList() {
+    return !state.moduleId || state.moduleId === 'list' || modules.length === 1 && !moduleById(state.moduleId);
+  }
+  function header(title) {
+    var backHome = showingList() || modules.length === 1;
+    return '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">' + h(title) + '</p></div>' +
+      '<a class="back" id="back" href="' + h(backHome ? homeHref() : '#list') + '">Back</a></header>';
+  }
+  function renderList() {
+    var cards = modules.map(function (mod) {
+      return '<a class="tool" data-module="' + h(mod.id) + '" href="#' + h(mod.id) + '"><b>' + h(mod.title) + '</b><small>' + h(mod.description) + '</small></a>';
+    }).join('');
+    document.getElementById('app').innerHTML =
+      header('Training') +
+      '<div class="wrap cashier-home"><h1 class="train-title">Training</h1>' +
+      '<div class="cards">' + (cards || '<p class="empty">No training modules yet.</p>') + '</div></div>';
+  }
+  function renderModule(mod) {
+    var store = mod.stores[state.store] || mod.stores.chevron;
+    var sections = (store.sections || []).map(function (section) {
+      var steps = (section.steps || []).map(function (step) {
+        return '<article class="step-card" data-step="' + h(section.id + '-' + step.n) + '"><span class="step-num">' + h(step.n) + '</span><p>' + step.text + '</p></article>';
+      }).join('');
+      return '<section class="step-section" data-section="' + h(section.id) + '"><h2>' + h(section.title) + '</h2>' + steps + '</section>';
+    }).join('');
+    document.getElementById('app').innerHTML =
+      header(mod.title) +
+      '<div class="wrap cashier-home">' +
+      '<h1 class="train-title">' + h(store.title) + '</h1>' +
+      '<p class="train-intro">' + h(mod.intro) + '</p>' +
+      '<div class="store-toggle" role="tablist" aria-label="Store">' +
+      '<button type="button" data-store="chevron" aria-pressed="' + (state.store === 'chevron' ? 'true' : 'false') + '">Thomasville Chevron</button>' +
+      '<button type="button" data-store="outrun" aria-pressed="' + (state.store === 'outrun' ? 'true' : 'false') + '">Thomasville Outrun</button>' +
+      '</div>' +
+      '<p class="store-meta">' + h(store.name) + ' · ' + h(store.register) + '</p>' +
+      sections +
+      '</div>';
+  }
+  function render() {
+    if (state.moduleId === 'list') state.moduleId = '';
+    if (!state.moduleId && modules.length === 1) state.moduleId = modules[0].id;
+    var mod = moduleById(state.moduleId);
+    if (mod) renderModule(mod);
+    else renderList();
+  }
+
+  var existing = loadSession();
+  if (!existing || !existing.token || !existing.user) {
+    location.replace(homeHref());
+    return;
+  }
+  state.user = existing.user;
+  document.getElementById('app').addEventListener('click', function (ev) {
+    var storeBtn = ev.target.closest('[data-store]');
+    if (storeBtn) {
+      state.store = storeBtn.getAttribute('data-store');
+      render();
+      return;
+    }
+    var back = ev.target.closest('#back');
+    if (back && modules.length > 1 && state.moduleId && state.moduleId !== 'list') {
+      ev.preventDefault();
+      state.moduleId = '';
+      if (history.replaceState) history.replaceState(null, '', location.pathname + location.search);
+      render();
+    }
+  });
+  window.addEventListener('hashchange', function () {
+    state.moduleId = (location.hash || '').replace(/^#/, '');
+    render();
+  });
+  render();
+})(typeof window !== 'undefined' ? window : global);

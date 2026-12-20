@@ -25,13 +25,14 @@ assert.strictEqual(tools.roleLabel({ role: 'admin', title: 'Sr Manager' }), 'Own
 assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cashier');
 
 var cashierIds = ids('cashier');
-assert.deepStrictEqual(cashierIds, ['hours', 'my-schedule']);
-assert.deepStrictEqual(names('cashier'), ['My Hours', 'My Schedule']);
+assert.deepStrictEqual(cashierIds, ['hours', 'my-schedule', 'training']);
+assert.deepStrictEqual(names('cashier'), ['My Hours', 'My Schedule', 'Training']);
 assert.ok(tools.CASHIER_TOOLS.length > 5);
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'store-close' && tool.enabled === false; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-audit' && tool.enabled === false; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'hours' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'my-schedule' && tool.enabled === true; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'training' && tool.enabled === true; }));
 assert.strictEqual(cashierIds.indexOf('store-close'), -1);
 assert.strictEqual(cashierIds.indexOf('cashier-audit'), -1);
 assert.strictEqual(cashierIds.indexOf('handbook'), -1);
@@ -44,7 +45,7 @@ assert.strictEqual(cashierIds.indexOf('employee-db'), -1);
 assert.ok(names('cashier').indexOf('Staff Schedule') === -1);
 assert.ok(tools.groupsFor('cashier').length === 1);
 assert.strictEqual(tools.groupsFor('cashier')[0].name, 'Store / Cashier Tools');
-assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 2);
+assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 3);
 
 ['manager', 'admin'].forEach(function (role) {
   var list = ids(role);
@@ -52,6 +53,7 @@ assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 2);
   assert.ok(list.indexOf('audit-review') >= 0, role + ' needs Store Audit Management');
   assert.ok(list.indexOf('store-close') >= 0, role + ' still gets Nightly Store Close');
   assert.ok(list.indexOf('cashier-audit') >= 0, role + ' still gets Cashier Audit');
+  assert.ok(list.indexOf('training') >= 0, role + ' still gets Training');
   var groups = tools.groupsFor(role);
   assert.strictEqual(groups[0].name, 'Manager Tools');
   assert.strictEqual(groups[1].name, 'Store / Cashier Tools');
@@ -62,6 +64,7 @@ assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 2);
 var cashierHrefs = tools.toolsFor('cashier').map(function (t) { return t.href; }).join(' ');
 assert.ok(cashierHrefs.indexOf('portal/#hours') >= 0);
 assert.ok(cashierHrefs.indexOf('my-schedule/') >= 0);
+assert.ok(cashierHrefs.indexOf('training/') >= 0);
 assert.ok(cashierHrefs.indexOf('manager-tools/schedule.html') === -1);
 assert.ok(cashierHrefs.indexOf('manager-tools/audit/review.html') === -1);
 assert.ok(cashierHrefs.indexOf('store-close/') === -1);
@@ -76,6 +79,7 @@ assert.ok(fs.existsSync(path.join(root, 'portal', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'manager-tools', 'audit', 'home.html')));
 assert.ok(fs.existsSync(path.join(root, 'hub.html')));
 assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'training', 'index.html')));
 var sched = require('./my-schedule/schedule.js');
 var demoUser = { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae' };
 var demoShifts = sched.assignedShifts({
@@ -94,6 +98,26 @@ assert.strictEqual(demoShifts.length, 1);
 assert.strictEqual(demoShifts[0].date, '2026-12-07');
 assert.strictEqual(demoShifts[0].hours, 8);
 assert.strictEqual(sched.storeLabel('Thomasville OutRun'), 'Thomasville Outrun');
+
+var training = require('./training/modules.js');
+assert.ok(training.MODULES.length >= 1);
+var sticker = training.MODULES.filter(function (m) { return m.id === 'cash-handling-sticker'; })[0];
+assert.ok(sticker);
+var chevText = JSON.stringify(sticker.stores.chevron);
+var outText = JSON.stringify(sticker.stores.outrun);
+assert.ok(chevText.indexOf('Gilbarco Passport') >= 0);
+assert.ok(chevText.indexOf('Touch <b>More</b>, then <b>Close Till</b>') >= 0);
+assert.ok(chevText.indexOf('Shift Close') >= 0);
+assert.ok(chevText.indexOf('Store Close') >= 0);
+assert.ok(chevText.indexOf('Sign Off') >= 0);
+assert.ok(outText.indexOf('Verifone Ruby2') >= 0);
+assert.ok(outText.indexOf('Cashier Report (Option 1)') >= 0);
+assert.ok(outText.indexOf('Close Shift Report (Option 6)') >= 0);
+assert.ok(outText.indexOf('Close Daily Report (Option 7)') >= 0);
+assert.ok(outText.indexOf('Press <b>X, X</b> to exit') >= 0);
+assert.ok(chevText.indexOf('Leave ') >= 0 && chevText.indexOf('$300') >= 0 && chevText.indexOf('in the drawer.') >= 0);
+assert.ok(outText.indexOf('Not $300? Report it to the manager before starting your shift.') >= 0);
+assert.strictEqual(/sunshine/i.test(chevText + outText), false);
 
 var index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 var storeClose = fs.readFileSync(path.join(root, 'store-close', 'index.html'), 'utf8');

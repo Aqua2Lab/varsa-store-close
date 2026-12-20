@@ -17,7 +17,7 @@ The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v
 
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
-- **Cashier:** My Hours and My Schedule, with the header and Sign out. My Schedule is a read-only list of assigned shifts. Search, tabs, section titles, and the footer stay hidden. The other cashier tools stay in `home-tools.js` with `enabled: false` so each one can be turned back on later. Manager-only tools are not shown.
+- **Cashier:** My Hours, My Schedule, and Training, with the header and Sign out. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The other cashier tools stay in `home-tools.js` with `enabled: false` so each one can be turned back on later. Manager-only tools are not shown.
 - **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, and reports, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 

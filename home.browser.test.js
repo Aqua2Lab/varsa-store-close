@@ -93,7 +93,7 @@ async function main() {
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['My Hours', 'My Schedule']);
+  assert.deepStrictEqual(cashierTools, ['My Hours', 'My Schedule', 'Training']);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
   assert.ok(cashierTools.indexOf('Cashier Employee Handbook') === -1);
@@ -128,7 +128,28 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule']);
+  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training']);
+
+  await page.click('[data-tool="training"]');
+  await page.waitForSelector('[data-store="chevron"]');
+  assert.ok((await page.locator('.train-title').textContent()).indexOf('Thomasville Chevron') >= 0);
+  var chevronBody = await page.locator('body').innerText();
+  assert.ok(chevronBody.indexOf('Gilbarco Passport') >= 0);
+  assert.ok(chevronBody.indexOf('Touch More, then Close Till') >= 0);
+  assert.ok(chevronBody.indexOf('Do NOT run Shift Close') >= 0);
+  assert.ok(chevronBody.indexOf('Leave $300 in the drawer') >= 0);
+  await page.screenshot({ path: path.join(shots, 'portal-training-chevron-mobile.png'), fullPage: true });
+  await page.click('[data-store="outrun"]');
+  await page.waitForSelector('[data-store="outrun"][aria-pressed="true"]');
+  var outrunBody = await page.locator('body').innerText();
+  assert.ok(outrunBody.indexOf('Thomasville Outrun') >= 0);
+  assert.ok(outrunBody.indexOf('Verifone Ruby2') >= 0);
+  assert.ok(outrunBody.indexOf('Cashier Report (Option 1)') >= 0);
+  assert.ok(outrunBody.indexOf('Close Daily Report (Option 7)') >= 0);
+  await page.screenshot({ path: path.join(shots, 'portal-training-outrun-mobile.png'), fullPage: true });
+  await page.click('#back');
+  await page.waitForSelector('[data-tool="training"]');
+  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training']);
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');
@@ -156,6 +177,7 @@ async function main() {
   var managerCashier = await toolNames(page);
   assert.ok(managerCashier.indexOf('Nightly Store Close') >= 0);
   assert.ok(managerCashier.indexOf('Cashier Audit') >= 0);
+  assert.ok(managerCashier.indexOf('Training') >= 0);
   await page.screenshot({ path: path.join(shots, 'portal-manager-mobile.png'), fullPage: true });
 
   await page.click('#logout');
