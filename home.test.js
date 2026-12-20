@@ -25,11 +25,16 @@ assert.strictEqual(tools.roleLabel({ role: 'admin', title: 'Sr Manager' }), 'Own
 assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cashier');
 
 var cashierIds = ids('cashier');
-assert.ok(cashierIds.indexOf('hours') >= 0);
-assert.ok(cashierIds.indexOf('store-close') >= 0);
-assert.ok(cashierIds.indexOf('cashier-audit') >= 0);
-assert.ok(cashierIds.indexOf('handbook') >= 0);
-assert.ok(cashierIds.indexOf('till-close') >= 0);
+assert.deepStrictEqual(cashierIds, ['hours']);
+assert.deepStrictEqual(names('cashier'), ['My Hours']);
+assert.ok(tools.CASHIER_TOOLS.length > 5);
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'store-close' && tool.enabled === false; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-audit' && tool.enabled === false; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'hours' && tool.enabled === true; }));
+assert.strictEqual(cashierIds.indexOf('store-close'), -1);
+assert.strictEqual(cashierIds.indexOf('cashier-audit'), -1);
+assert.strictEqual(cashierIds.indexOf('handbook'), -1);
+assert.strictEqual(cashierIds.indexOf('till-close'), -1);
 assert.strictEqual(cashierIds.indexOf('staff-schedule'), -1);
 assert.strictEqual(cashierIds.indexOf('audit-review'), -1);
 assert.strictEqual(cashierIds.indexOf('invoice-upload'), -1);
@@ -38,6 +43,7 @@ assert.strictEqual(cashierIds.indexOf('employee-db'), -1);
 assert.ok(names('cashier').indexOf('Staff Schedule') === -1);
 assert.ok(tools.groupsFor('cashier').length === 1);
 assert.strictEqual(tools.groupsFor('cashier')[0].name, 'Store / Cashier Tools');
+assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 1);
 
 ['manager', 'admin'].forEach(function (role) {
   var list = ids(role);
@@ -53,10 +59,13 @@ assert.strictEqual(tools.groupsFor('cashier')[0].name, 'Store / Cashier Tools');
 });
 
 var cashierHrefs = tools.toolsFor('cashier').map(function (t) { return t.href; }).join(' ');
+assert.ok(cashierHrefs.indexOf('portal/#hours') >= 0);
 assert.ok(cashierHrefs.indexOf('manager-tools/schedule.html') === -1);
 assert.ok(cashierHrefs.indexOf('manager-tools/audit/review.html') === -1);
-assert.ok(cashierHrefs.indexOf('store-close/') >= 0);
-assert.ok(cashierHrefs.indexOf('manager-tools/audit/home.html') >= 0);
+assert.ok(cashierHrefs.indexOf('store-close/') === -1);
+assert.ok(cashierHrefs.indexOf('manager-tools/audit/home.html') === -1);
+assert.ok(tools.toolsFor('manager').some(function (t) { return t.href === 'store-close/'; }));
+assert.ok(tools.toolsFor('admin').some(function (t) { return t.href === 'manager-tools/audit/home.html'; }));
 
 var root = __dirname;
 assert.ok(fs.existsSync(path.join(root, 'index.html')));

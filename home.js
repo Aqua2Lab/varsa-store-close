@@ -246,7 +246,7 @@
       '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>' +
       '<button type="button" class="logout" id="logout">Sign out</button></header>' +
       '<div class="wrap">' + demoBar() +
-      '<div class="hero-copy"><h1>Your tools</h1><p class="muted">Thomasville Chevron and Thomasville Outrun. One sign-in for Hours, Schedule, and store tools.</p></div>' +
+      '<div class="hero-copy"><h1>Your tools</h1><p class="muted">Thomasville Chevron and Thomasville Outrun. ' + (leader ? 'One sign-in for manager tools and store tools.' : 'Open My Hours to review your clock time.') + '</p></div>' +
       tabs +
       '<label class="visually-hidden" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search tools</label>' +
       '<input class="search" id="q" type="search" placeholder="Search tools" value="' + h(state.q) + '" autocomplete="off">' +

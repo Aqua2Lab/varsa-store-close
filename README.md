@@ -17,8 +17,8 @@ The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v
 
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
-- **Cashier:** My Hours, Pick Shifts and My Schedule, Nightly Store Close, Till Close, Start of Shift, Cashier Audit, Cashier Tools, handbook, and the other cashier shift tools. Manager-only tools are not shown.
-- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, and reports, plus a Store / Cashier Tools tab.
+- **Cashier:** My Hours only, for now. The other cashier tools stay in `home-tools.js` with `enabled: false` so each one can be turned back on later. Manager-only tools are not shown.
+- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, and reports, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 
 No Apps Script redeploy is needed. The live portal API already returns the role fields this page uses. Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work.

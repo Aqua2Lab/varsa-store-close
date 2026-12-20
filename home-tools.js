@@ -1,26 +1,28 @@
 /* Varsa Group portal tool catalog.
    Cashiers see store tools only. Managers, store managers, and owners also see manager tools.
-   Role names match portal/PortalApi.gs: cashier, manager, admin. */
+   Role names match portal/PortalApi.gs: cashier, manager, admin.
+   Set enabled: true on a cashier tool to show it on the cashier dashboard again.
+   Managers and owners still see every store tool, including ones hidden from cashiers. */
 (function (root) {
   'use strict';
 
   var HANDBOOK = 'https://docs.google.com/document/d/1vQjqLjGieR6AYwnJVMOlK54bCtEt9f-bYu_75o4cCnY/edit';
 
   var CASHIER_TOOLS = [
-    { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier' },
-    { id: 'schedule-self', name: 'Pick Shifts & My Schedule', description: 'Self-scheduling and your upcoming shifts.', href: 'portal/#pick', group: 'cashier' },
-    { id: 'portal', name: 'Hours & Schedule', description: 'My Hours, pick shifts, and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier' },
-    { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier' },
-    { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier' },
-    { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, trash, washroom, and the first tasks.', href: 'cashier-tools/shift_checklist.html', group: 'cashier' },
-    { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier' },
-    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Product issues, supplies, voids, till close, and shift tasks.', href: 'cashier-tools/', group: 'cashier' },
-    { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier' },
-    { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier' },
-    { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier' },
-    { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier' },
-    { id: 'handbook', name: 'Cashier Employee Handbook', description: 'Handbook for cashiers at both stores.', href: HANDBOOK, group: 'cashier', external: true },
-    { id: 'my-schedule-phone', name: 'My Schedule (phone)', description: "One person's shifts on their phone.", href: 'manager-tools/schedule_view.html', group: 'cashier' }
+    { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier', enabled: true },
+    { id: 'schedule-self', name: 'Pick Shifts & My Schedule', description: 'Self-scheduling and your upcoming shifts.', href: 'portal/#pick', group: 'cashier', enabled: false },
+    { id: 'portal', name: 'Hours & Schedule', description: 'My Hours, pick shifts, and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
+    { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier', enabled: false },
+    { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: false },
+    { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, trash, washroom, and the first tasks.', href: 'cashier-tools/shift_checklist.html', group: 'cashier', enabled: false },
+    { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
+    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Product issues, supplies, voids, till close, and shift tasks.', href: 'cashier-tools/', group: 'cashier', enabled: false },
+    { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
+    { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: false },
+    { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: false },
+    { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier', enabled: false },
+    { id: 'handbook', name: 'Cashier Employee Handbook', description: 'Handbook for cashiers at both stores.', href: HANDBOOK, group: 'cashier', external: true, enabled: false },
+    { id: 'my-schedule-phone', name: 'My Schedule (phone)', description: "One person's shifts on their phone.", href: 'manager-tools/schedule_view.html', group: 'cashier', enabled: false }
   ];
 
   var MANAGER_TOOLS = [
@@ -57,10 +59,16 @@
     return role === 'manager' || role === 'admin';
   }
 
+  function cashierToolEnabled(tool) {
+    return tool && tool.enabled !== false;
+  }
+
   function toolsFor(role) {
     var cashier = CASHIER_TOOLS.slice();
     if (role === 'cashier') {
-      return cashier.filter(function (tool) { return tool.id !== 'portal'; });
+      return cashier.filter(function (tool) {
+        return tool.id !== 'portal' && cashierToolEnabled(tool);
+      });
     }
     if (!isLeader(role)) return [];
     var manager = MANAGER_TOOLS.slice();
@@ -121,6 +129,7 @@
     toolsFor: toolsFor,
     groupsFor: groupsFor,
     isLeader: isLeader,
+    cashierToolEnabled: cashierToolEnabled,
     roleLabel: roleLabel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VARSA_HOME;

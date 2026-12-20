@@ -93,23 +93,16 @@ async function main() {
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.ok(cashierTools.indexOf('My Hours') >= 0);
-  assert.ok(cashierTools.indexOf('Nightly Store Close') >= 0);
-  assert.ok(cashierTools.indexOf('Cashier Audit') >= 0);
-  assert.ok(cashierTools.indexOf('Cashier Employee Handbook') >= 0);
+  assert.deepStrictEqual(cashierTools, ['My Hours']);
+  assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
+  assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
+  assert.ok(cashierTools.indexOf('Cashier Employee Handbook') === -1);
   assert.ok(cashierTools.indexOf('Staff Schedule') === -1);
   assert.ok(cashierTools.indexOf('Store Audit Management') === -1);
   assert.ok(cashierTools.indexOf('Invoice Upload') === -1);
   assert.ok(cashierTools.indexOf('Manager Tools') === -1);
   assert.strictEqual(await page.locator('[data-tab="manager"]').count(), 0);
   await page.screenshot({ path: path.join(shots, 'portal-cashier-mobile.png'), fullPage: true });
-
-  await page.click('[data-tool="store-close"]');
-  await page.waitForSelector('h1');
-  assert.ok((await page.locator('h1').textContent()).indexOf('Nightly Store Close') >= 0);
-  await page.goto(origin + '/?demo=1');
-  await page.waitForSelector('.user-name');
-  assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');
