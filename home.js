@@ -217,8 +217,11 @@
   function toolHref(tool) {
     var href = tool.href;
     if (!state.demo || tool.external) return href;
-    if (href.indexOf('portal/') !== 0) return href;
-    return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
+    if (href.indexOf('portal/') === 0) {
+      return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
+    }
+    if (href.indexOf('my-schedule/') === 0) return 'my-schedule/?demo=1';
+    return href;
   }
   function toolCard(tool) {
     var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';

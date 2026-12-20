@@ -93,7 +93,7 @@ async function main() {
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['My Hours']);
+  assert.deepStrictEqual(cashierTools, ['My Hours', 'My Schedule']);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
   assert.ok(cashierTools.indexOf('Cashier Employee Handbook') === -1);
@@ -112,6 +112,23 @@ async function main() {
   assert.ok((await page.locator('body').innerText()).indexOf('Store / Cashier Tools') === -1);
   assert.ok((await page.locator('body').innerText()).indexOf('Search tools') === -1);
   await page.screenshot({ path: path.join(shots, 'portal-cashier-mobile.png'), fullPage: true });
+
+  await page.click('[data-tool="my-schedule"]');
+  await page.waitForSelector('.sched-title');
+  assert.strictEqual(await page.locator('.sched-title').textContent(), 'My Schedule');
+  assert.ok(await page.locator('#back').count() === 1);
+  assert.ok(await page.locator('#login-email').count() === 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Pick Shift') === -1);
+  assert.ok((await page.locator('body').innerText()).indexOf('Backup') === -1);
+  assert.ok(await page.locator('.shift-card').count() >= 1);
+  var firstShift = await page.locator('.shift-card').first().innerText();
+  assert.ok(/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/.test(firstShift));
+  assert.ok(firstShift.indexOf('Thomasville Chevron') >= 0 || firstShift.indexOf('Thomasville Outrun') >= 0);
+  assert.ok(/h/.test(firstShift));
+  await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
+  await page.click('#back');
+  await page.waitForSelector('[data-tool="hours"]');
+  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule']);
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');

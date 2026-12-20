@@ -25,12 +25,13 @@ assert.strictEqual(tools.roleLabel({ role: 'admin', title: 'Sr Manager' }), 'Own
 assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cashier');
 
 var cashierIds = ids('cashier');
-assert.deepStrictEqual(cashierIds, ['hours']);
-assert.deepStrictEqual(names('cashier'), ['My Hours']);
+assert.deepStrictEqual(cashierIds, ['hours', 'my-schedule']);
+assert.deepStrictEqual(names('cashier'), ['My Hours', 'My Schedule']);
 assert.ok(tools.CASHIER_TOOLS.length > 5);
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'store-close' && tool.enabled === false; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-audit' && tool.enabled === false; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'hours' && tool.enabled === true; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'my-schedule' && tool.enabled === true; }));
 assert.strictEqual(cashierIds.indexOf('store-close'), -1);
 assert.strictEqual(cashierIds.indexOf('cashier-audit'), -1);
 assert.strictEqual(cashierIds.indexOf('handbook'), -1);
@@ -43,7 +44,7 @@ assert.strictEqual(cashierIds.indexOf('employee-db'), -1);
 assert.ok(names('cashier').indexOf('Staff Schedule') === -1);
 assert.ok(tools.groupsFor('cashier').length === 1);
 assert.strictEqual(tools.groupsFor('cashier')[0].name, 'Store / Cashier Tools');
-assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 1);
+assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 2);
 
 ['manager', 'admin'].forEach(function (role) {
   var list = ids(role);
@@ -60,6 +61,7 @@ assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 1);
 
 var cashierHrefs = tools.toolsFor('cashier').map(function (t) { return t.href; }).join(' ');
 assert.ok(cashierHrefs.indexOf('portal/#hours') >= 0);
+assert.ok(cashierHrefs.indexOf('my-schedule/') >= 0);
 assert.ok(cashierHrefs.indexOf('manager-tools/schedule.html') === -1);
 assert.ok(cashierHrefs.indexOf('manager-tools/audit/review.html') === -1);
 assert.ok(cashierHrefs.indexOf('store-close/') === -1);
@@ -73,6 +75,25 @@ assert.ok(fs.existsSync(path.join(root, 'store-close', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'portal', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'manager-tools', 'audit', 'home.html')));
 assert.ok(fs.existsSync(path.join(root, 'hub.html')));
+assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
+var sched = require('./my-schedule/schedule.js');
+var demoUser = { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae' };
+var demoShifts = sched.assignedShifts({
+  weeks: [{ slots: [
+    { id: 'a', date: '2026-12-07', store: 'Thomasville Chevron', name: '6 AM-2 PM', start: '06:00', end: '14:00' },
+    { id: 'b', date: '2026-12-09', store: 'Thomasville Chevron', name: '2 PM-10 PM', start: '14:00', end: '22:00' }
+  ] }],
+  requests: [
+    { email: demoUser.email, kind: 'primary', status: 'approved', slotId: 'a' },
+    { email: demoUser.email, kind: 'primary', status: 'submitted', slotId: 'b' },
+    { email: 'other@example.com', kind: 'primary', status: 'approved', slotId: 'a' }
+  ],
+  published: {}
+}, demoUser, '2026-12-02');
+assert.strictEqual(demoShifts.length, 1);
+assert.strictEqual(demoShifts[0].date, '2026-12-07');
+assert.strictEqual(demoShifts[0].hours, 8);
+assert.strictEqual(sched.storeLabel('Thomasville OutRun'), 'Thomasville Outrun');
 
 var index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 var storeClose = fs.readFileSync(path.join(root, 'store-close', 'index.html'), 'utf8');
