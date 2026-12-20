@@ -1,0 +1,388 @@
+/* Varsa Group landing portal.
+   Uses the same Employee Portal login, token, and localStorage session as /portal/.
+   Session key: varsa.portal.session.v1 */
+(function (root) {
+  'use strict';
+
+  var SESSION_KEY = 'varsa.portal.session.v1';
+  var GATE_KEY = 'varsa.gate';
+  var DEMO_USERS_KEY = 'varsa.home.demo.users.v1';
+  var SESSION_MS = 12 * 60 * 60 * 1000;
+  var DEMO_SALT = 'portal-demo-salt';
+  var DEMO_PASSWORD = 'portal-demo';
+  var DEMO_PASSWORD_HASH = 'd6b33d3b8361ca79bd5bc68de06fcca4f470dcea9bf9541fde12355c481f5b5e';
+  var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+  var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
+
+  function emailKey(v) { return String(v || '').trim().toLowerCase(); }
+  function h(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c];
+    });
+  }
+  function qs(name) {
+    var m = new RegExp('[?&]' + name + '=([^&]*)').exec(location.search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')) : '';
+  }
+  function appConfig() {
+    if (typeof PORTAL_CONFIG !== 'undefined') return PORTAL_CONFIG;
+    return {};
+  }
+  function adminEmails() {
+    return (appConfig().ADMIN_EMAILS || ADMIN_EMAILS).map(emailKey);
+  }
+  function canonicalRole(role) {
+    var s = String(role == null ? '' : role).trim().toLowerCase();
+    if (!s) return '';
+    var i;
+    for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
+    if (s === 'cashier') return 'cashier';
+    return '';
+  }
+  function portalRole(person) {
+    var email = emailKey(person && person.email);
+    if (adminEmails().indexOf(email) !== -1) return 'admin';
+    if (canonicalRole(person && (person.title || person.role)) === 'manager') return 'manager';
+    return 'cashier';
+  }
+  function passwordMaterial(salt, password) { return String(salt) + ':' + String(password); }
+  function sha256Hex(text) {
+    return crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)).then(function (buf) {
+      return Array.prototype.map.call(new Uint8Array(buf), function (b) {
+        return b.toString(16).padStart(2, '0');
+      }).join('');
+    });
+  }
+  function sameHex(a, b) {
+    if (!a || !b || a.length !== b.length) return false;
+    var diff = 0, i;
+    for (i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+    return diff === 0;
+  }
+  function demoPeople() {
+    return [
+      { empId: 'EMP-1001', name: 'Jonathan Cowan', email: 'danellj22@gmail.com', title: 'Store Manager' },
+      { empId: 'EMP-1002', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier' },
+      { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader' },
+      { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager' },
+      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier' }
+    ].map(function (p) {
+      p.role = portalRole(p);
+      return p;
+    });
+  }
+
+  var HOME = {
+    SESSION_KEY: SESSION_KEY,
+    portalRole: portalRole,
+    canonicalRole: canonicalRole,
+    passwordMaterial: passwordMaterial
+  };
+  root.VARSA_HOME_AUTH = HOME;
+  if (typeof module !== 'undefined' && module.exports) module.exports = HOME;
+  if (!root.document) return;
+
+  var catalog = root.VARSA_HOME;
+  var state = {
+    demo: false,
+    token: '',
+    user: null,
+    loading: true,
+    tab: 'manager',
+    q: '',
+    login: { email: '', step: 'email', error: '', name: '' },
+    demoUsers: []
+  };
+
+  function saveSession() {
+    try {
+      if (!state.user) {
+        localStorage.removeItem(SESSION_KEY);
+        return;
+      }
+      localStorage.setItem(SESSION_KEY, JSON.stringify({
+        demo: state.demo,
+        token: state.token,
+        user: state.user,
+        exp: Date.now() + SESSION_MS
+      }));
+    } catch (e) {}
+  }
+  function loadSession() {
+    try {
+      var raw = localStorage.getItem(SESSION_KEY);
+      if (!raw) return null;
+      var data = JSON.parse(raw);
+      if (!data || data.demo !== state.demo || !data.user || !data.exp || Date.now() > data.exp) return null;
+      return data;
+    } catch (e) { return null; }
+  }
+  function clearSession() {
+    state.user = null;
+    state.token = '';
+    try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+    try { localStorage.removeItem(GATE_KEY); } catch (e) {}
+  }
+  function postJson(action, payload) {
+    var url = String((appConfig().WEB_APP_URL) || '').trim();
+    if (!url) return Promise.resolve({ ok: false, error: 'The portal API URL is not set yet.' });
+    return fetch(url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: action, payload: payload || {} })
+    }).then(function (res) { return res.json(); }).catch(function () {
+      return { ok: false, error: 'The portal could not reach the server. Try again.' };
+    });
+  }
+  function defaultDemoUsers() {
+    return demoPeople().filter(function (p) { return emailKey(p.email) !== 'myaevans23@icloud.com'; }).map(function (p) {
+      return { email: p.email, salt: DEMO_SALT, hash: DEMO_PASSWORD_HASH };
+    });
+  }
+  function loadDemoUsers() {
+    try {
+      var raw = localStorage.getItem(DEMO_USERS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    return defaultDemoUsers();
+  }
+  function saveDemoUsers() {
+    if (!state.demo) return;
+    try { localStorage.setItem(DEMO_USERS_KEY, JSON.stringify(state.demoUsers)); } catch (e) {}
+  }
+  function personByEmail(email) {
+    var key = emailKey(email);
+    var people = demoPeople();
+    var i;
+    for (i = 0; i < people.length; i++) if (emailKey(people[i].email) === key) return people[i];
+    return null;
+  }
+  function userByEmail(email) {
+    var key = emailKey(email);
+    var users = state.demoUsers || [];
+    var i;
+    for (i = 0; i < users.length; i++) if (emailKey(users[i].email) === key) return users[i];
+    return null;
+  }
+  function applyUser(user, token) {
+    state.user = {
+      email: user.email,
+      name: user.name,
+      empId: user.empId || '',
+      role: user.role || portalRole(user),
+      title: user.title || ''
+    };
+    state.token = token || '';
+    state.login.error = '';
+    state.tab = catalog.isLeader(state.user.role) ? 'manager' : 'cashier';
+    saveSession();
+  }
+  function demoBar() {
+    if (!state.demo) return '';
+    return '<div class="demo"><p><b>Demo.</b> Password portal-demo. Same Employee Portal accounts.</p>' +
+      '<div class="who">' +
+      '<button type="button" class="btn secondary" data-demo="cashier">Cashier</button>' +
+      '<button type="button" class="btn secondary" data-demo="manager">Store Manager</button>' +
+      '<button type="button" class="btn secondary" data-demo="admin">Owner</button>' +
+      '</div></div>';
+  }
+  function renderLogin() {
+    var step = state.login.step;
+    var fields = '<label for="login-email">Work email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '" placeholder="name@email.com"' + (step === 'email' ? '' : ' readonly') + '>';
+    if (step === 'password') {
+      fields += '<p>Welcome back, ' + h(state.login.name) + '.</p><label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password">';
+    }
+    if (step === 'register') {
+      fields += '<p>First time for ' + h(state.login.name) + '. Create a password you will remember.</p>' +
+        '<label for="login-password">New password</label><input id="login-password" type="password" autocomplete="new-password">' +
+        '<label for="login-password2">Confirm password</label><input id="login-password2" type="password" autocomplete="new-password">';
+    }
+    var button = step === 'email'
+      ? '<button class="btn" id="login-continue" type="submit">Continue</button>'
+      : '<button class="btn" id="login-submit" type="submit">' + (step === 'register' ? 'Create password and sign in' : 'Sign in') + '</button>';
+    if (step !== 'email') button += '<button class="btn secondary" id="login-back" type="button">Use a different email</button>';
+    var err = state.login.error ? '<div class="flash" role="alert">' + h(state.login.error) + '</div>' : '';
+    document.getElementById('app').innerHTML =
+      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Thomasville Chevron and Thomasville Outrun</p></div></header>' +
+      '<div class="wrap">' + demoBar() +
+      '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use the same work email and password as Hours and Schedule. Cashiers, managers, and owners all sign in here.</p>' +
+      fields + err + button + '</form>' +
+      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
+  }
+  function matches(tool) {
+    if (!state.q) return true;
+    return (tool.name + ' ' + tool.description).toLowerCase().indexOf(state.q) !== -1;
+  }
+  function toolHref(tool) {
+    var href = tool.href;
+    if (!state.demo || tool.external) return href;
+    if (href.indexOf('portal/') !== 0) return href;
+    return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
+  }
+  function renderDash() {
+    var user = state.user;
+    var groups = catalog.groupsFor(user.role);
+    var leader = catalog.isLeader(user.role);
+    var tabs = '';
+    if (leader) {
+      tabs = '<div class="tabs" role="tablist" aria-label="Tool groups">' +
+        '<button type="button" data-tab="manager" aria-pressed="' + (state.tab === 'manager' ? 'true' : 'false') + '">Manager Tools</button>' +
+        '<button type="button" data-tab="cashier" aria-pressed="' + (state.tab === 'cashier' ? 'true' : 'false') + '">Store / Cashier Tools</button>' +
+        '</div>';
+    }
+    var shown = groups.filter(function (g) { return !leader || g.id === state.tab; });
+    var body = shown.map(function (group) {
+      var tools = group.tools.filter(matches);
+      var cards = tools.map(function (tool) {
+        var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+        return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+      }).join('');
+      return '<section class="section" data-group="' + h(group.id) + '"><h2>' + h(group.name) + '</h2>' +
+        (cards ? '<div class="cards">' + cards + '</div>' : '<p class="empty">Nothing matches that search.</p>') +
+        '</section>';
+    }).join('');
+    document.getElementById('app').innerHTML =
+      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>' +
+      '<button type="button" class="logout" id="logout">Sign out</button></header>' +
+      '<div class="wrap">' + demoBar() +
+      '<div class="hero-copy"><h1>Your tools</h1><p class="muted">Thomasville Chevron and Thomasville Outrun. One sign-in for Hours, Schedule, and store tools.</p></div>' +
+      tabs +
+      '<label class="visually-hidden" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search tools</label>' +
+      '<input class="search" id="q" type="search" placeholder="Search tools" value="' + h(state.q) + '" autocomplete="off">' +
+      body +
+      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
+  }
+  function render() {
+    if (state.loading) {
+      document.getElementById('app').innerHTML = '<p class="loading">Checking your sign-in…</p>';
+      return;
+    }
+    if (!state.user) renderLogin();
+    else renderDash();
+  }
+  function lookupEmail(email) {
+    if (state.demo) {
+      var person = personByEmail(email);
+      if (!person) return Promise.resolve({ ok: true, found: false });
+      return Promise.resolve({ ok: true, found: true, hasPassword: !!userByEmail(person.email), name: person.name });
+    }
+    return postJson('lookup', { email: email });
+  }
+  function finishLogin(res) {
+    if (!res || !res.ok) {
+      state.login.error = (res && res.error) || 'Sign in failed. Try again.';
+      render();
+      return;
+    }
+    applyUser(res.user, res.token);
+    render();
+  }
+  function onSubmit(ev) {
+    var form = ev.target;
+    if (!form || form.id !== 'login-form') return;
+    ev.preventDefault();
+    var emailEl = document.getElementById('login-email');
+    var email = emailEl ? emailEl.value.trim() : state.login.email;
+    state.login.email = email;
+    if (state.login.step === 'email') {
+      lookupEmail(email).then(function (res) {
+        if (!res.ok) { state.login.error = res.error; render(); return; }
+        if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+        state.login.name = res.name;
+        state.login.step = res.hasPassword ? 'password' : 'register';
+        state.login.error = '';
+        render();
+        var focus = document.getElementById('login-password');
+        if (focus) focus.focus();
+      });
+      return;
+    }
+    var password = (document.getElementById('login-password') || {}).value || '';
+    var password2 = (document.getElementById('login-password2') || {}).value || '';
+    if (state.login.step === 'register') {
+      if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
+      if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
+      if (state.demo) {
+        sha256Hex(passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
+          state.demoUsers.push({ email: email, salt: 'reg-' + emailKey(email), hash: hex });
+          saveDemoUsers();
+          var person = personByEmail(email);
+          applyUser(person, 'demo:' + person.email);
+          render();
+        });
+        return;
+      }
+      postJson('register', { email: email, password: password }).then(finishLogin);
+      return;
+    }
+    if (state.demo) {
+      var user = userByEmail(email);
+      var who = personByEmail(email);
+      if (!user || !who) { state.login.error = 'Create a password the first time you sign in.'; render(); return; }
+      sha256Hex(passwordMaterial(user.salt, password)).then(function (hex) {
+        if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
+        applyUser(who, 'demo:' + who.email);
+        render();
+      });
+      return;
+    }
+    postJson('login', { email: email, password: password }).then(finishLogin);
+  }
+  function onClick(ev) {
+    var t = ev.target.closest('button');
+    if (!t) return;
+    if (t.id === 'logout') {
+      clearSession();
+      state.login = { email: '', step: 'email', error: '', name: '' };
+      state.q = '';
+      render();
+      return;
+    }
+    if (t.id === 'login-back') { state.login.step = 'email'; state.login.error = ''; render(); return; }
+    var demoRole = t.getAttribute('data-demo');
+    if (demoRole) {
+      var email = demoRole === 'admin' ? 'varun.shah@gmail.com' : demoRole === 'manager' ? 'danellj22@gmail.com' : 'miraclemcrae001@gmail.com';
+      var person = personByEmail(email);
+      if (person) { applyUser(person, 'demo:' + person.email); render(); }
+      return;
+    }
+    var tab = t.getAttribute('data-tab');
+    if (tab) { state.tab = tab; render(); }
+  }
+  function onInput(ev) {
+    if (ev.target && ev.target.id === 'q') {
+      state.q = ev.target.value.trim().toLowerCase();
+      var pos = ev.target.selectionStart;
+      renderDash();
+      var again = document.getElementById('q');
+      if (again) { again.focus(); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+    }
+  }
+
+  document.getElementById('app').addEventListener('click', onClick);
+  document.getElementById('app').addEventListener('submit', onSubmit);
+  document.getElementById('app').addEventListener('input', onInput);
+
+  state.demo = qs('demo') === '1';
+  if (state.demo) state.demoUsers = loadDemoUsers();
+  var existing = loadSession();
+  if (existing && existing.token) {
+    state.token = existing.token;
+    if (state.demo) {
+      applyUser(existing.user, existing.token);
+      state.loading = false;
+      render();
+    } else {
+      postJson('load', { token: existing.token }).then(function (res) {
+        state.loading = false;
+        if (!res.ok) { clearSession(); render(); return; }
+        applyUser(res.user, res.token || existing.token);
+        render();
+      });
+    }
+  } else {
+    state.loading = false;
+    render();
+  }
+})(typeof window !== 'undefined' ? window : global);

@@ -1,0 +1,127 @@
+/* Varsa Group portal tool catalog.
+   Cashiers see store tools only. Managers, store managers, and owners also see manager tools.
+   Role names match portal/PortalApi.gs: cashier, manager, admin. */
+(function (root) {
+  'use strict';
+
+  var HANDBOOK = 'https://docs.google.com/document/d/1vQjqLjGieR6AYwnJVMOlK54bCtEt9f-bYu_75o4cCnY/edit';
+
+  var CASHIER_TOOLS = [
+    { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier' },
+    { id: 'schedule-self', name: 'Pick Shifts & My Schedule', description: 'Self-scheduling and your upcoming shifts.', href: 'portal/#pick', group: 'cashier' },
+    { id: 'portal', name: 'Hours & Schedule', description: 'My Hours, pick shifts, and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier' },
+    { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier' },
+    { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier' },
+    { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, trash, washroom, and the first tasks.', href: 'cashier-tools/shift_checklist.html', group: 'cashier' },
+    { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier' },
+    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Product issues, supplies, voids, till close, and shift tasks.', href: 'cashier-tools/', group: 'cashier' },
+    { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier' },
+    { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier' },
+    { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier' },
+    { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier' },
+    { id: 'handbook', name: 'Cashier Employee Handbook', description: 'Handbook for cashiers at both stores.', href: HANDBOOK, group: 'cashier', external: true },
+    { id: 'my-schedule-phone', name: 'My Schedule (phone)', description: "One person's shifts on their phone.", href: 'manager-tools/schedule_view.html', group: 'cashier' }
+  ];
+
+  var MANAGER_TOOLS = [
+    { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
+    { id: 'staff-schedule', name: 'Staff Schedule', description: 'Plan any week, month, or year, with the labor budget.', href: 'manager-tools/schedule.html', group: 'manager' },
+    { id: 'team-hours', name: 'Team Hours & Approvals', description: 'Team clock hours, pick review, and owner approvals.', href: 'portal/', group: 'manager' },
+    { id: 'store-close-report', name: 'Store Close Report', description: 'Read-only nightly close totals, short or over, and the month.', href: 'manager-tools/store_close.html', group: 'manager' },
+    { id: 'morning-count', name: 'Morning Cash Count', description: 'Safe, night drop, and till closes by 10 AM.', href: 'manager-tools/morning_count.html', group: 'manager' },
+    { id: 'audit-review', name: 'Store Audit Management', description: '2 PM review. Problems first.', href: 'manager-tools/audit/review.html', group: 'manager' },
+    { id: 'audit-approve', name: 'Store Audit Approval', description: 'Approve the finished Cashier Audit.', href: 'manager-tools/audit/check.html', group: 'manager' },
+    { id: 'store-audit', name: 'Store Audit', description: 'Daily opening walkthrough for both stores.', href: 'manager-tools/audit/', group: 'manager' },
+    { id: 'post-audit', name: 'Cashier Post Audit', description: 'Did each shift post washroom, trash, till, and task photos?', href: 'manager-tools/post_audit.html', group: 'manager' },
+    { id: 'night-audit', name: 'Night Audit', description: 'Camera check of last night, done by 10 AM.', href: 'manager-tools/night_audit.html', group: 'manager' },
+    { id: 'store-visit', name: 'Store Visit Audit', description: 'Weekly visit notes for each store.', href: 'manager-tools/store_visit.html', group: 'manager' },
+    { id: 'shelf-audit', name: 'Shelf & Stock Audit', description: 'Gaps, expired items, facing, and what to order.', href: 'manager-tools/shelf_audit.html', group: 'manager' },
+    { id: 'price-tag', name: 'Price Tag Audit', description: 'Missing price tags put up within 48 hours.', href: 'manager-tools/price_tag_audit.html', group: 'manager' },
+    { id: 'cashier-activity', name: 'Cashier Activity', description: 'Latest cashier entries that need a look.', href: 'manager-tools/cashier_activity.html', group: 'manager' },
+    { id: 'todays-plan', name: "Today's Plan", description: 'Shift tasks posted in the group by 9:00 AM.', href: 'manager-tools/todays_plan.html', group: 'manager' },
+    { id: 'esm-check', name: 'ESM Shift Check', description: 'Daily group check-in for the stores.', href: 'manager-tools/shift_check.html', group: 'manager' },
+    { id: 'invoice-upload', name: 'Invoice Upload', description: 'Scan a vendor invoice into Drive and the invoices log.', href: 'manager-tools/invoice_upload.html', group: 'manager' },
+    { id: 'check-upload', name: 'Check Upload', description: 'Photo of a vendor check, with the amount and invoice it pays.', href: 'manager-tools/check_upload.html', group: 'manager' },
+    { id: 'delivery-intake', name: 'Delivery Intake', description: 'Check the invoice while the vendor rep is still here.', href: 'manager-tools/delivery_intake.html', group: 'manager' },
+    { id: 'expenses-mgr', name: 'Expenses', description: 'Non-vendor cash out, with a photo or a bill note.', href: 'manager-tools/expenses.html', group: 'manager' },
+    { id: 'fuel-price', name: 'Fuel Price Change', description: 'Update the sign and the pumps, then photo the sign.', href: 'cashier-tools/fuel_price.html', group: 'manager' },
+    { id: 'inventory-chevron', name: 'Chevron Inventory Scanner', description: 'Scan inventory at Thomasville Chevron.', href: 'https://aqua2lab.github.io/barcode-scanner/', group: 'manager', external: true },
+    { id: 'inventory-outrun', name: 'Outrun Inventory Scanner', description: 'Scan inventory at Thomasville Outrun.', href: 'https://aqua2lab.github.io/barcode-scanner/outrun.html', group: 'manager', external: true },
+    { id: 'employee-db', name: 'Employee Database', description: 'Employee list for both stores.', href: 'https://docs.google.com/spreadsheets/d/10hCNWA-4w5rOBXqOB8X9iZ__ZqaL3_mhm8lfF8SIYqQ/edit', group: 'manager', external: true },
+    { id: 'ops-handbook', name: 'Operations Handbook', description: 'How Thomasville Chevron and Thomasville Outrun are run.', href: 'https://docs.google.com/document/d/1h4xibabx1yMGf-DAJDzn0Q8QHPzYrlMDX5mEtY6U4is/edit', group: 'manager', external: true },
+    { id: 'hr-policies', name: 'HR Policies', description: 'Company HR policies.', href: 'https://docs.google.com/document/d/1agAcso7Buhjm1heCJucthVaQy2gSTmcU2YpkIdI8mQ4/edit', group: 'manager', external: true },
+    { id: 'link-directory', name: 'Full link directory', description: 'Sheets, forms, Drive folders, and other Varsa Group links.', href: 'hub.html', group: 'manager' }
+  ];
+
+  function isLeader(role) {
+    return role === 'manager' || role === 'admin';
+  }
+
+  function toolsFor(role) {
+    var cashier = CASHIER_TOOLS.slice();
+    if (role === 'cashier') {
+      return cashier.filter(function (tool) { return tool.id !== 'portal'; });
+    }
+    if (!isLeader(role)) return [];
+    var manager = MANAGER_TOOLS.slice();
+    if (role === 'admin') {
+      manager = manager.map(function (tool) {
+        if (tool.id !== 'team-hours') return tool;
+        return {
+          id: tool.id,
+          name: 'Approvals, Team Hours & Admin',
+          description: 'Approve picks, review team hours, reset a week, and open department links.',
+          href: 'portal/#approve',
+          group: 'manager'
+        };
+      });
+    } else {
+      manager = manager.map(function (tool) {
+        if (tool.id !== 'team-hours') return tool;
+        return {
+          id: tool.id,
+          name: 'Team Hours & Review',
+          description: 'Team clock hours and shift-pick review.',
+          href: 'portal/#team',
+          group: 'manager'
+        };
+      });
+    }
+    cashier = cashier.filter(function (tool) {
+      return tool.id !== 'hours' && tool.id !== 'schedule-self';
+    });
+    return manager.concat(cashier);
+  }
+
+  function groupsFor(role) {
+    var tools = toolsFor(role);
+    if (role === 'cashier') {
+      return [{ id: 'cashier', name: 'Store / Cashier Tools', tools: tools }];
+    }
+    return [
+      { id: 'manager', name: 'Manager Tools', tools: tools.filter(function (t) { return t.group === 'manager'; }) },
+      { id: 'cashier', name: 'Store / Cashier Tools', tools: tools.filter(function (t) { return t.group === 'cashier'; }) }
+    ];
+  }
+
+  function roleLabel(user) {
+    var role = user && user.role;
+    var title = String((user && user.title) || '').toLowerCase();
+    if (role === 'admin') return 'Owner';
+    if (role === 'manager') {
+      if (title.indexOf('store manager') !== -1 || title.indexOf('esm') !== -1) return 'Store Manager';
+      return 'Manager';
+    }
+    return 'Cashier';
+  }
+
+  root.VARSA_HOME = {
+    CASHIER_TOOLS: CASHIER_TOOLS,
+    MANAGER_TOOLS: MANAGER_TOOLS,
+    toolsFor: toolsFor,
+    groupsFor: groupsFor,
+    isLeader: isLeader,
+    roleLabel: roleLabel
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = root.VARSA_HOME;
+})(typeof window !== 'undefined' ? window : global);

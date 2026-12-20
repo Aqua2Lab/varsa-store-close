@@ -1,13 +1,41 @@
 # varsa-store-close
 
-Varsa Group LLC nightly store close form and Manager Tools.
+Varsa Group portal for Thomasville Chevron and Thomasville Outrun.
 
-- Home (PIN gate): https://aqua2lab.github.io/varsa-store-close/hub.html
-- Manager Tools: https://aqua2lab.github.io/varsa-store-close/manager-tools/
+- Home (one sign-in): https://portal.varsagroupllc.com/
+- Nightly Store Close: https://portal.varsagroupllc.com/store-close/
+- Hours and Schedule: https://portal.varsagroupllc.com/portal/
+- Cashier Audit: https://portal.varsagroupllc.com/manager-tools/audit/home.html
+- Older PIN directory (still works): https://portal.varsagroupllc.com/hub.html
+- Manager Tools: https://portal.varsagroupllc.com/manager-tools/
 
-## Home page PIN
+## One link for everyone
 
-The home page and the Manager Tools index ask for a PIN. This is a convenience gate on a static site, not real security. The pages, the link list, and the hash file are all public. Anyone who knows a page address can still open it. The nightly store close and the cashier tool pages do not ask for a PIN.
+Open https://portal.varsagroupllc.com. You land on the same Employee Portal sign-in used for Hours and Schedule: work email, then password, or first-time password setup. After sign-in you see a phone-first dashboard for your role. Sign out clears the shared session.
+
+The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v1` on this origin. Signing in on either page means the other page does not ask again. Sign out on either page clears that session.
+
+Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
+
+- **Cashier:** My Hours, Pick Shifts and My Schedule, Nightly Store Close, Till Close, Start of Shift, Cashier Audit, Cashier Tools, handbook, and the other cashier shift tools. Manager-only tools are not shown.
+- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, and reports, plus a Store / Cashier Tools tab.
+- **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
+
+No Apps Script redeploy is needed. The live portal API already returns the role fields this page uses. Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work.
+
+This is a static GitHub Pages site. The dashboard hides tools by role. A person who already knows a page address can still open that file. Tool pages that already ask for their own PIN still do.
+
+Add `?demo=1` to try cashier, store manager, and owner screens without the live sheet. Demo password: `portal-demo`.
+
+Checks: `node home.test.js` and `node home.browser.test.js`.
+
+## Nightly Store Close
+
+The close form moved from `/` to `/store-close/` so the root can be the portal. `/store-close.html` redirects there.
+
+## Older home page PIN
+
+`hub.html` still asks for a PIN. This is a convenience gate on a static site, not real security. The pages, the link list, and the hash file are all public. Anyone who knows a page address can still open it.
 
 The PINs are not stored. `auth-config.js` holds a salt and a SHA-256 hash for the manager and for the cashier.
 
@@ -18,8 +46,9 @@ node scripts/pin-hash.js 1234
 ```
 
 `1234` in that example is only the shape of the command. Paste the printed `salt` and `hash` into `auth-config.js` under `manager` or `cashier`. Do not commit the PIN. The manager PIN shows every link. The cashier PIN shows cashier tools, till close, nightly store close, the cashier handbook, and My Schedule. A login is remembered on that browser for 12 hours. Log out clears it. Five wrong tries pause the keypad for 60 seconds.
-- Staff schedule: https://aqua2lab.github.io/varsa-store-close/manager-tools/schedule.html
-- Employee view (one person, phone): https://aqua2lab.github.io/varsa-store-close/manager-tools/schedule_view.html?name=
+
+- Staff schedule: https://portal.varsagroupllc.com/manager-tools/schedule.html
+- Employee view (one person, phone): https://portal.varsagroupllc.com/manager-tools/schedule_view.html?name=
 
 The schedule page matches the other Manager Tools screens and posts to the same Cashier Tools Intake Apps Script. Paste **`manager-tools/Code.gs`** into that project. Do not paste `cashier-tools/Code.gs` over it. That older file does not include expenses or scheduling.
 
@@ -42,12 +71,12 @@ Open hours and shift times are edited in `manager-tools/config.js`. The base pay
 
 ## Store Audit
 
-Cashier Audit opening walkthrough for Thomasville Chevron (by 12:00 PM CT) and Thomasville OutRun (by 10:00 AM CT).
+Cashier Audit opening walkthrough for Thomasville Chevron (by 12:00 PM CT) and Thomasville Outrun (by 10:00 AM CT).
 
-- Live: https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/
-- Live review (2 PM, PIN): https://aqua2lab.github.io/varsa-store-close/manager-tools/audit/review.html
-- Test (separate sheet, amber TEST banner): https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/
-- Test review: https://aqua2lab.github.io/varsa-store-close/manager-tools/audit-test/review.html
+- Live: https://portal.varsagroupllc.com/manager-tools/audit/
+- Live review (2 PM, PIN): https://portal.varsagroupllc.com/manager-tools/audit/review.html
+- Test (separate sheet, amber TEST banner): https://portal.varsagroupllc.com/manager-tools/audit-test/
+- Test review: https://portal.varsagroupllc.com/manager-tools/audit-test/review.html
 
 The questions are in `manager-tools/audit-shared/checklist.js`. The phone saves each answer locally and sends it to a Google Sheet. Connect the sheet with `manager-tools/audit/SETUP.md`. Use a separate spreadsheet, photo folder, and Apps Script deployment for TEST and for LIVE. Do not paste `manager-tools/audit-shared/Code.gs` over the Cashier Tools script.
 
@@ -57,6 +86,6 @@ Checks: `node manager-tools/audit-shared/audit.test.js` and `node manager-tools/
 
 ## Employee portal
 
-Phase 1 of the unified portal is in `portal/`. It is a static app for GitHub Pages. On this repo that address is https://aqua2lab.github.io/varsa-store-close/portal/ . A host such as https://portal.varsagroupllc.com can serve the same `portal/` files. Add `?demo=1` to try every role without the live sheet.
+Hours, self-scheduling, and approvals stay in `portal/`. The landing page at `/` uses that same login. Add `?demo=1` to try every role without the live sheet.
 
 Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.

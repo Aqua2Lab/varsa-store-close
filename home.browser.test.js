@@ -1,0 +1,197 @@
+/* Headless checks for the Varsa Group landing portal.
+   Run: node home.browser.test.js */
+'use strict';
+
+var assert = require('assert');
+var http = require('http');
+var fs = require('fs');
+var path = require('path');
+
+var root = __dirname;
+var chrome = '/usr/bin/google-chrome';
+var playwrightPath = process.env.PLAYWRIGHT_CORE || '/tmp/pw/node_modules/playwright-core';
+var shots = '/opt/cursor/artifacts';
+
+function contentType(file) {
+  if (/\.html$/.test(file)) return 'text/html; charset=utf-8';
+  if (/\.js$/.test(file)) return 'text/javascript; charset=utf-8';
+  if (/\.css$/.test(file)) return 'text/css; charset=utf-8';
+  if (/\.webmanifest$/.test(file)) return 'application/manifest+json';
+  if (/\.png$/.test(file)) return 'image/png';
+  return 'application/octet-stream';
+}
+function startServer() {
+  var server = http.createServer(function (req, res) {
+    var url = (req.url || '/').split('?')[0];
+    if (url === '/favicon.ico') { res.writeHead(204); res.end(); return; }
+    var rel = decodeURIComponent(url);
+    if (rel.slice(-1) === '/') rel += 'index.html';
+    var file = path.normalize(path.join(root, rel));
+    if (file.indexOf(root) !== 0) { res.writeHead(403); res.end('no'); return; }
+    fs.readFile(file, function (err, buf) {
+      if (err) { res.writeHead(404); res.end('missing'); return; }
+      res.writeHead(200, { 'Content-Type': contentType(file), 'Cache-Control': 'no-store' });
+      res.end(buf);
+    });
+  });
+  return new Promise(function (resolve) {
+    server.listen(0, '127.0.0.1', function () { resolve(server); });
+  });
+}
+function ignored(text) {
+  return /favicon|net::ERR_FAILED/i.test(text || '');
+}
+function watch(page, errors) {
+  page.on('pageerror', function (err) { errors.push('pageerror: ' + (err && err.message ? err.message : err)); });
+  page.on('console', function (msg) {
+    if (msg.type() !== 'error') return;
+    var loc = '';
+    try { loc = (msg.location() && msg.location().url) || ''; } catch (e) {}
+    var text = msg.text() + ' ' + loc;
+    if (!ignored(text)) errors.push('console: ' + text);
+  });
+}
+async function signIn(page, email) {
+  await page.waitForSelector('#login-email');
+  await page.fill('#login-email', email);
+  await page.click('#login-continue');
+  await page.waitForSelector('#login-password');
+  await page.fill('#login-password', 'portal-demo');
+  await page.click('#login-submit');
+  await page.waitForSelector('.user-name');
+}
+async function toolNames(page) {
+  return page.$$eval('.tool b', function (nodes) { return nodes.map(function (n) { return n.textContent; }); });
+}
+
+async function main() {
+  fs.mkdirSync(shots, { recursive: true });
+  var chromium = require(playwrightPath).chromium;
+  var server = await startServer();
+  var port = server.address().port;
+  var origin = 'http://127.0.0.1:' + port;
+  var errors = [];
+  var browser = await chromium.launch({
+    executablePath: chrome,
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage']
+  });
+
+  var mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  var page = await mobile.newPage();
+  watch(page, errors);
+  page.setDefaultTimeout(30000);
+
+  await page.goto(origin + '/?demo=1');
+  await page.evaluate(function () { localStorage.clear(); });
+  await page.reload();
+  await page.waitForSelector('#login-email');
+  assert.ok(await page.locator('h1').textContent() === 'Sign in');
+  await page.screenshot({ path: path.join(shots, 'portal-login-mobile.png'), fullPage: true });
+
+  await signIn(page, 'miraclemcrae001@gmail.com');
+  assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
+  assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
+  var cashierTools = await toolNames(page);
+  assert.ok(cashierTools.indexOf('My Hours') >= 0);
+  assert.ok(cashierTools.indexOf('Nightly Store Close') >= 0);
+  assert.ok(cashierTools.indexOf('Cashier Audit') >= 0);
+  assert.ok(cashierTools.indexOf('Cashier Employee Handbook') >= 0);
+  assert.ok(cashierTools.indexOf('Staff Schedule') === -1);
+  assert.ok(cashierTools.indexOf('Store Audit Management') === -1);
+  assert.ok(cashierTools.indexOf('Invoice Upload') === -1);
+  assert.ok(cashierTools.indexOf('Manager Tools') === -1);
+  assert.strictEqual(await page.locator('[data-tab="manager"]').count(), 0);
+  await page.screenshot({ path: path.join(shots, 'portal-cashier-mobile.png'), fullPage: true });
+
+  await page.click('[data-tool="store-close"]');
+  await page.waitForSelector('h1');
+  assert.ok((await page.locator('h1').textContent()).indexOf('Nightly Store Close') >= 0);
+  await page.goto(origin + '/?demo=1');
+  await page.waitForSelector('.user-name');
+  assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
+
+  await page.click('[data-tool="hours"]');
+  await page.waitForSelector('.user-name');
+  assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
+  assert.ok(await page.locator('#login-email').count() === 0);
+  await page.screenshot({ path: path.join(shots, 'portal-hours-shared-session.png'), fullPage: true });
+
+  await page.goto(origin + '/?demo=1');
+  await page.waitForSelector('#logout');
+  await page.click('#logout');
+  await page.waitForSelector('#login-email');
+  var sessionAfter = await page.evaluate(function () { return localStorage.getItem('varsa.portal.session.v1'); });
+  assert.strictEqual(sessionAfter, null);
+  await page.goto(origin + '/portal/?demo=1');
+  await page.waitForSelector('#login-email');
+
+  await page.goto(origin + '/?demo=1');
+  await signIn(page, 'danellj22@gmail.com');
+  assert.strictEqual(await page.locator('.role-badge').textContent(), 'Store Manager');
+  assert.ok(await page.locator('[data-tab="manager"]').count() === 1);
+  var managerTools = await toolNames(page);
+  assert.ok(managerTools.indexOf('Staff Schedule') >= 0);
+  assert.ok(managerTools.indexOf('Store Audit Management') >= 0);
+  await page.click('[data-tab="cashier"]');
+  var managerCashier = await toolNames(page);
+  assert.ok(managerCashier.indexOf('Nightly Store Close') >= 0);
+  assert.ok(managerCashier.indexOf('Cashier Audit') >= 0);
+  await page.screenshot({ path: path.join(shots, 'portal-manager-mobile.png'), fullPage: true });
+
+  await page.click('#logout');
+  await signIn(page, 'varun.shah@gmail.com');
+  assert.strictEqual(await page.locator('.role-badge').textContent(), 'Owner');
+  var ownerTools = await toolNames(page);
+  assert.ok(ownerTools.indexOf('Approvals, Team Hours & Admin') >= 0);
+  await page.screenshot({ path: path.join(shots, 'portal-owner-mobile.png'), fullPage: true });
+  await mobile.close();
+
+  var desktop = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  var desk = await desktop.newPage();
+  watch(desk, errors);
+  desk.setDefaultTimeout(30000);
+  await desk.goto(origin + '/?demo=1');
+  await desk.evaluate(function () { localStorage.clear(); });
+  await desk.reload();
+  await desk.waitForSelector('#login-email');
+  await desk.screenshot({ path: path.join(shots, 'portal-login-desktop.png'), fullPage: true });
+  await signIn(desk, 'sancharighosh1980@gmail.com');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Owner');
+  await desk.screenshot({ path: path.join(shots, 'portal-owner-desktop.png'), fullPage: true });
+  await desk.click('[data-tab="cashier"]');
+  assert.ok((await toolNames(desk)).indexOf('Till Close') >= 0);
+
+  await desk.goto(origin + '/store-close/');
+  await desk.waitForSelector('h1');
+  assert.ok((await desk.locator('h1').textContent()).indexOf('Nightly Store Close') >= 0);
+  await desk.goto(origin + '/portal/');
+  await desk.waitForSelector('#login-email, .user-name');
+  await desk.goto(origin + '/manager-tools/audit/home.html');
+  await desk.waitForSelector('body');
+  assert.ok((await desk.title()).length > 0);
+
+  await desk.goto(origin + '/');
+  await desk.evaluate(function () { localStorage.clear(); });
+  await desk.reload();
+  await desk.waitForSelector('#login-email');
+  await desk.fill('#login-email', 'not-on-roster@example.com');
+  await desk.click('#login-continue');
+  await desk.waitForSelector('.flash');
+  var liveMsg = await desk.locator('.flash').textContent();
+  assert.ok(/roster|server|reach/i.test(liveMsg), liveMsg);
+  await desktop.close();
+
+  await browser.close();
+  server.close();
+  if (errors.length) {
+    console.error(errors.join('\n'));
+    throw new Error('browser errors');
+  }
+  console.log('home.browser.test.js ok');
+}
+
+main().catch(function (err) {
+  console.error(err);
+  process.exit(1);
+});
