@@ -12,6 +12,7 @@
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier', enabled: true },
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'cashier', enabled: true },
     { id: 'training', name: 'Training', description: 'Cash-handling and closing steps for your store.', href: 'training/', group: 'cashier', enabled: true },
+    { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'cashier', enabled: true },
     { id: 'schedule-self', name: 'Pick Shifts & My Schedule', description: 'Self-scheduling and your upcoming shifts.', href: 'portal/#pick', group: 'cashier', enabled: false },
     { id: 'portal', name: 'Hours & Schedule', description: 'My Hours, pick shifts, and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
     { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier', enabled: false },
@@ -29,6 +30,7 @@
 
   var MANAGER_TOOLS = [
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
+    { id: 'manager-documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'manager' },
     { id: 'staff-schedule', name: 'Staff Schedule', description: 'Plan any week, month, or year, with the labor budget.', href: 'manager-tools/schedule.html', group: 'manager' },
     { id: 'team-hours', name: 'Team Hours & Approvals', description: 'Team clock hours, pick review, and owner approvals.', href: 'portal/', group: 'manager' },
     { id: 'store-close-report', name: 'Store Close Report', description: 'Read-only nightly close totals, short or over, and the month.', href: 'manager-tools/store_close.html', group: 'manager' },
@@ -98,7 +100,7 @@
       });
     }
     cashier = cashier.filter(function (tool) {
-      return tool.id !== 'hours' && tool.id !== 'schedule-self';
+      return tool.id !== 'hours' && tool.id !== 'schedule-self' && tool.id !== 'documents';
     });
     return manager.concat(cashier);
   }

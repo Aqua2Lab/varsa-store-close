@@ -17,11 +17,11 @@ The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v
 
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
-- **Cashier:** My Hours, My Schedule, and Training, with the header and Sign out. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The other cashier tools stay in `home-tools.js` with `enabled: false` so each one can be turned back on later. Manager-only tools are not shown.
-- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, and reports, plus a Store / Cashier Tools tab with every store tool.
+- **Cashier:** My Hours, My Schedule, Training, and Pay Stubs & Documents, with the header and Sign out. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The other cashier tools stay in `home-tools.js` with `enabled: false` so each one can be turned back on later. Manager-only tools are not shown.
+- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, and Pay Stubs & Documents, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 
-No Apps Script redeploy is needed. The live portal API already returns the role fields this page uses. Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work.
+Pay Stubs & Documents needs a new `PortalApi.gs` deployment after merge. Until that version is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work.
 
 This is a static GitHub Pages site. The dashboard hides tools by role. A person who already knows a page address can still open that file. Tool pages that already ask for their own PIN still do.
 
@@ -89,3 +89,15 @@ Checks: `node manager-tools/audit-shared/audit.test.js` and `node manager-tools/
 Hours, self-scheduling, and approvals stay in `portal/`. The landing page at `/` uses that same login. Add `?demo=1` to try every role without the live sheet.
 
 Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
+
+## Pay Stubs & Documents
+
+`/documents/` lists only the signed-in employee's own files. The page sends the session token. `PortalApi.gs` looks up that employee from the token, then matches pay stubs in Drive folder `1pyDqCV6ZeJXVn-OyqU8AR32jAuImqyDe` (`Varsa Group LLC/Payroll/Pay Stubs`). Weekly folders currently look like `Week 2026-12-07 to 2026-12-13 (Paid 2026-12-13)`. Files match `Last_First_….pdf` or `YYYY-MM-DD_to_YYYY-MM-DD_Paystub_Last_First.pdf`. Matching uses the employee's exact first and last name after normalizing case and punctuation. A download re-checks that the file id is in that employee's own allowed list.
+
+Optional Script Properties:
+- `PAY_STUBS_FOLDER_ID` overrides the Pay Stubs folder.
+- `EMPLOYEE_DOCS_FOLDER_ID` is a root folder of per-employee subfolders named with the employee's full name or Employee ID.
+
+Optional `EMPLOYEE DataBase` columns: `DocsFolderId`, `Documents Folder`, or `Documents Folder ID`.
+
+After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access to the Pay Stubs folder. Checks: `node documents/documents.test.js`.

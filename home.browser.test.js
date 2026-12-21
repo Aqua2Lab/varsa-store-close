@@ -93,7 +93,7 @@ async function main() {
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['My Hours', 'My Schedule', 'Training']);
+  assert.deepStrictEqual(cashierTools, ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents']);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
   assert.ok(cashierTools.indexOf('Cashier Employee Handbook') === -1);
@@ -128,7 +128,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training']);
+  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents']);
 
   await page.click('[data-tool="training"]');
   await page.waitForSelector('[data-store="chevron"]');
@@ -149,7 +149,26 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-training-outrun-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="training"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training']);
+  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents']);
+
+  await page.click('[data-tool="documents"]');
+  await page.waitForSelector('.docs-title');
+  assert.strictEqual(await page.locator('.docs-title').textContent(), 'Pay Stubs & Documents');
+  assert.ok(await page.locator('#back').count() === 1);
+  assert.ok(await page.locator('#login-email').count() === 0);
+  assert.ok(await page.locator('[data-kind="paystub"]').count() >= 1);
+  var stubText = await page.locator('[data-kind="paystub"]').first().innerText();
+  assert.ok(stubText.indexOf('2026-12-07 to 2026-12-13') >= 0);
+  assert.ok(await page.locator('[data-view]').count() >= 1);
+  assert.ok(await page.locator('[data-download]').count() >= 1);
+  await page.screenshot({ path: path.join(shots, 'portal-documents-mobile.png'), fullPage: true });
+  await page.goto(origin + '/documents/?demo=1&setup=1');
+  await page.waitForSelector('#setup-msg');
+  assert.strictEqual(await page.locator('#setup-msg').textContent(), 'Documents are being set up — check back shortly.');
+  await page.screenshot({ path: path.join(shots, 'portal-documents-setup-mobile.png'), fullPage: true });
+  await page.click('#back');
+  await page.waitForSelector('[data-tool="documents"]');
+  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents']);
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');
@@ -173,6 +192,7 @@ async function main() {
   var managerTools = await toolNames(page);
   assert.ok(managerTools.indexOf('Staff Schedule') >= 0);
   assert.ok(managerTools.indexOf('Store Audit Management') >= 0);
+  assert.ok(managerTools.indexOf('Pay Stubs & Documents') >= 0);
   await page.click('[data-tab="cashier"]');
   var managerCashier = await toolNames(page);
   assert.ok(managerCashier.indexOf('Nightly Store Close') >= 0);
