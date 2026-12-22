@@ -19,7 +19,7 @@
     { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: false },
     { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, trash, washroom, and the first tasks.', href: 'cashier-tools/shift_checklist.html', group: 'cashier', enabled: false },
     { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
-    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Product issues, supplies, voids, till close, and shift tasks.', href: 'cashier-tools/', group: 'cashier', enabled: false },
+    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Store close, till close, audit, and other shift tools.', href: 'cashier-ops/', group: 'cashier', enabled: true },
     { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
     { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: false },
     { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: false },
@@ -67,6 +67,13 @@
     return tool && tool.enabled !== false;
   }
 
+  function cashierOpsTools() {
+    var skip = {
+      hours: 1, 'my-schedule': 1, training: 1, documents: 1, 'cashier-tools': 1, portal: 1
+    };
+    return CASHIER_TOOLS.filter(function (tool) { return !skip[tool.id]; });
+  }
+
   function toolsFor(role) {
     var cashier = CASHIER_TOOLS.slice();
     if (role === 'cashier') {
@@ -100,7 +107,7 @@
       });
     }
     cashier = cashier.filter(function (tool) {
-      return tool.id !== 'hours' && tool.id !== 'schedule-self' && tool.id !== 'documents';
+      return tool.id !== 'hours' && tool.id !== 'schedule-self' && tool.id !== 'documents' && tool.id !== 'cashier-tools';
     });
     return manager.concat(cashier);
   }
@@ -134,6 +141,7 @@
     groupsFor: groupsFor,
     isLeader: isLeader,
     cashierToolEnabled: cashierToolEnabled,
+    cashierOpsTools: cashierOpsTools,
     roleLabel: roleLabel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VARSA_HOME;

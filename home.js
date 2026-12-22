@@ -223,6 +223,7 @@
     if (href.indexOf('my-schedule/') === 0) return 'my-schedule/?demo=1';
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
+    if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
     return href;
   }
   function toolCard(tool) {

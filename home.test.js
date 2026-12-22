@@ -25,8 +25,8 @@ assert.strictEqual(tools.roleLabel({ role: 'admin', title: 'Sr Manager' }), 'Own
 assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cashier');
 
 var cashierIds = ids('cashier');
-assert.deepStrictEqual(cashierIds, ['hours', 'my-schedule', 'training', 'documents']);
-assert.deepStrictEqual(names('cashier'), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents']);
+assert.deepStrictEqual(cashierIds, ['hours', 'my-schedule', 'training', 'documents', 'cashier-tools']);
+assert.deepStrictEqual(names('cashier'), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
 assert.ok(tools.CASHIER_TOOLS.length > 5);
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'store-close' && tool.enabled === false; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-audit' && tool.enabled === false; }));
@@ -34,6 +34,8 @@ assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'hours' 
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'my-schedule' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'training' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'documents' && tool.enabled === true; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-tools' && tool.enabled === true; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'till-close' && tool.enabled === false; }));
 assert.strictEqual(cashierIds.indexOf('store-close'), -1);
 assert.strictEqual(cashierIds.indexOf('cashier-audit'), -1);
 assert.strictEqual(cashierIds.indexOf('handbook'), -1);
@@ -46,7 +48,16 @@ assert.strictEqual(cashierIds.indexOf('employee-db'), -1);
 assert.ok(names('cashier').indexOf('Staff Schedule') === -1);
 assert.ok(tools.groupsFor('cashier').length === 1);
 assert.strictEqual(tools.groupsFor('cashier')[0].name, 'Store / Cashier Tools');
-assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 4);
+assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 5);
+var opsIds = tools.cashierOpsTools().map(function (t) { return t.id; });
+assert.ok(opsIds.indexOf('store-close') >= 0);
+assert.ok(opsIds.indexOf('till-close') >= 0);
+assert.ok(opsIds.indexOf('cashier-audit') >= 0);
+assert.ok(opsIds.indexOf('product-issue') >= 0);
+assert.strictEqual(opsIds.indexOf('hours'), -1);
+assert.strictEqual(opsIds.indexOf('staff-schedule'), -1);
+assert.strictEqual(opsIds.indexOf('invoice-upload'), -1);
+assert.ok(tools.cashierOpsTools().every(function (t) { return t.group === 'cashier'; }));
 
 ['manager', 'admin'].forEach(function (role) {
   var list = ids(role);
@@ -68,6 +79,7 @@ assert.ok(cashierHrefs.indexOf('portal/#hours') >= 0);
 assert.ok(cashierHrefs.indexOf('my-schedule/') >= 0);
 assert.ok(cashierHrefs.indexOf('training/') >= 0);
 assert.ok(cashierHrefs.indexOf('documents/') >= 0);
+assert.ok(cashierHrefs.indexOf('cashier-ops/') >= 0);
 assert.ok(cashierHrefs.indexOf('manager-tools/schedule.html') === -1);
 assert.ok(cashierHrefs.indexOf('manager-tools/audit/review.html') === -1);
 assert.ok(cashierHrefs.indexOf('store-close/') === -1);
@@ -84,6 +96,7 @@ assert.ok(fs.existsSync(path.join(root, 'hub.html')));
 assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'training', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'documents', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'cashier-ops', 'index.html')));
 var sched = require('./my-schedule/schedule.js');
 var demoUser = { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae' };
 var demoShifts = sched.assignedShifts({
