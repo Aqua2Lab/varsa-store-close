@@ -208,6 +208,17 @@
   function applyBundle(bundle) {
     var today = state.demo ? '2026-12-02' : String((bundle && bundle.now) || todayISO()).slice(0, 10);
     state.shifts = assignedShifts(bundle, state.user, today);
+    try {
+      var ops = JSON.parse(localStorage.getItem('varsa.ops.v1') || 'null');
+      var live = ops && ops.shiftsLive ? ops.shiftsLive.filter(function (shift) {
+        return shift.name === state.user.name || shift.email === state.user.email;
+      }) : [];
+      if (live.length) {
+        state.shifts = live.map(function (shift) {
+          return { date: shift.date, store: shift.store, start: shift.start, end: shift.end, hours: '' };
+        });
+      }
+    } catch (e) {}
     state.loading = false;
     state.error = '';
     render();

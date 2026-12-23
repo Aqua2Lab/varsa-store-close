@@ -1,0 +1,208 @@
+/* Headless checks for the approved portal operations screens.
+   Run: node ops/ops.browser.test.js */
+'use strict';
+
+var assert = require('assert');
+var http = require('http');
+var fs = require('fs');
+var path = require('path');
+
+var root = path.join(__dirname, '..');
+var chrome = '/usr/bin/google-chrome';
+var playwrightPath = process.env.PLAYWRIGHT_CORE || '/tmp/pw/node_modules/playwright-core';
+var shots = '/opt/cursor/artifacts';
+
+function contentType(file) {
+  if (/\.html$/.test(file)) return 'text/html; charset=utf-8';
+  if (/\.js$/.test(file)) return 'text/javascript; charset=utf-8';
+  if (/\.css$/.test(file)) return 'text/css; charset=utf-8';
+  return 'application/octet-stream';
+}
+function startServer() {
+  var server = http.createServer(function (req, res) {
+    var url = (req.url || '/').split('?')[0];
+    var rel = decodeURIComponent(url);
+    if (rel.slice(-1) === '/') rel += 'index.html';
+    var file = path.normalize(path.join(root, rel));
+    if (file.indexOf(root) !== 0) { res.writeHead(403); res.end('no'); return; }
+    fs.readFile(file, function (err, buf) {
+      if (err) { res.writeHead(404); res.end('missing'); return; }
+      res.writeHead(200, { 'Content-Type': contentType(file), 'Cache-Control': 'no-store' });
+      res.end(buf);
+    });
+  });
+  return new Promise(function (resolve) { server.listen(0, '127.0.0.1', function () { resolve(server); }); });
+}
+function watch(page, errors) {
+  page.on('pageerror', function (err) { errors.push(String(err && err.message ? err.message : err)); });
+  page.on('console', function (msg) {
+    if (msg.type() !== 'error') return;
+    var loc = '';
+    try { loc = (msg.location() && msg.location().url) || ''; } catch (e) {}
+    errors.push(msg.text() + ' ' + loc);
+  });
+  page.on('response', function (res) {
+    if (res.status() === 404) errors.push('404 ' + res.url());
+  });
+}
+
+async function main() {
+  if (!fs.existsSync(playwrightPath)) throw new Error('playwright-core missing');
+  var playwright = require(playwrightPath);
+  var server = await startServer();
+  var origin = 'http://127.0.0.1:' + server.address().port;
+  var browser = await playwright.chromium.launch({ executablePath: chrome, headless: true, args: ['--no-sandbox'] });
+  var errors = [];
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  var page = await context.newPage();
+  watch(page, errors);
+  page.setDefaultTimeout(20000);
+
+  await page.goto(origin + '/?demo=1');
+  await page.evaluate(function () { localStorage.clear(); });
+  await page.reload();
+  await page.waitForSelector('[data-demo="cashier"]');
+  await page.click('[data-demo="cashier"]');
+  await page.waitForSelector('[data-tool="cashier-tools"]');
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.ok(await page.locator('#help').count() === 1);
+  await page.screenshot({ path: path.join(shots, 'ops-cashier-home-mobile.png'), fullPage: true });
+
+  await page.goto(origin + '/board/?demo=1');
+  await page.waitForSelector('#login-email, [data-tool="cashier-tools"], h1');
+  assert.ok((await page.url()).indexOf('/board/') === -1 || (await page.locator('#assign-shift').count()) === 0);
+
+  await page.goto(origin + '/cashier-ops/?demo=1');
+  await page.waitForSelector('[data-tool="shift-start"]');
+  var opsNames = await page.locator('.tool b').allTextContents();
+  assert.ok(opsNames.indexOf('Start of Shift') >= 0);
+  assert.ok(opsNames.indexOf('High-Value Sales ($30+)') >= 0);
+  assert.ok(opsNames.indexOf('Manager View') === -1);
+  await page.screenshot({ path: path.join(shots, 'ops-cashier-tools-mobile.png'), fullPage: true });
+
+  await page.click('[data-tool="shift-start"]');
+  await page.waitForSelector('[data-item="pump-paper"]');
+  assert.ok((await page.locator('body').textContent()).indexOf('Pump Receipt Paper Loaded') >= 0);
+  await page.screenshot({ path: path.join(shots, 'ops-start-shift-mobile.png'), fullPage: true });
+
+  await page.goto(origin + '/sales/?demo=1');
+  await page.waitForSelector('#sale-amount');
+  await page.fill('#sale-amount', '44.99');
+  await page.fill('#sale-receipt', '48291');
+  await page.fill('#sale-time', '10:14');
+  await page.fill('#sale-what', 'Bluetooth speaker');
+  await page.click('#save-sale');
+  await page.waitForSelector('.row');
+  assert.ok((await page.locator('body').textContent()).indexOf('48291') >= 0);
+
+  await page.goto(origin + '/orders/?demo=1');
+  await page.waitForSelector('#order-item');
+  await page.fill('#order-item', 'Hand Towel');
+  await page.click('#save-order');
+  await page.waitForSelector('[data-order]');
+
+  await page.goto(origin + '/tickets/?demo=1');
+  await page.waitForSelector('#ticket-text');
+  await page.click('[data-cat="Scheduling"]');
+  await page.fill('#ticket-text', 'Need Saturday morning off');
+  await page.click('#save-ticket');
+  await page.waitForSelector('[data-ticket]');
+
+  await page.goto(origin + '/?demo=1');
+  await page.click('#logout');
+  await page.click('[data-demo="manager"]');
+  await page.waitForSelector('[data-tool="manager-view"]');
+  await page.click('[data-tool="manager-view"]');
+  await page.waitForSelector('[data-manager-tool="Scheduling Board"]');
+  await page.screenshot({ path: path.join(shots, 'ops-manager-mobile.png'), fullPage: true });
+
+  await page.goto(origin + '/board/?demo=1');
+  await page.waitForSelector('#assign-shift');
+  await page.fill('#shift-name', 'Sabrina Williams');
+  await page.click('#assign-shift');
+  await page.waitForSelector('[data-shift]');
+  await page.fill('#shift-name', 'Tiffany Johnson');
+  await page.fill('#task-title', 'Restock 20oz Coke in cooler room');
+  await page.click('#assign-shift');
+  await page.waitForSelector('#overlap-notice:not([hidden])');
+  await page.click('[data-reason="Cooler Room"]');
+  await page.click('#assign-shift');
+  await page.waitForSelector('.badge');
+  assert.ok((await page.locator('#overlap-count').textContent()).indexOf('1 Overlap') >= 0);
+  assert.ok((await page.locator('body').textContent()).indexOf('Locked') >= 0);
+  await page.click('#publish');
+  await page.waitForSelector('[data-mode="live"][aria-pressed="true"]');
+  assert.strictEqual(await page.locator('#assign-shift').count(), 0);
+  await page.screenshot({ path: path.join(shots, 'ops-board-mobile.png'), fullPage: true });
+
+  await page.goto(origin + '/sales/?demo=1');
+  await page.waitForSelector('[data-verify]');
+  await page.click('[data-verify]');
+  await page.goto(origin + '/scorecard/?demo=1');
+  await page.waitForSelector('[data-score]');
+  assert.ok((await page.locator('body').textContent()).indexOf('pts') >= 0);
+  await page.screenshot({ path: path.join(shots, 'ops-scorecard-mobile.png'), fullPage: true });
+
+  await page.goto(origin + '/orders/?demo=1');
+  await page.waitForSelector('[data-advance]');
+  await page.click('[data-advance]');
+  assert.ok((await page.locator('body').textContent()).indexOf('Ordered') >= 0);
+
+  await page.goto(origin + '/checklists/?demo=1');
+  await page.waitForSelector('#add-item');
+  await page.fill('#new-item', 'Check cooler door seals');
+  await page.click('#add-item');
+  await page.waitForSelector('[data-edit]');
+  var titles = await page.locator('[data-title]').evaluateAll(function (nodes) { return nodes.map(function (n) { return n.value; }); });
+  assert.ok(titles.indexOf('Check cooler door seals') >= 0);
+
+  await page.goto(origin + '/pricing/?demo=1');
+  await page.waitForSelector('#save-price');
+  await page.fill('#price-barcode', '012000001291');
+  await page.fill('#price-item', 'Pepsi 20oz');
+  await page.fill('#price-old', '2.49');
+  await page.fill('#price-new', '2.69');
+  await page.click('#save-price');
+  await page.waitForSelector('[data-price]');
+
+  await page.goto(origin + '/tickets/?demo=1');
+  await page.waitForSelector('[data-resolve]');
+  await page.click('[data-progress]');
+  await page.click('[data-resolve]');
+  assert.ok((await page.locator('body').textContent()).indexOf('Resolved') >= 0);
+
+  await page.goto(origin + '/onboarding/?demo=1');
+  await page.waitForSelector('.card');
+  assert.ok((await page.locator('body').textContent()).indexOf('Onboarding') >= 0);
+
+  var desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  var dpage = await desk.newPage();
+  watch(dpage, errors);
+  await dpage.goto(origin + '/?demo=1');
+  await dpage.evaluate(function () {
+    localStorage.setItem('varsa.portal.session.v1', JSON.stringify({
+      demo: true, token: 'demo:danellj22@gmail.com', exp: Date.now() + 3600000,
+      user: { email: 'danellj22@gmail.com', name: 'Store Manager', role: 'manager', title: 'Store Manager' }
+    }));
+  });
+  await dpage.goto(origin + '/board/?demo=1');
+  await dpage.waitForSelector('#assign-shift');
+  await dpage.screenshot({ path: path.join(shots, 'ops-board-desktop.png'), fullPage: true });
+  await dpage.goto(origin + '/manager/?demo=1');
+  await dpage.waitForSelector('[data-store="Thomasville Outrun"]');
+  await dpage.screenshot({ path: path.join(shots, 'ops-manager-desktop.png'), fullPage: true });
+
+  await browser.close();
+  server.close();
+  var real = errors.filter(function (e) { return !/favicon|net::ERR|404 .*favicon/i.test(e); });
+  if (real.length) {
+    console.error(real.join('\n'));
+    throw new Error('browser errors');
+  }
+  console.log('ops/ops.browser.test.js ok');
+}
+
+main().catch(function (err) {
+  console.error(err);
+  process.exit(1);
+});

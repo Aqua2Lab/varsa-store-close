@@ -36,7 +36,8 @@
     if (href.indexOf('../portal/') === 0) {
       return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('../portal/', '../portal/?demo=1').replace('?demo=1#', '?demo=1#');
     }
-    return href;
+    if (href.indexOf('?') >= 0) return href + '&demo=1';
+    return href + '?demo=1';
   }
   function render() {
     var tools = catalog.cashierOpsTools();
@@ -46,7 +47,7 @@
     }).join('');
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Cashier Tools</p></div>' +
-      '<a class="back" id="back" href="' + h(homeHref()) + '">Back</a></header>' +
+      '<div><a class="back" id="help" href="' + h(state.demo ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> <a class="back" id="back" href="' + h(homeHref()) + '">Back</a></div></header>' +
       '<div class="wrap cashier-home"><h1 class="page-title">Cashier Tools</h1><div class="cards">' + cards + '</div></div>';
   }
 

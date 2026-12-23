@@ -1111,6 +1111,111 @@ function requireUser_(payload) {
   if (!user) return { ok: false, error: 'Sign in again.' };
   return user;
 }
+function canOpenManager_(user) {
+  return user && (user.role === 'manager' || user.role === 'admin');
+}
+function opsSheet_() {
+  var ss = ss_();
+  var sh = ss.getSheetByName('Portal_Ops');
+  if (!sh) {
+    sh = ss.insertSheet('Portal_Ops');
+    sh.getRange(1, 1, 1, 2).setValues([['Key', 'JSON']]);
+  }
+  return sh;
+}
+function readOps_() {
+  var sh = opsSheet_();
+  var raw = sh.getLastRow() >= 2 ? String(sh.getRange(2, 2).getValue() || '') : '';
+  if (!raw) return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], pins: {}, publishedAt: '' };
+  try { return JSON.parse(raw); } catch (e) { return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], pins: {}, publishedAt: '' }; }
+}
+function writeOps_(data) {
+  var sh = opsSheet_();
+  sh.getRange(2, 1, 1, 2).setValues([['ops', JSON.stringify(data)]]);
+}
+function publicOps_(user, data) {
+  if (canOpenManager_(user)) return data;
+  var mine = JSON.parse(JSON.stringify(data || {}));
+  mine.shiftsDraft = [];
+  mine.shiftsLive = (data.shiftsLive || []).filter(function (s) { return s.email === user.email || s.name === user.name; });
+  mine.sales = (data.sales || []).filter(function (s) { return s.cashier === user.name; });
+  mine.orders = (data.orders || []).filter(function (s) { return s.cashier === user.name; });
+  mine.tickets = (data.tickets || []).filter(function (s) { return s.email === user.email; });
+  mine.prices = data.prices || [];
+  mine.onboarding = (data.onboarding || []).filter(function (s) { return s.email === user.email; });
+  mine.pins = {};
+  return mine;
+}
+function opsLoad_(user) {
+  return { ok: true, data: publicOps_(user, readOps_()) };
+}
+function lockedShift_(data, shiftId) {
+  var list = (data.shiftsDraft || []).concat(data.shiftsLive || []);
+  for (var i = 0; i < list.length; i++) if (list[i].id === shiftId && list[i].assigned) return list[i];
+  return null;
+}
+function opsSave_(user, incoming) {
+  var current = readOps_();
+  if (canOpenManager_(user)) {
+    var next = incoming || current;
+    (next.shiftsDraft || []).forEach(function (shift) {
+      if (!shift.assigned) return;
+      var prev = lockedShift_(current, shift.id);
+      if (prev) shift.tasks = prev.tasks;
+      (shift.tasks || []).forEach(function (task) { task.locked = true; });
+    });
+    next.pins = current.pins || {};
+    writeOps_(next);
+    return { ok: true, data: next };
+  }
+  current.progress = current.progress || {};
+  Object.keys(incoming.progress || {}).forEach(function (key) {
+    if (key.indexOf(user.email) === 0) current.progress[key] = incoming.progress[key];
+  });
+  function mergeOwn(listName, pred) {
+    var kept = (current[listName] || []).filter(function (row) { return !pred(row); });
+    var mine = (incoming[listName] || []).filter(pred);
+    current[listName] = kept.concat(mine);
+  }
+  mergeOwn('sales', function (row) { return row.cashier === user.name; });
+  mergeOwn('orders', function (row) { return row.cashier === user.name; });
+  mergeOwn('tickets', function (row) { return row.email === user.email; });
+  mergeOwn('onboarding', function (row) { return row.email === user.email; });
+  writeOps_(current);
+  return { ok: true, data: publicOps_(user, current) };
+}
+function opsSetPin_(user, email, pin) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can set a cashier PIN.' };
+  var person = personByEmail_(email);
+  if (!person || person.role !== 'cashier') return { ok: false, error: 'Set PINs for active cashiers only.' };
+  if (!/^\d{4,8}$/.test(String(pin || ''))) return { ok: false, error: 'Use a PIN of 4 to 8 digits.' };
+  var data = readOps_();
+  data.pins = data.pins || {};
+  var salt = Utilities.getUuid();
+  data.pins[emailKey(email)] = { salt: salt, hash: sha256Hex_(passwordMaterial(salt, pin)), failed: 0, lockedUntil: '' };
+  writeOps_(data);
+  return { ok: true };
+}
+function loginPin_(email, pin) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  if (person.role === 'manager' || person.role === 'admin') return { ok: false, error: 'Managers and owners sign in with a password.' };
+  var data = readOps_();
+  data.pins = data.pins || {};
+  var row = data.pins[emailKey(email)];
+  if (!row) return { ok: false, error: 'No PIN is set yet. Sign in with your password, or ask a manager to set your PIN.' };
+  if (row.lockedUntil && new Date(row.lockedUntil).getTime() > Date.now()) return { ok: false, error: 'Too many tries. Wait a few minutes and try again.' };
+  if (!sameHex_(sha256Hex_(passwordMaterial(row.salt, pin)), row.hash)) {
+    row.failed = (row.failed || 0) + 1;
+    if (row.failed >= 5) row.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+    writeOps_(data);
+    return { ok: false, error: 'That PIN does not match. Try again.' };
+  }
+  row.failed = 0;
+  row.lockedUntil = '';
+  writeOps_(data);
+  return publicBundle_(person, issueToken_(person.email));
+}
 var PAY_STUBS_FOLDER_ID = '1pyDqCV6ZeJXVn-OyqU8AR32jAuImqyDe';
 var MAX_DOC_BYTES = 10 * 1024 * 1024;
 function docsFolderFromRow_(row, map) {
@@ -1280,11 +1385,15 @@ function handle_(action, payload) {
     if (action === 'lookup') return lookup_(payload.email);
     if (action === 'register') return withLock_(function () { return register_(payload.email, payload.password); });
     if (action === 'login') return withLock_(function () { return login_(payload.email, payload.password); });
+    if (action === 'loginPin') return withLock_(function () { return loginPin_(payload.email, payload.pin); });
     var user = requireUser_(payload);
     if (user && user.ok === false) return user;
     if (action === 'load') return publicBundle_(user, payload.token);
     if (action === 'listMyDocuments') return listMyDocuments_(user);
     if (action === 'downloadMyDocument') return downloadMyDocument_(user, payload.fileId);
+    if (action === 'opsLoad') return opsLoad_(user);
+    if (action === 'opsSave') return withLock_(function () { return opsSave_(user, payload.data || {}); });
+    if (action === 'opsSetPin') return withLock_(function () { return opsSetPin_(user, payload.email, payload.pin); });
     if (action === 'hours') {
       var email = user.role === 'cashier' ? user.email : '';
       return { ok: true, punches: hours_(payload.weekStart || mondayOf(nowLocal_().slice(0, 10)), email) };

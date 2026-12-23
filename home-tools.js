@@ -17,7 +17,14 @@
     { id: 'portal', name: 'Hours & Schedule', description: 'My Hours, pick shifts, and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
     { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier', enabled: false },
     { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: false },
-    { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, trash, washroom, and the first tasks.', href: 'cashier-tools/shift_checklist.html', group: 'cashier', enabled: false },
+    { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, outdoor, restroom, and equipment checks.', href: 'shift/?kind=start', group: 'cashier', enabled: false },
+    { id: 'shift-end', name: 'End of Shift', description: 'Till close, sweep, restock, and key handoff.', href: 'shift/?kind=end', group: 'cashier', enabled: false },
+    { id: 'high-value', name: 'High-Value Sales ($30+)', description: 'Log a sale above $30 with receipt number and register time.', href: 'sales/', group: 'cashier', enabled: false },
+    { id: 'scorecard', name: 'Monthly Scorecard', description: 'Your $30+ points, on-time audits, and order requests.', href: 'scorecard/', group: 'cashier', enabled: false },
+    { id: 'order-requests', name: 'Order Requests', description: 'Log low or missing items for Sunday ordering.', href: 'orders/', group: 'cashier', enabled: false },
+    { id: 'pricing-tools', name: 'Pricing Tools', description: 'Report items that will not scan and check price history.', href: 'pricing/', group: 'cashier', enabled: false },
+    { id: 'help-tickets', name: 'Help & Requests', description: 'Scheduling, HR, salary, equipment, and general requests.', href: 'tickets/', group: 'cashier', enabled: false },
+    { id: 'onboarding', name: 'Onboarding', description: 'Submit missing hiring forms and view submitted copies.', href: 'onboarding/', group: 'cashier', enabled: false },
     { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
     { id: 'cashier-tools', name: 'Cashier Tools', description: 'Store close, till close, audit, and other shift tools.', href: 'cashier-ops/', group: 'cashier', enabled: true },
     { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
@@ -29,6 +36,7 @@
   ];
 
   var MANAGER_TOOLS = [
+    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
     { id: 'manager-documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'manager' },
     { id: 'staff-schedule', name: 'Staff Schedule', description: 'Plan any week, month, or year, with the labor budget.', href: 'manager-tools/schedule.html', group: 'manager' },

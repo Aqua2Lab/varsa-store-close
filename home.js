@@ -206,8 +206,9 @@
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Thomasville Chevron and Thomasville Outrun</p></div></header>' +
       '<div class="wrap">' + demoBar() +
-      '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use the same work email and password as Hours and Schedule. Cashiers, managers, and owners all sign in here.</p>' +
+      '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Managers and owners use a work email and password. Cashiers can also sign in with a personal PIN.</p>' +
       fields + err + button + '</form>' +
+      '<form class="card" id="pin-form"><h2>Cashier PIN</h2><label for="pin-email">Work email</label><input id="pin-email" type="email" autocomplete="username"><label for="login-pin">PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="one-time-code"><button class="btn" id="pin-submit" type="submit">Sign in with PIN</button></form>' +
       '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
   }
   function matches(tool) {
@@ -224,6 +225,7 @@
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
     if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
+    if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     return href;
   }
   function toolCard(tool) {
@@ -231,8 +233,9 @@
     return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
   }
   function dashHeader(user) {
+    var help = catalog.isLeader(user.role) ? '' : '<a class="logout" id="help" href="' + (state.demo ? 'tickets/?demo=1' : 'tickets/') + '">? Help</a>';
     return '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>' +
-      '<button type="button" class="logout" id="logout">Sign out</button></header>';
+      '<div class="who">' + help + '<button type="button" class="logout" id="logout">Sign out</button></div></header>';
   }
   function renderCashierDash() {
     var tools = catalog.toolsFor('cashier');
@@ -377,13 +380,55 @@
     }
   }
 
+  function onPin(ev) {
+    var form = ev.target.closest('form');
+    if (!form || form.id !== 'pin-form') return;
+    ev.preventDefault();
+    var email = (document.getElementById('pin-email') || {}).value || '';
+    var pin = (document.getElementById('login-pin') || {}).value || '';
+    var lockKey = 'varsa.portal.pinlock.' + emailKey(email);
+    var lock = {};
+    try { lock = JSON.parse(localStorage.getItem(lockKey) || '{}'); } catch (e) { lock = {}; }
+    if (lock.until && Date.now() < lock.until) { state.login.error = 'Too many PIN attempts. Try again in a few minutes.'; render(); return; }
+    if (state.demo) {
+      var who = personByEmail(email);
+      if (!who || catalog.isLeader(who.role || portalRole(who)) || pin !== '2468') {
+        lock.failed = (lock.failed || 0) + 1;
+        if (lock.failed >= 5) lock.until = Date.now() + 15 * 60 * 1000;
+        try { localStorage.setItem(lockKey, JSON.stringify(lock)); } catch (e2) {}
+        state.login.error = 'That PIN does not match. Try again.';
+        render();
+        return;
+      }
+      try { localStorage.removeItem(lockKey); } catch (e3) {}
+      applyUser(who, 'demo:' + who.email);
+      render();
+      return;
+    }
+    postJson('loginPin', { email: email, pin: pin }).then(finishLogin);
+  }
+  function touchIdle() {
+    try { localStorage.setItem('varsa.portal.idle', String(Date.now())); } catch (e) {}
+  }
+  function idleExpired() {
+    try {
+      var last = Number(localStorage.getItem('varsa.portal.idle') || 0);
+      return last && Date.now() - last > 20 * 60 * 1000;
+    } catch (e) { return false; }
+  }
+
   document.getElementById('app').addEventListener('click', onClick);
   document.getElementById('app').addEventListener('submit', onSubmit);
+  document.getElementById('app').addEventListener('submit', onPin);
   document.getElementById('app').addEventListener('input', onInput);
+  document.addEventListener('click', touchIdle);
+  document.addEventListener('keydown', touchIdle);
 
   state.demo = qs('demo') === '1';
   if (state.demo) state.demoUsers = loadDemoUsers();
   var existing = loadSession();
+  if (existing && idleExpired()) { clearSession(); existing = null; }
+  touchIdle();
   if (existing && existing.token) {
     state.token = existing.token;
     if (state.demo) {
