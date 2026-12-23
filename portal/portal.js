@@ -1053,6 +1053,7 @@
     return FULL[d.getDay()] + ', ' + MON[d.getMonth()] + ' ' + d.getDate();
   }
   function scheduleUrl() { return (appConfig().SCHEDULE_URL) || '../manager-tools/schedule.html'; }
+  function homeUrl() { return state.demo ? '../?demo=1' : '../'; }
   function demoBar() {
     if (!state.demo) return '';
     var people = (state.db && state.db.people) || [];
@@ -1098,9 +1099,9 @@
     var nav = views.map(function (v) {
       return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (state.view === v.id ? 'true' : 'false') + '">' + h(v.label) + '</button>';
     }).join('');
-    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><button type="button" class="logout" id="logout">Log out</button></header>' +
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><button type="button" class="logout" id="logout">Log out</button></header>' +
       '<div class="wrap">' + demoBar() + '<nav class="nav" aria-label="Portal">' + nav + '</nav>' + flashHtml() + body +
-      '<p class="foot">Varsa Group · Chevron · OutRun</p></div>' + dialogHtml();
+      '<p class="foot"><a href="' + homeUrl() + '">Varsa Group home</a> · Thomasville Chevron · Thomasville Outrun</p></div>' + dialogHtml();
   }
   function weekNav() {
     var week = ensureWeek(state.weekStart);
@@ -1124,9 +1125,9 @@
       : '<button class="btn big" id="login-submit" type="submit">' + (step === 'register' ? 'Create password and sign in' : 'Sign in') + '</button>';
     if (step !== 'email') button += '<button class="btn secondary big" id="login-back" type="button">Use a different email</button>';
     var err = state.login.error ? '<div class="flash warn" role="alert">' + h(state.login.error) + '</div>' : '';
-    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Employee Portal</p></div></header><div class="wrap">' +
-      demoBar() + '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use your work email. Cashiers, managers, and owners all sign in here.</p>' + fields + err + button + '</form>' +
-      '<p class="foot">Varsa Group · Chevron · OutRun</p></div>';
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line">Employee Portal</p></div></header><div class="wrap">' +
+      demoBar() + '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use your work email. Cashiers, managers, and owners all sign in here. The same sign-in opens the Varsa Group home page.</p>' + fields + err + button + '</form>' +
+      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
   }
   function renderHours() {
     var week = state.hoursWeek || P.mondayOf(String(state.now).slice(0, 10));
