@@ -10,7 +10,7 @@
   var HIGH_VALUE_MIN = 30;
   var WEEKLY_CAP = 40;
   var STORE_HOURS = {
-    'Thomasville Chevron': { start: '05:00', end: '23:00', hours: 18, label: '5 AM – 11 PM' },
+    'Thomasville Chevron': { start: '06:00', end: '06:00', hours: 24, label: '6 AM – 6 AM' },
     'Thomasville Outrun': { start: '05:00', end: '00:00', hours: 19, label: '5 AM – midnight' }
   };
   var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -83,11 +83,22 @@
     if (end <= start) end += 1440;
     return { start: start, end: end, hours: (end - start) / 60, label: hours.label, open: hours.start, close: hours.end };
   }
-  function clipInterval(start, end, win) {
-    var a = start, b = end;
+  function windowInterval(start, end, win) {
+    var a = typeof start === 'number' ? start : toMin(start);
+    var b = typeof end === 'number' ? end : toMin(end);
+    if (a == null || b == null || !win) return null;
     if (b <= a) b += 1440;
-    var s = Math.max(a, win.start);
-    var e = Math.min(b, win.end);
+    if (win.end > 1440 && b <= win.start) {
+      a += 1440;
+      b += 1440;
+    }
+    return { start: a, end: b };
+  }
+  function clipInterval(start, end, win) {
+    var iv = windowInterval(start, end, win);
+    if (!iv) return null;
+    var s = Math.max(iv.start, win.start);
+    var e = Math.min(iv.end, win.end);
     return e > s ? [s, e] : null;
   }
   function mergeIntervals(list) {
@@ -106,9 +117,7 @@
     var covered = [];
     (shifts || []).forEach(function (s) {
       if (!s || s.store !== store || s.date !== date) return;
-      var a = toMin(s.start), b = toMin(s.end);
-      if (a == null || b == null) return;
-      var clipped = clipInterval(a, b, win);
+      var clipped = clipInterval(s.start, s.end, win);
       if (clipped) covered.push(clipped);
     });
     covered = mergeIntervals(covered);
@@ -121,11 +130,15 @@
     var filled = covered.reduce(function (sum, row) { return sum + (row[1] - row[0]); }, 0) / 60;
     return { window: win, covered: covered, gaps: gaps, filled: filled, unfilled: Math.max(0, win.hours - filled) };
   }
-  function remainingGap(gap, start, end) {
+  function remainingGap(gap, start, end, win) {
     if (!gap) return null;
-    var a = toMin(start), b = toMin(end);
-    if (a == null || b == null) return gap;
-    if (b <= a) b += 1440;
+    var window = win || {
+      start: gap.endMin > 1440 ? gap.endMin - 1440 : 0,
+      end: gap.endMin > 1440 ? gap.endMin : Math.max(gap.endMin, 1440)
+    };
+    var iv = windowInterval(start, end, window);
+    if (!iv) return gap;
+    var a = iv.start, b = iv.end;
     var leftover = [];
     if (a > gap.startMin) leftover.push({ start: gap.start, end: fromMin(Math.min(a, gap.endMin)), hours: (Math.min(a, gap.endMin) - gap.startMin) / 60 });
     if (b < gap.endMin) leftover.push({ start: fromMin(Math.max(b, gap.startMin)), end: gap.end, hours: (gap.endMin - Math.max(b, gap.startMin)) / 60 });
@@ -186,11 +199,11 @@
   }
   function overlaps(a, b) {
     if (!a || !b || a.store !== b.store || a.date !== b.date) return false;
-    var as = toMin(a.start), ae = toMin(a.end), bs = toMin(b.start), be = toMin(b.end);
-    if (as == null || ae == null || bs == null || be == null) return false;
-    if (ae <= as) ae += 1440;
-    if (be <= bs) be += 1440;
-    return as < be && bs < ae;
+    var win = storeWindow(a.store);
+    var ai = windowInterval(a.start, a.end, win);
+    var bi = windowInterval(b.start, b.end, win);
+    if (!ai || !bi) return false;
+    return ai.start < bi.end && bi.start < ai.end;
   }
   function overlapPairs(shifts) {
     var list = shifts || [], out = [], i, j;
@@ -410,6 +423,8 @@
     weekLabel: weekLabel,
     prettyDay: prettyDay,
     storeWindow: storeWindow,
+    windowInterval: windowInterval,
+    clipInterval: clipInterval,
     coverageGaps: coverageGaps,
     remainingGap: remainingGap,
     employeeWeekHours: employeeWeekHours,

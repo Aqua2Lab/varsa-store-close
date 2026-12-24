@@ -92,7 +92,9 @@ Managers open Daily Deposit from Manager View. Pick the store and business date,
 
 Managers open Scheduling Board from Manager View. The page shows the weekly store timeline, empty-gap blocks, store and 40-hour caps, and a cashier dropdown from Employee Master. Draft Mode, Live View, Publish to Live, and Discard Draft stay on that board.
 
-The cashier list uses `PortalApi.gs` action `opsEmployees`, which reads active people from the `EMPLOYEE DataBase` Employee Roster. After merging a change to `portal/PortalApi.gs`, paste that file into the existing portal Apps Script project and deploy a new version of the same web app. Until that version is live, the board can still fall back to the existing `load` people list.
+Thomasville Chevron uses a 6:00 AM–6:00 AM operating day (24 hours) with standard coverage 6:00 AM–2:00 PM, 2:00 PM–10:00 PM, and 10:00 PM–6:00 AM. Thomasville Outrun stays 5:00 AM–midnight (19 hours). Overnight shifts such as 10:00 PM–6:00 AM stay on that day’s timeline.
+
+The cashier list uses `PortalApi.gs` action `opsEmployees`, which reads active people from the `EMPLOYEE DataBase` Employee Roster. `Portal_Ops` JSON is stored in 40,000-character chunks (`ops_0`, `ops_1`, …) so a week of rosters can save past the 50,000-character cell limit. After merging a change to `portal/PortalApi.gs`, paste that file into the existing portal Apps Script project and deploy a new version of the same web app. Until that version is live, the board can still fall back to the existing `load` people list, and large `Portal_Ops` saves can still fail.
 
 ## Employee portal
 

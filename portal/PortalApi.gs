@@ -1152,15 +1152,48 @@ function opsSheet_() {
   }
   return sh;
 }
+var OPS_CHUNK_SIZE = 40000;
+function emptyOps_() {
+  return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' };
+}
+function opsChunks_(json) {
+  var text = String(json == null ? '' : json);
+  var chunks = [];
+  var i;
+  for (i = 0; i < text.length; i += OPS_CHUNK_SIZE) chunks.push(text.slice(i, i + OPS_CHUNK_SIZE));
+  if (!chunks.length) chunks.push('');
+  return chunks;
+}
+function opsRawFromRows_(rows) {
+  if (!rows || !rows.length) return '';
+  var key0 = String(rows[0][0] == null ? '' : rows[0][0]).trim();
+  if (key0 === 'ops') return String(rows[0][1] == null ? '' : rows[0][1]);
+  var chunks = [];
+  var i, key, match;
+  for (i = 0; i < rows.length; i++) {
+    key = String(rows[i][0] == null ? '' : rows[i][0]).trim();
+    match = /^ops_(\d+)$/.exec(key);
+    if (!match) continue;
+    chunks[Number(match[1])] = String(rows[i][1] == null ? '' : rows[i][1]);
+  }
+  if (!chunks.length) return '';
+  return chunks.join('');
+}
 function readOps_() {
   var sh = opsSheet_();
-  var raw = sh.getLastRow() >= 2 ? String(sh.getRange(2, 2).getValue() || '') : '';
-  if (!raw) return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' };
-  try { return JSON.parse(raw); } catch (e) { return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' }; }
+  var last = sh.getLastRow();
+  var raw = '';
+  if (last >= 2) raw = opsRawFromRows_(sh.getRange(2, 1, last - 1, 2).getValues());
+  if (!raw) return emptyOps_();
+  try { return JSON.parse(raw); } catch (e) { return emptyOps_(); }
 }
 function writeOps_(data) {
   var sh = opsSheet_();
-  sh.getRange(2, 1, 1, 2).setValues([['ops', JSON.stringify(data)]]);
+  var chunks = opsChunks_(JSON.stringify(data));
+  var rows = chunks.map(function (chunk, idx) { return ['ops_' + idx, chunk]; });
+  var last = sh.getLastRow();
+  sh.getRange(2, 1, rows.length, 2).setValues(rows);
+  if (last > rows.length + 1) sh.getRange(rows.length + 2, 1, last - rows.length - 1, 2).clearContent();
 }
 function publicOps_(user, data) {
   if (canOpenManager_(user)) return data;
