@@ -114,7 +114,60 @@ async function main() {
   await page.waitForSelector('[data-tool="manager-view"]');
   await page.click('[data-tool="manager-view"]');
   await page.waitForSelector('[data-manager-tool="Scheduling Board"]');
+  await page.waitForSelector('[data-manager-tool="Daily Deposit"]');
   await page.screenshot({ path: path.join(shots, 'ops-manager-mobile.png'), fullPage: true });
+
+  await page.goto(origin + '/deposit/?demo=1');
+  await page.waitForSelector('#shift-grid');
+  assert.ok((await page.locator('body').textContent()).indexOf('Count only the cash being dropped') >= 0);
+  await page.fill('#business-date', '2026-12-20');
+  await page.waitForSelector('#business-dow');
+  assert.ok((await page.locator('#business-dow').textContent()).indexOf('Sunday') >= 0);
+  var dropLabels = await page.locator('[data-shift-card="0"] label').allTextContents();
+  assert.ok(dropLabels[0].indexOf('Whose drop is it?') >= 0, dropLabels.join(' | '));
+  assert.ok(dropLabels.indexOf('Start Time') > dropLabels.indexOf('Whose drop is it?'));
+  assert.ok(dropLabels.indexOf('Deposit Bag #') > dropLabels.indexOf('End Time'));
+  await page.selectOption('[data-shift="0"][data-field="email"]', 'allisonwatkins2394@gmail.com');
+  await page.fill('[data-shift="0"][data-field="start"]', '23:30');
+  await page.fill('[data-shift="0"][data-field="end"]', '06:00');
+  await page.fill('[data-shift="0"][data-bill="50"]', '1');
+  await page.fill('[data-shift="0"][data-bill="20"]', '3');
+  await page.fill('[data-shift="0"][data-bill="10"]', '9');
+  await page.fill('[data-shift="0"][data-bill="1"]', '9');
+  await page.waitForFunction(function () {
+    return (document.querySelector('[data-shift-total="0"]') || {}).textContent.indexOf('$209.00') >= 0;
+  });
+  assert.ok((await page.locator('[data-shift-total="0"]').textContent()).indexOf('Drop Total') >= 0);
+  await page.click('#add-shift');
+  await page.waitForSelector('[data-shift-card="1"]');
+  await page.fill('[data-shift="1"][data-field="start"]', '06:00');
+  await page.fill('[data-shift="1"][data-field="end"]', '14:00');
+  await page.selectOption('[data-shift="1"][data-field="email"]', 'lissimone700@gmail.com');
+  await page.fill('[data-shift="1"][data-bill="100"]', '4');
+  await page.fill('#modisoft', '607.36');
+  await page.fill('#already-deposited', '209');
+  await page.fill('#carryover', '83');
+  await page.waitForFunction(function () {
+    return (document.getElementById('store-daily-total') || {}).textContent.indexOf('Store Daily Total') >= 0 &&
+      (document.getElementById('store-daily-total') || {}).textContent.indexOf('$609.00') >= 0;
+  });
+  assert.ok((await page.locator('#variance-value').textContent()).indexOf('$1.64') >= 0);
+  assert.ok((await page.locator('#bank-total').textContent()).indexOf('$483.00') >= 0);
+  await page.fill('#manager-name', 'Jonathan Cowan');
+  await page.fill('#manager-date', '2026-12-20');
+  await page.click('#save-deposit');
+  await page.waitForSelector('[data-load-date="2026-12-20"]');
+  await page.reload();
+  await page.waitForSelector('[data-load-date="2026-12-20"]');
+  await page.click('#daily-history tr[data-load-date="2026-12-20"] td:nth-child(2)');
+  await page.waitForSelector('[data-shift="0"][data-bill="20"]');
+  assert.strictEqual(await page.locator('[data-shift="0"][data-bill="20"]').inputValue(), '3');
+  await page.click('[data-store="Thomasville Outrun"]');
+  await page.waitForSelector('#shift-grid');
+  assert.ok((await page.locator('body').textContent()).indexOf('Ruby') >= 0);
+  await page.screenshot({ path: path.join(shots, 'ops-deposit-mobile.png'), fullPage: true });
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.waitForSelector('#shift-grid');
 
   await page.goto(origin + '/board/?demo=1');
   await page.waitForSelector('#week-grid');
@@ -211,8 +264,11 @@ async function main() {
   assert.ok((await dpage.locator('#shift-employee').textContent()).indexOf('Sabrina Williams') >= 0);
   await dpage.screenshot({ path: path.join(shots, 'ops-board-desktop.png'), fullPage: true });
   await dpage.goto(origin + '/manager/?demo=1');
-  await dpage.waitForSelector('[data-store="Thomasville Outrun"]');
+  await dpage.waitForSelector('[data-manager-tool="Daily Deposit"]');
   await dpage.screenshot({ path: path.join(shots, 'ops-manager-desktop.png'), fullPage: true });
+  await dpage.goto(origin + '/deposit/?demo=1');
+  await dpage.waitForSelector('#add-shift');
+  await dpage.screenshot({ path: path.join(shots, 'ops-deposit-desktop.png'), fullPage: true });
 
   await browser.close();
   server.close();

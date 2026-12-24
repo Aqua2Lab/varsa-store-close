@@ -348,6 +348,8 @@ assert.ok(gs.indexOf("action === 'listMyDocuments'") >= 0);
 assert.ok(gs.indexOf("action === 'downloadMyDocument'") >= 0);
 assert.ok(gs.indexOf("action === 'opsEmployees'") >= 0);
 assert.ok(gs.indexOf('function opsEmployees_') >= 0);
+assert.ok(gs.indexOf('deposits: []') >= 0);
+assert.ok(gs.indexOf('mine.deposits = []') >= 0);
 assert.strictEqual(/if \(saved\.week\.status === 'locked'\) shifts = syncSchedule_/.test(gs), false);
 assert.ok(gs.indexOf('syncDecision_') >= 0);
 var cfg = fs.readFileSync(path.join(__dirname, 'config.js'), 'utf8');

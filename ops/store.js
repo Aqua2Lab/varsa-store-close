@@ -17,6 +17,7 @@
       prices: [],
       tickets: [],
       onboarding: [],
+      deposits: [],
       publishedAt: ''
     };
   }
@@ -26,6 +27,7 @@
       if (raw) {
         var data = JSON.parse(raw);
         if (!data.shiftsDraft || !data.shiftsDraft.length) data.shiftsDraft = (data.shiftsLive || []).slice();
+        if (!Array.isArray(data.deposits)) data.deposits = [];
         return data;
       }
     } catch (e) {}
@@ -118,6 +120,15 @@
       });
     });
   }
+  function saveDeposit(data, record) {
+    var next = JSON.parse(JSON.stringify(record || {}));
+    next.savedAt = new Date().toISOString();
+    data.deposits = (data.deposits || []).filter(function (row) {
+      return !(row.store === next.store && row.date === next.date);
+    });
+    data.deposits.push(next);
+    return save(data);
+  }
   function updateTask(data, shiftId, taskId, patch) {
     var shift = (data.shiftsDraft || []).filter(function (s) { return s.id === shiftId; })[0];
     if (!shift || !rules.canEditSpecialTask(shift)) return { ok: false, error: 'This special task is locked because the shift is assigned.' };
@@ -129,7 +140,7 @@
     return { ok: true, shift: shift };
   }
 
-  var API = { KEY: KEY, blank: blank, load: load, save: save, pull: pull, uid: uid, publish: publish, discard: discard, assignShift: assignShift, removeShift: removeShift, updateTask: updateTask, loadEmployees: loadEmployees, normalizeEmployee: normalizeEmployee };
+  var API = { KEY: KEY, blank: blank, load: load, save: save, pull: pull, uid: uid, publish: publish, discard: discard, assignShift: assignShift, removeShift: removeShift, updateTask: updateTask, loadEmployees: loadEmployees, normalizeEmployee: normalizeEmployee, saveDeposit: saveDeposit };
   root.VARSA_OPS_STORE = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));

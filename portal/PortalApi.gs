@@ -1155,8 +1155,8 @@ function opsSheet_() {
 function readOps_() {
   var sh = opsSheet_();
   var raw = sh.getLastRow() >= 2 ? String(sh.getRange(2, 2).getValue() || '') : '';
-  if (!raw) return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], pins: {}, publishedAt: '' };
-  try { return JSON.parse(raw); } catch (e) { return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], pins: {}, publishedAt: '' }; }
+  if (!raw) return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' };
+  try { return JSON.parse(raw); } catch (e) { return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' }; }
 }
 function writeOps_(data) {
   var sh = opsSheet_();
@@ -1172,6 +1172,7 @@ function publicOps_(user, data) {
   mine.tickets = (data.tickets || []).filter(function (s) { return s.email === user.email; });
   mine.prices = data.prices || [];
   mine.onboarding = (data.onboarding || []).filter(function (s) { return s.email === user.email; });
+  mine.deposits = [];
   mine.pins = {};
   return mine;
 }

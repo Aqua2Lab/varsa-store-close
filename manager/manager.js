@@ -4,6 +4,7 @@
   if (!session) return;
   var cards = [
     ['Scheduling Board', 'Weekly timeline, empty gaps, hours caps, and overlap flags.', '../board/'],
+    ['Daily Deposit', 'Cashier drops, denominations, Modisoft variance, and bank deposit.', '../deposit/'],
     ['Sales Validation', 'Verify $30+ sales by receipt and register time.', '../sales/'],
     ['Monthly Scorecard', '$30+ points, on-time audits, and order requests.', '../scorecard/'],
     ['Order Requests', 'Sunday ordering queue by store.', '../orders/'],

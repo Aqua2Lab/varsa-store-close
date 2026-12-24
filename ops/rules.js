@@ -241,6 +241,155 @@
     return role === 'manager' || role === 'admin';
   }
 
+  var DEPOSIT_BILLS = [
+    { id: '100', label: '$100', value: 100 },
+    { id: '50', label: '$50', value: 50 },
+    { id: '20', label: '$20', value: 20 },
+    { id: '10', label: '$10', value: 10 },
+    { id: '5', label: '$5', value: 5 },
+    { id: '1', label: '$1', value: 1 }
+  ];
+  var DEPOSIT_STORE_META = {
+    'Thomasville Chevron': {
+      pos: 'Passport',
+      note: 'Add each shift that was actually worked. The Chevron business day starts with the overnight shift from the night before.'
+    },
+    'Thomasville Outrun': {
+      pos: 'Ruby',
+      note: 'Add each shift that was actually worked. A shift that finishes at midnight still uses this business date.'
+    }
+  };
+  var DOW_FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  function money(n) {
+    var v = Math.round((Number(n) || 0) * 100) / 100;
+    return v.toFixed(2);
+  }
+  function intCount(v) {
+    var n = parseInt(v, 10);
+    return isFinite(n) && n > 0 ? n : 0;
+  }
+  function weekdayName(iso) {
+    return DOW_FULL[parseISO(iso).getDay()] || '';
+  }
+  function depositStoreMeta(store) {
+    return DEPOSIT_STORE_META[store] || DEPOSIT_STORE_META['Thomasville Chevron'];
+  }
+  function shiftTimeLabel(shift) {
+    var start = shift && shift.start ? fmtTime(shift.start) : '';
+    var end = shift && shift.end ? fmtTime(shift.end) : '';
+    if (start && end) return start + ' – ' + end;
+    return start || end || 'Shift';
+  }
+  function blankDepositShift(shift) {
+    shift = shift || {};
+    return {
+      id: shift.id || '',
+      start: shift.start || '',
+      end: shift.end || '',
+      cashier: '',
+      email: '',
+      customName: '',
+      counts: { '100': 0, '50': 0, '20': 0, '10': 0, '5': 0, '1': 0 },
+      coins: 0,
+      checkCount: 0,
+      checkAmount: 0,
+      bag: '',
+      note: ''
+    };
+  }
+  function blankDeposit(store, date) {
+    return {
+      id: store + '|' + date,
+      store: store,
+      date: date,
+      shifts: [blankDepositShift({ id: 'shift-1' })],
+      modisoft: '',
+      carryover: '',
+      alreadyDeposited: '',
+      managerName: '',
+      managerDate: '',
+      verifierName: '',
+      verifierDate: '',
+      notes: '',
+      savedAt: ''
+    };
+  }
+  function shiftCashierName(shift) {
+    return String((shift && (shift.customName || shift.cashier)) || '').trim();
+  }
+  function shiftFilled(shift) {
+    if (!shift) return false;
+    if (shiftCashierName(shift) || String(shift.bag || '').trim() || String(shift.note || '').trim()) return true;
+    if (String(shift.start || '').trim() || String(shift.end || '').trim()) return true;
+    if (Number(shift.coins) || Number(shift.checkCount) || Number(shift.checkAmount)) return true;
+    return DEPOSIT_BILLS.some(function (bill) { return intCount(shift.counts && shift.counts[bill.id]); });
+  }
+  function billAmount(count, value) {
+    return intCount(count) * Number(value || 0);
+  }
+  function shiftDepositTotals(shift) {
+    var count = 0, amount = 0, bills = {};
+    DEPOSIT_BILLS.forEach(function (bill) {
+      var c = intCount(shift && shift.counts && shift.counts[bill.id]);
+      var a = c * bill.value;
+      bills[bill.id] = { count: c, amount: a };
+      count += c;
+      amount += a;
+    });
+    var coins = Math.round((Number(shift && shift.coins) || 0) * 100) / 100;
+    var checkCount = intCount(shift && shift.checkCount);
+    var checkAmount = Math.round((Number(shift && shift.checkAmount) || 0) * 100) / 100;
+    count += checkCount;
+    amount += coins + checkAmount;
+    return { count: count, amount: Math.round(amount * 100) / 100, bills: bills, coins: coins, checkCount: checkCount, checkAmount: checkAmount };
+  }
+  function dayDepositTotals(record) {
+    var shifts = (record && record.shifts) || [];
+    var count = 0, amount = 0, coins = 0, checkCount = 0, checkAmount = 0;
+    var bills = {};
+    DEPOSIT_BILLS.forEach(function (bill) { bills[bill.id] = { count: 0, amount: 0 }; });
+    shifts.forEach(function (shift) {
+      if (!shiftFilled(shift)) return;
+      var tot = shiftDepositTotals(shift);
+      count += tot.count;
+      amount += tot.amount;
+      coins += tot.coins;
+      checkCount += tot.checkCount;
+      checkAmount += tot.checkAmount;
+      DEPOSIT_BILLS.forEach(function (bill) {
+        bills[bill.id].count += tot.bills[bill.id].count;
+        bills[bill.id].amount += tot.bills[bill.id].amount;
+      });
+    });
+    amount = Math.round(amount * 100) / 100;
+    var modisoft = record && record.modisoft !== '' && record.modisoft != null ? Number(record.modisoft) : null;
+    var carryover = Number(record && record.carryover) || 0;
+    var already = Number(record && record.alreadyDeposited) || 0;
+    var variance = modisoft == null || !isFinite(modisoft) ? null : Math.round((amount - modisoft) * 100) / 100;
+    var bank = Math.round((amount - already + carryover) * 100) / 100;
+    var signed = !!(record && String(record.managerName || '').trim() && String(record.managerDate || '').trim());
+    return {
+      count: count,
+      amount: amount,
+      bills: bills,
+      coins: Math.round(coins * 100) / 100,
+      checkCount: checkCount,
+      checkAmount: Math.round(checkAmount * 100) / 100,
+      variance: variance,
+      bank: bank,
+      signed: signed
+    };
+  }
+  function findDeposit(list, store, date) {
+    return (list || []).filter(function (row) { return row && row.store === store && row.date === date; })[0] || null;
+  }
+  function depositHistory(list, store) {
+    return (list || []).filter(function (row) { return row && (!store || row.store === store); }).slice().sort(function (a, b) {
+      return a.date < b.date ? 1 : a.date > b.date ? -1 : 0;
+    });
+  }
+
   var API = {
     STORES: STORES,
     OVERLAP_REASONS: OVERLAP_REASONS,
@@ -279,7 +428,22 @@
     validateSale: validateSale,
     scorecardRow: scorecardRow,
     nextOrderStatus: nextOrderStatus,
-    canOpenManager: canOpenManager
+    canOpenManager: canOpenManager,
+    DEPOSIT_BILLS: DEPOSIT_BILLS,
+    DEPOSIT_STORE_META: DEPOSIT_STORE_META,
+    money: money,
+    weekdayName: weekdayName,
+    depositStoreMeta: depositStoreMeta,
+    shiftTimeLabel: shiftTimeLabel,
+    blankDeposit: blankDeposit,
+    blankDepositShift: blankDepositShift,
+    shiftCashierName: shiftCashierName,
+    shiftFilled: shiftFilled,
+    billAmount: billAmount,
+    shiftDepositTotals: shiftDepositTotals,
+    dayDepositTotals: dayDepositTotals,
+    findDeposit: findDeposit,
+    depositHistory: depositHistory
   };
   root.VARSA_OPS_RULES = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
