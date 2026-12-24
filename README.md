@@ -18,16 +18,17 @@ The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
 - **Cashier:** My Hours, My Schedule, Training, Pay Stubs & Documents, and Cashier Tools, with the header and Sign out. Cashier Tools opens `/cashier-ops/` with Nightly Store Close, Till Close, Cashier Audit, and the other cashier store tools. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The individual store tools stay off the cashier home screen (`enabled: false`) and are listed on the Cashier Tools page. Manager-only tools are not shown.
-- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, and Pay Stubs & Documents, plus a Store / Cashier Tools tab with every store tool.
+- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos, My Hours, My Schedule, and Pay Stubs & Documents. No cashier register, POS, or deposit tools. These employees can sign in with a password or a manager-set PIN.
+- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, Pay Stubs & Documents, and Store Support Logs in Manager View, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 
-Pay Stubs & Documents needs a new `PortalApi.gs` deployment after merge. Until that version is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work.
+Pay Stubs & Documents and Store Support & Stocking need a new `PortalApi.gs` deployment after merge. Until that version is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work. Checklist photos are saved to Drive and report metadata is stored on `Support_Checklists`, not in the `Portal_Ops` cell.
 
 This is a static GitHub Pages site. The dashboard hides tools by role. A person who already knows a page address can still open that file. Tool pages that already ask for their own PIN still do.
 
-Add `?demo=1` to try cashier, store manager, and owner screens without the live sheet. Demo password: `portal-demo`.
+Add `?demo=1` to try cashier, Store Support & Stocking (Calvin Rich), store manager, and owner screens without the live sheet. Demo password: `portal-demo`. Demo PIN: `2468`.
 
-Checks: `node home.test.js` and `node home.browser.test.js`.
+Checks: `node home.test.js`, `node home.browser.test.js`, `node support/support.test.js`, and `node support/support.browser.test.js`.
 
 ## Nightly Store Close
 
@@ -100,7 +101,7 @@ The cashier list uses `PortalApi.gs` action `opsEmployees`, which reads active p
 
 Hours, self-scheduling, and approvals stay in `portal/`. The landing page at `/` uses that same login. Add `?demo=1` to try every role without the live sheet.
 
-Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
+Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. After merging Store Support & Stocking, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access so checklist photos can be saved. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
 
 ## Pay Stubs & Documents
 

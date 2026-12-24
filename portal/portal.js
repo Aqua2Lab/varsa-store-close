@@ -9,6 +9,8 @@
   var STORES = ['Thomasville Chevron', 'Thomasville OutRun'];
   var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
   var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+  var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
+  var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
   var MAX_DAY_HOURS = 8;
   var MAX_WEEK_HOURS = 40;
   var MIN_REST_HOURS = 8;
@@ -37,6 +39,7 @@
   };
   var PERMS = {
     cashier: { 'hours.self': 1, pick: 1, 'schedule.self': 1 },
+    support: { 'hours.self': 1, 'schedule.self': 1 },
     manager: { 'hours.self': 1, pick: 1, 'schedule.self': 1, 'hours.team': 1, 'review.propose': 1, 'review.remove': 1, 'link.schedule': 1 },
     admin: { 'hours.self': 1, pick: 1, 'schedule.self': 1, 'hours.team': 1, 'review.propose': 1, 'review.remove': 1, 'link.schedule': 1, 'week.edit': 1, approve: 1, promote: 1, lock: 1, departments: 1 }
   };
@@ -119,21 +122,34 @@
     return m ? m[1] + 'T' + m[2] : '';
   }
   function emailKey(v) { return String(v || '').trim().toLowerCase(); }
+  function isSupportTitle(role) {
+    var s = String(role == null ? '' : role).trim().toLowerCase();
+    if (!s) return false;
+    if (s === 'support' || s === 'store support & stocking' || s === 'store support and stocking') return true;
+    var i;
+    for (i = 0; i < SUPPORT_KEYS.length; i++) if (s.indexOf(SUPPORT_KEYS[i]) !== -1) return true;
+    return false;
+  }
   function canonicalRole(role) {
     var s = String(role == null ? '' : role).trim().toLowerCase();
     if (!s) return '';
     var i;
     for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
     if (s === 'cashier') return 'cashier';
+    if (isSupportTitle(s)) return 'support';
     return '';
   }
   function portalRole(person) {
     var email = emailKey(person && person.email);
     var admins = adminEmails();
     if (admins.indexOf(email) !== -1) return 'admin';
-    if (canonicalRole(person && (person.title || person.role)) === 'manager') return 'manager';
+    var mapped = canonicalRole(person && (person.title || person.role));
+    if (mapped === 'manager') return 'manager';
+    if (mapped === 'support' || (person && person.role === 'support')) return 'support';
     return 'cashier';
   }
+  function hourlyRole(role) { return role === 'cashier' || role === 'support'; }
+  function ownHoursOnly(user) { return !!(user && hourlyRole(user.role)); }
   function adminEmails() {
     var cfg = appConfig();
     return (cfg.ADMIN_EMAILS || ADMIN_EMAILS).map(emailKey);
@@ -188,10 +204,10 @@
     var mine = (held || []).filter(function (s) { return s && s.id !== shift.id; });
     var day = iv.hours + sumDayHours(mine, shift.date);
     var week = iv.hours + sumWeekHours(mine, mondayOf(shift.date));
-    if (role === 'cashier' && day > MAX_DAY_HOURS + 1e-9) {
+    if (hourlyRole(role) && day > MAX_DAY_HOURS + 1e-9) {
       violations.push({ code: 'day_cap', message: 'Max 8 hours/day. ' + prettyDate(shift.date) + ' would be ' + fmtH(day) + ' hours across Thomasville Chevron and Thomasville OutRun. The limit is 8.' });
     }
-    if (role === 'cashier' && week > MAX_WEEK_HOURS + 1e-9) {
+    if (hourlyRole(role) && week > MAX_WEEK_HOURS + 1e-9) {
       violations.push({ code: 'week_cap', message: 'Max 40 hours/week. This week would be ' + fmtH(week) + ' hours across both stores. The limit is 40.' });
     }
     mine.forEach(function (otherShift) {
@@ -206,8 +222,10 @@
         }
       }
     });
-    if (shift.managerOnly && role === 'cashier') {
-      violations.push({ code: 'manager_only', message: 'Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by a cashier.' });
+    if (shift.managerOnly && hourlyRole(role)) {
+      violations.push({ code: 'manager_only', message: role === 'support'
+        ? ('Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by Store Support & Stocking.')
+        : ('Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by a cashier.') });
     } else if (shift.cashierEligible === false && role === 'cashier') {
       violations.push({ code: 'not_eligible', message: 'Cashiers are not eligible for ' + (shift.name || 'this shift') + ' at ' + shift.store + '.' });
     }
@@ -654,6 +672,7 @@
       { empId: 'EMP-1010', name: 'Latrice Boykin', email: 'triceboykin85@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1011', name: 'Freeda Woods', email: 'fredawoods992@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier', department: 'Customer Service' },
+      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking', department: 'Operations' },
       { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader', department: 'Operations' },
       { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager', department: 'Operations' }
     ].map(function (p) {
@@ -726,7 +745,9 @@
       punch('mccalln8@gmail.com', 'Nicole McCall', '2026-11-29', chev, '10:00 PM', '6:00 AM next day', 8, 'OK - overnight'),
       punch('danellj22@gmail.com', 'Jonathan Cowan', '2026-12-01', out, '5:00 PM', '7:00 PM', 2, 'OK'),
       punch('varun.shah@gmail.com', 'Varun Shah', '2026-12-01', chev, '9:00 AM', '3:30 PM', 6.5, 'OK'),
-      punch('porshia_robinson10@yahoo.com', 'Porshia Robinson', '2026-12-02', chev, '2:00 PM', '', '', 'Missing logout')
+      punch('porshia_robinson10@yahoo.com', 'Porshia Robinson', '2026-12-02', chev, '2:00 PM', '', '', 'Missing logout'),
+      punch('rich.x0423@gmail.com', 'Calvin Rich', '2026-12-01', chev, '8:02 AM', '2:04 PM', 6.03, 'OK'),
+      punch('rich.x0423@gmail.com', 'Calvin Rich', '2026-12-02', out, '7:58 AM', '2:01 PM', 6.05, 'OK')
     ];
     db.published[past.weekStart] = weekShiftsForSync(past, []);
     db.published[current.weekStart] = weekShiftsForSync(current, db.requests);
@@ -738,7 +759,7 @@
     MAX_DAY_HOURS: MAX_DAY_HOURS, MAX_WEEK_HOURS: MAX_WEEK_HOURS, MIN_REST_HOURS: MIN_REST_HOURS,
     FIRST_WEEK: FIRST_WEEK, DEMO_NOW: DEMO_NOW, DEMO_SALT: DEMO_SALT, DEMO_PASSWORD: DEMO_PASSWORD,
     DEMO_PASSWORD_HASH: DEMO_PASSWORD_HASH, HOURS_BANNER: HOURS_BANNER, STATUS_LABEL: STATUS_LABEL,
-    canonicalRole: canonicalRole, portalRole: portalRole, can: can, passwordMaterial: passwordMaterial,
+    canonicalRole: canonicalRole, portalRole: portalRole, isSupportTitle: isSupportTitle, hourlyRole: hourlyRole, ownHoursOnly: ownHoursOnly, can: can, passwordMaterial: passwordMaterial,
     mondayOf: mondayOf, addDays: addDays, toISO: toISO, parseISO: parseISO, rangeDays: rangeDays,
     toMin: toMin, normTime: normTime, minutesBetween: minutesBetween, shiftHours: shiftHours,
     intervalOf: intervalOf, shiftLabel: shiftLabel, fmtH: fmtH, fmtTime: fmtTime, prettyDate: prettyDate,
@@ -907,7 +928,7 @@
       return { ok: true, found: true, hasPassword: !!userByEmail(db, person.email), name: person.name };
     }
     if (action === 'hours') {
-      var list = P.punchesForWeek(db.punches, payload.weekStart || state.hoursWeek, state.user && state.user.role === 'cashier' ? state.user.email : '');
+      var list = P.punchesForWeek(db.punches, payload.weekStart || state.hoursWeek, state.user && P.ownHoursOnly(state.user) ? state.user.email : '');
       return { ok: true, punches: list };
     }
     if (action === 'submit') {
@@ -980,6 +1001,7 @@
   function defaultView(role) {
     if (role === 'admin') return 'approve';
     if (role === 'manager') return 'team';
+    if (role === 'support') return 'hours';
     return 'pick';
   }
   function signIn(person) {
@@ -1008,6 +1030,12 @@
         { id: 'hours', label: 'My Hours' }
       ];
     }
+    if (role === 'support') {
+      return [
+        { id: 'schedule', label: 'My Schedule' },
+        { id: 'hours', label: 'My Hours' }
+      ];
+    }
     if (role === 'manager') {
       return [
         { id: 'team', label: 'Team Hours' },
@@ -1027,7 +1055,7 @@
     for (i = 0; i < views.length; i++) if (views[i].id === view) return true;
     return false;
   }
-  function roleName(role) { return role === 'admin' ? 'Admin' : role === 'manager' ? 'Manager' : 'Cashier'; }
+  function roleName(role) { return role === 'admin' ? 'Admin' : role === 'manager' ? 'Manager' : role === 'support' ? 'Store Support & Stocking' : 'Cashier'; }
   function storeShort(store) {
     var s = String(store || '');
     if (s.indexOf('OutRun') >= 0) return 'OutRun';
@@ -1063,6 +1091,7 @@
     }).join('');
     return '<div class="demo"><p><b>Demo.</b> Wed Dec 2, 2026, 3:00 PM. Password portal-demo.</p>' +
       '<div class="who"><button type="button" class="btn secondary" data-demo-role="cashier">Cashier</button>' +
+      '<button type="button" class="btn secondary" data-demo-role="support">Store Support & Stocking</button>' +
       '<button type="button" class="btn secondary" data-demo-role="manager">Store Manager</button>' +
       '<button type="button" class="btn secondary" data-demo-role="admin">Admin</button>' +
       '<select id="demo-person" aria-label="Demo employee">' + opts + '</select></div></div>';
@@ -1126,7 +1155,7 @@
     if (step !== 'email') button += '<button class="btn secondary big" id="login-back" type="button">Use a different email</button>';
     var err = state.login.error ? '<div class="flash warn" role="alert">' + h(state.login.error) + '</div>' : '';
     document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line">Employee Portal</p></div></header><div class="wrap">' +
-      demoBar() + '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use your work email. Cashiers, managers, and owners all sign in here. The same sign-in opens the Varsa Group home page.</p>' + fields + err + button + '</form>' +
+      demoBar() + '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use your work email. Cashiers, Store Support & Stocking staff, managers, and owners all sign in here. The same sign-in opens the Varsa Group home page.</p>' + fields + err + button + '</form>' +
       '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
   }
   function renderHours() {
@@ -1386,7 +1415,7 @@
     if (t.id === 'cancel-dialog') { state.dialog = ''; render(); return; }
     var roleBtn = t.getAttribute('data-demo-role');
     if (roleBtn) {
-      var email = roleBtn === 'admin' ? 'varun.shah@gmail.com' : roleBtn === 'manager' ? 'danellj22@gmail.com' : 'miraclemcrae001@gmail.com';
+      var email = roleBtn === 'admin' ? 'varun.shah@gmail.com' : roleBtn === 'manager' ? 'danellj22@gmail.com' : roleBtn === 'support' ? 'rich.x0423@gmail.com' : 'miraclemcrae001@gmail.com';
       var person = personByEmail(state.db, email);
       if (person) signIn(person);
       return;

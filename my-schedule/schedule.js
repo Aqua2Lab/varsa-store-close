@@ -140,6 +140,12 @@
         { date: '2026-12-08', store: chev, shift_name: '6 AM-2 PM', start: '06:00', end: '14:00', employee: name }
       ];
     }
+    if (emailKey(email) === 'rich.x0423@gmail.com') {
+      published['2026-12-07'] = [
+        { date: '2026-12-07', store: chev, shift_name: '8 AM-2 PM', start: '08:00', end: '14:00', employee: name },
+        { date: '2026-12-09', store: 'Thomasville Outrun', shift_name: '8 AM-2 PM', start: '08:00', end: '14:00', employee: name }
+      ];
+    }
     return { weeks: weeks, requests: requests, published: published, now: '2026-12-02T15:00' };
   }
 

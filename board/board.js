@@ -47,14 +47,22 @@
       { empId: 'EMP-1009', name: 'Nicole Anderson', email: 'niccoleanderson@myyahoo.com', title: 'Cashier', role: 'cashier', status: 'Active' },
       { empId: 'EMP-1010', name: 'Latrice Boykin', email: 'triceboykin85@gmail.com', title: 'Cashier', role: 'cashier', status: 'Active' },
       { empId: 'EMP-1011', name: 'Freeda Woods', email: 'fredawoods992@gmail.com', title: 'Cashier', role: 'cashier', status: 'Active' },
-      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier', role: 'cashier', status: 'Active' }
+      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier', role: 'cashier', status: 'Active' },
+      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking', role: 'support', status: 'Active' }
     ];
   }
   function cashiers() {
     return (employees || []).filter(function (p) {
       var role = String(p.role || p.title || '').toLowerCase();
-      return p.status !== 'Inactive' && (role === 'cashier' || role.indexOf('cashier') >= 0 || role === 'manager');
+      return p.status !== 'Inactive' && (role === 'cashier' || role.indexOf('cashier') >= 0 || role === 'manager' || role === 'support' || role.indexOf('support') >= 0 || role.indexOf('stocking') >= 0 || role.indexOf('maintenance') >= 0 || role.indexOf('utility') >= 0);
     });
+  }
+  function roleLabel(person) {
+    if (person && person.roleLabel) return person.roleLabel;
+    var role = String((person && (person.role || person.title)) || '').toLowerCase();
+    if (role === 'support' || role.indexOf('support') >= 0 || role.indexOf('stocking') >= 0 || role.indexOf('maintenance') >= 0 || role.indexOf('utility') >= 0) return 'Store Support & Stocking';
+    if (role === 'manager' || role.indexOf('manager') >= 0) return 'Store Manager';
+    return 'Cashier';
   }
   function personByEmail(email) {
     return cashiers().filter(function (p) { return p.email === email; })[0] || null;
@@ -94,7 +102,7 @@
       '<p class="' + (overStore ? 'amber' : 'ok') + '" id="store-cap-value">' + rules.fmtHours(scheduled) + ' / ' + rules.fmtHours(cap) + ' hrs scheduled</p>' +
       '<p class="muted">' + ui.h(storeName) + ' · ' + ui.h(rules.storeWindow(storeName).label) + '</p></section>' +
       '<section class="cap-card" id="employee-caps"><h2>Per-Employee Weekly Hours vs 40h Cap</h2>' +
-      '<table class="hours-table"><thead><tr><th>Cashier</th><th>This week</th></tr></thead><tbody>' +
+      '<table class="hours-table"><thead><tr><th>Employee</th><th>This week</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="2" class="muted">Employee Master list is loading.</td></tr>') +
       '</tbody></table></section></div>';
   }
@@ -133,7 +141,7 @@
   }
   function optionLabel(person, exceptId) {
     var hrs = rules.employeeWeekHours(allWeekShifts(), person, weekStart, exceptId);
-    return person.name + ' — ' + rules.fmtHours(hrs) + 'h / ' + rules.WEEKLY_CAP + 'h';
+    return person.name + ' · ' + roleLabel(person) + ' — ' + rules.fmtHours(hrs) + 'h / ' + rules.WEEKLY_CAP + 'h';
   }
   function modalHtml() {
     if (!modal) return '';
@@ -152,7 +160,7 @@
     return '<div class="modal-back" id="shift-modal"><div class="modal" role="dialog" aria-labelledby="modal-title">' +
       '<h2 id="modal-title">' + (editing ? 'Edit Shift' : modal.kind === 'overlap' ? 'Add Overlapping Cashier' : 'Fill Empty Gap') + '</h2>' +
       '<p class="muted">' + ui.h(storeName) + ' · Pre-filled from the tapped block</p>' +
-      '<label for="emp-search">Find cashier</label><input id="emp-search" value="' + ui.h(modal.search || '') + '" placeholder="Search Employee Master">' +
+      '<label for="emp-search">Find employee</label><input id="emp-search" value="' + ui.h(modal.search || '') + '" placeholder="Search Employee Master">' +
       '<label for="shift-employee">Employee Name</label><select id="shift-employee"><option value="">Select / Type</option>' + options + '</select>' +
       '<div class="grid two"><div><label for="shift-date">Start Date</label><input id="shift-date" type="date" value="' + ui.h(modal.date) + '"></div>' +
       '<div><label for="shift-end-date">End Date (optional multi-day)</label><input id="shift-end-date" type="date" value="' + ui.h(modal.endDate || modal.date) + '"></div></div>' +
@@ -264,7 +272,7 @@
   function saveModal() {
     readModal();
     var err = document.getElementById('modal-error');
-    if (!modal.name) { if (err) { err.hidden = false; err.textContent = 'Choose a cashier from Employee Master.'; } return; }
+    if (!modal.name) { if (err) { err.hidden = false; err.textContent = 'Choose an employee from Employee Master.'; } return; }
     var dates = rules.datesBetween(modal.date, modal.endDate || modal.date);
     var i, shift, clash;
     for (i = 0; i < dates.length; i++) {

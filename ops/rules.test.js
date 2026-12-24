@@ -167,7 +167,7 @@ assert.strictEqual(depositStore.deposits.length, 1);
 assert.strictEqual(depositStore.deposits[0].shifts.length, 2);
 
 var css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'board', 'board.css'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'deposit', 'deposit.css'), 'utf8');
-var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../deposit/deposit.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js'];
+var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../deposit/deposit.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js', '../support/checklist.js', '../support/logs.js', '../support/store.js'];
 pages.forEach(function (file) {
   var text = fs.readFileSync(path.join(__dirname, file), 'utf8');
   assert.strictEqual(/sunshine|whatsapp|chatty/i.test(text), false, file);

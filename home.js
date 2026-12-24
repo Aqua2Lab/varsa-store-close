@@ -12,6 +12,7 @@
   var DEMO_PASSWORD = 'portal-demo';
   var DEMO_PASSWORD_HASH = 'd6b33d3b8361ca79bd5bc68de06fcca4f470dcea9bf9541fde12355c481f5b5e';
   var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+  var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
   var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 
   function emailKey(v) { return String(v || '').trim().toLowerCase(); }
@@ -31,18 +32,29 @@
   function adminEmails() {
     return (appConfig().ADMIN_EMAILS || ADMIN_EMAILS).map(emailKey);
   }
+  function isSupportTitle(role) {
+    var s = String(role == null ? '' : role).trim().toLowerCase();
+    if (!s) return false;
+    if (s === 'support' || s === 'store support & stocking' || s === 'store support and stocking') return true;
+    var i;
+    for (i = 0; i < SUPPORT_KEYS.length; i++) if (s.indexOf(SUPPORT_KEYS[i]) !== -1) return true;
+    return false;
+  }
   function canonicalRole(role) {
     var s = String(role == null ? '' : role).trim().toLowerCase();
     if (!s) return '';
     var i;
     for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
     if (s === 'cashier') return 'cashier';
+    if (isSupportTitle(s)) return 'support';
     return '';
   }
   function portalRole(person) {
     var email = emailKey(person && person.email);
     if (adminEmails().indexOf(email) !== -1) return 'admin';
-    if (canonicalRole(person && (person.title || person.role)) === 'manager') return 'manager';
+    var mapped = canonicalRole(person && (person.title || person.role));
+    if (mapped === 'manager') return 'manager';
+    if (mapped === 'support' || (person && person.role === 'support')) return 'support';
     return 'cashier';
   }
   function passwordMaterial(salt, password) { return String(salt) + ':' + String(password); }
@@ -65,7 +77,8 @@
       { empId: 'EMP-1002', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier' },
       { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader' },
       { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager' },
-      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier' }
+      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier' },
+      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking' }
     ].map(function (p) {
       p.role = portalRole(p);
       return p;
@@ -183,6 +196,7 @@
     return '<div class="demo"><p><b>Demo.</b> Password portal-demo. Same Employee Portal accounts.</p>' +
       '<div class="who">' +
       '<button type="button" class="btn secondary" data-demo="cashier">Cashier</button>' +
+      '<button type="button" class="btn secondary" data-demo="support">Store Support & Stocking</button>' +
       '<button type="button" class="btn secondary" data-demo="manager">Store Manager</button>' +
       '<button type="button" class="btn secondary" data-demo="admin">Owner</button>' +
       '</div></div>';
@@ -206,9 +220,9 @@
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Thomasville Chevron and Thomasville Outrun</p></div></header>' +
       '<div class="wrap">' + demoBar() +
-      '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Managers and owners use a work email and password. Cashiers can also sign in with a personal PIN.</p>' +
+      '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Managers and owners use a work email and password. Cashiers and Store Support & Stocking staff can also sign in with a personal PIN.</p>' +
       fields + err + button + '</form>' +
-      '<form class="card" id="pin-form"><h2>Cashier PIN</h2><label for="pin-email">Work email</label><input id="pin-email" type="email" autocomplete="username"><label for="login-pin">PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="one-time-code"><button class="btn" id="pin-submit" type="submit">Sign in with PIN</button></form>' +
+      '<form class="card" id="pin-form"><h2>Staff PIN</h2><label for="pin-email">Work email</label><input id="pin-email" type="email" autocomplete="username"><label for="login-pin">PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="one-time-code"><button class="btn" id="pin-submit" type="submit">Sign in with PIN</button></form>' +
       '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
   }
   function matches(tool) {
@@ -226,6 +240,7 @@
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
     if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
+    if (href.indexOf('support/') === 0) return 'support/?demo=1';
     return href;
   }
   function toolCard(tool) {
@@ -244,8 +259,23 @@
       dashHeader(state.user) +
       '<div class="wrap cashier-home"><div class="cards">' + cards + '</div></div>';
   }
+  function renderSupportDash() {
+    var tools = catalog.toolsFor('support');
+    var cards = tools.map(function (tool, i) {
+      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+      var cls = i === 0 ? 'tool primary' : 'tool';
+      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+    }).join('');
+    document.getElementById('app').innerHTML =
+      dashHeader(state.user) +
+      '<div class="wrap cashier-home support-home">' + demoBar() + '<div class="cards">' + cards + '</div></div>';
+  }
   function renderDash() {
     var user = state.user;
+    if (user.role === 'support') {
+      renderSupportDash();
+      return;
+    }
     if (!catalog.isLeader(user.role)) {
       renderCashierDash();
       return;
@@ -362,7 +392,7 @@
     if (t.id === 'login-back') { state.login.step = 'email'; state.login.error = ''; render(); return; }
     var demoRole = t.getAttribute('data-demo');
     if (demoRole) {
-      var email = demoRole === 'admin' ? 'varun.shah@gmail.com' : demoRole === 'manager' ? 'danellj22@gmail.com' : 'miraclemcrae001@gmail.com';
+      var email = demoRole === 'admin' ? 'varun.shah@gmail.com' : demoRole === 'manager' ? 'danellj22@gmail.com' : demoRole === 'support' ? 'rich.x0423@gmail.com' : 'miraclemcrae001@gmail.com';
       var person = personByEmail(email);
       if (person) { applyUser(person, 'demo:' + person.email); render(); }
       return;

@@ -4,6 +4,7 @@
   if (!session) return;
   var cards = [
     ['Scheduling Board', 'Weekly timeline, empty gaps, hours caps, and overlap flags.', '../board/'],
+    ['Store Support Logs', 'Review Store Support & Stocking shift checklists and before/after photos.', '../support/logs.html'],
     ['Daily Deposit', 'Cashier drops, denominations, Modisoft variance, and bank deposit.', '../deposit/'],
     ['Sales Validation', 'Verify $30+ sales by receipt and register time.', '../sales/'],
     ['Monthly Scorecard', '$30+ points, on-time audits, and order requests.', '../scorecard/'],
@@ -15,7 +16,7 @@
   ];
   document.getElementById('app').innerHTML = ui.header('Manager View', ui.homeHref()) +
     '<div class="wrap">' + ui.storeSwitcher(session.user.role) +
-    '<div class="card"><h2>Set cashier PIN</h2><label>Cashier email</label><input id="pin-email"><label>PIN</label><input id="pin-value" inputmode="numeric"><button class="btn" id="set-pin" type="button">Save PIN</button><p id="pin-msg" class="muted"></p></div>' +
+    '<div class="card"><h2>Set staff PIN</h2><p class="muted">Cashiers and Store Support & Stocking staff can sign in with a PIN.</p><label>Employee email</label><input id="pin-email"><label>PIN</label><input id="pin-value" inputmode="numeric"><button class="btn" id="set-pin" type="button">Save PIN</button><p id="pin-msg" class="muted"></p></div>' +
     '<div class="grid two">' + cards.map(function (c) {
       return '<a class="card" data-manager-tool="' + ui.h(c[0]) + '" href="' + ui.h(ui.href(c[2])) + '"><b>' + ui.h(c[0]) + '</b><p class="muted">' + ui.h(c[1]) + '</p></a>';
     }).join('') + '</div></div>';
@@ -26,7 +27,7 @@
       var email = document.getElementById('pin-email').value;
       var pin = document.getElementById('pin-value').value;
       var msg = document.getElementById('pin-msg');
-      if (session.demo) { msg.textContent = 'Demo cashier PIN is 2468.'; return; }
+      if (session.demo) { msg.textContent = 'Demo staff PIN is 2468.'; return; }
       var url = (typeof PORTAL_CONFIG !== 'undefined' && PORTAL_CONFIG.WEB_APP_URL) || '';
       fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'opsSetPin', payload: { token: session.token, email: email, pin: pin } }) })
         .then(function (res) { return res.json(); })
