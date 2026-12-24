@@ -9,6 +9,7 @@
   var employees = [];
   var employeeNote = '';
   var modal = null;
+  var savingDraft = false;
   var COLORS = ['#1d4ed8', '#0f766e', '#6d28d9', '#1F2A44', '#0369a1', '#0e7490', '#4338ca', '#b45309'];
 
   function todayISO() {
@@ -88,6 +89,22 @@
     if (!clipped) return null;
     return { start: clipped[0], end: clipped[1] };
   }
+  function fmtSavedAt(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  }
+  function draftStatusText() {
+    if (savingDraft) return 'Saving draft…';
+    if (data.draftDirty) return 'Unsaved changes';
+    if (data.draftSavedAt) return 'Draft saved at ' + fmtSavedAt(data.draftSavedAt);
+    return 'Draft not saved yet';
+  }
+  function draftStatusHtml() {
+    var dirty = !!data.draftDirty;
+    return '<p class="draft-status' + (dirty ? ' dirty' : '') + '" id="draft-status">' + ui.h(draftStatusText()) + '</p>';
+  }
   function capHtml() {
     var scheduled = rules.storeWeekHours(weekShifts(), storeName, weekStart);
     var cap = rules.storeWeekCap(storeName);
@@ -112,6 +129,9 @@
     var win = cover.window;
     var lanes = rules.laneShifts(list);
     var overlap = rules.overlapPairs(list).length;
+    var staffMax = list.reduce(function (max, s) {
+      return Math.max(max, rules.overlapStaffCount(list, s));
+    }, 1);
     var blocks = '';
     cover.gaps.forEach(function (gap) {
       blocks += '<button type="button" class="block empty" data-gap="' + ui.h(date + '|' + gap.start + '|' + gap.end) + '" style="' + blockStyle(gap.startMin, gap.endMin, win) + '">' +
@@ -121,8 +141,12 @@
       lane.forEach(function (s) {
         var mins = shiftMins(s, win);
         if (!mins) return;
-        blocks += '<button type="button" class="block' + (laneIndex ? ' lane-1' : '') + '" data-shift="' + ui.h(s.id) + '" style="' + blockStyle(mins.start, mins.end, win) + ';background:' + colorFor(s.name) + '">' +
-          ui.h(s.name) + '<small>' + ui.h(rules.fmtTime(s.start) + '–' + rules.fmtTime(s.end) + ' (' + rules.fmtHours(rules.shiftHours(s.start, s.end)) + 'h)') +
+        var staff = rules.overlapStaffCount(list, s);
+        var laneClass = laneIndex ? ' lane-' + laneIndex : '';
+        blocks += '<button type="button" class="block' + laneClass + (staff > 1 ? ' multi' : '') + '" data-shift="' + ui.h(s.id) + '" style="' + blockStyle(mins.start, mins.end, win) + ';background:' + colorFor(s.name) + '">' +
+          ui.h(s.name) +
+          (staff > 1 ? '<span class="staff-badge">' + staff + ' staff</span>' : '') +
+          '<small>' + ui.h(rules.fmtTime(s.start) + '–' + rules.fmtTime(s.end) + ' (' + rules.fmtHours(rules.shiftHours(s.start, s.end)) + 'h)') +
           (s.overlapReason ? ' · ' + ui.h(s.overlapReason) : '') + '</small></button>';
       });
     });
@@ -131,17 +155,40 @@
         return rules.fmtTime(g.start) + '–' + rules.fmtTime(g.end) + ' (' + rules.fmtHours(g.hours) + 'h)';
       }).join(', ')
       : '0 hrs unfilled — Full store timeline covered';
+    var trackClass = 'track' + (lanes.length > 1 ? ' lane-' + lanes.length : '');
     return '<section class="day-row' + (overlap ? ' overlap' : '') + '" data-date="' + ui.h(date) + '">' +
       '<div class="day-head"><div><b>' + ui.h(rules.prettyDay(date)) + '</b>' +
-      (overlap ? ' <span class="badge">2 STAFF OVERLAP</span>' : '') + '</div>' +
+      (overlap ? ' <span class="badge">' + staffMax + ' staff</span>' : '') + '</div>' +
       '<span class="muted">' + rules.fmtHours(cover.filled) + ' / ' + rules.fmtHours(win.hours) + ' hrs filled</span></div>' +
-      '<div class="track-wrap"><div class="track' + (lanes.length > 1 ? ' lane-2' : '') + '">' + blocks + '</div></div>' +
+      '<div class="track-wrap"><div class="' + trackClass + '">' + blocks + '</div></div>' +
       '<div class="day-sum"><span class="' + (cover.unfilled ? 'amber' : 'ok') + '">' + ui.h(unfilled) + '</span>' +
       '<span>' + rules.fmtHours(cover.filled) + ' / ' + rules.fmtHours(win.hours) + ' hrs filled</span></div></section>';
   }
   function optionLabel(person, exceptId) {
     var hrs = rules.employeeWeekHours(allWeekShifts(), person, weekStart, exceptId);
     return person.name + ' · ' + roleLabel(person) + ' — ' + rules.fmtHours(hrs) + 'h / ' + rules.WEEKLY_CAP + 'h';
+  }
+  function modalCandidate() {
+    if (!modal) return null;
+    return {
+      id: modal.kind === 'edit' ? modal.shiftId : '',
+      store: storeName,
+      date: modal.date,
+      start: modal.start,
+      end: modal.end,
+      name: modal.name
+    };
+  }
+  function modalClashes() {
+    var candidate = modalCandidate();
+    if (!candidate) return [];
+    return rules.overlappingShifts(data.shiftsDraft || [], candidate, candidate.id);
+  }
+  function modalTitle() {
+    if (!modal) return '';
+    if (modal.kind === 'edit') return 'Edit Shift';
+    if (modal.kind === 'add' || modal.kind === 'overlap') return 'Add Another Employee';
+    return 'Fill Empty Gap';
   }
   function modalHtml() {
     if (!modal) return '';
@@ -154,12 +201,19 @@
     }).map(function (p) {
       return '<option value="' + ui.h(p.email) + '"' + (p.email === modal.email ? ' selected' : '') + '>' + ui.h(optionLabel(p, editing ? modal.shiftId : '')) + '</option>';
     }).join('');
+    var clashes = modalClashes();
+    var overlapping = clashes.length > 0;
     var reasons = rules.OVERLAP_REASONS.map(function (r) {
       return '<button type="button" data-reason="' + r + '" aria-pressed="' + (modal.overlapReason === r ? 'true' : 'false') + '">' + r + '</button>';
     }).join('');
+    var submitLabel = overlapping ? rules.overlapSubmitLabel(clashes.length, editing) : (editing ? 'Save Shift' : 'Assign Shift');
+    var submitDisabled = overlapping && !modal.overlapReason;
+    var subtitle = modal.kind === 'add' || modal.kind === 'overlap'
+      ? ui.h(storeName) + ' · Same store, date, and time as the shift you opened'
+      : ui.h(storeName) + ' · Pre-filled from the tapped block';
     return '<div class="modal-back" id="shift-modal"><div class="modal" role="dialog" aria-labelledby="modal-title">' +
-      '<h2 id="modal-title">' + (editing ? 'Edit Shift' : modal.kind === 'overlap' ? 'Add Overlapping Cashier' : 'Fill Empty Gap') + '</h2>' +
-      '<p class="muted">' + ui.h(storeName) + ' · Pre-filled from the tapped block</p>' +
+      '<h2 id="modal-title">' + modalTitle() + '</h2>' +
+      '<p class="muted">' + subtitle + '</p>' +
       '<label for="emp-search">Find employee</label><input id="emp-search" value="' + ui.h(modal.search || '') + '" placeholder="Search Employee Master">' +
       '<label for="shift-employee">Employee Name</label><select id="shift-employee"><option value="">Select / Type</option>' + options + '</select>' +
       '<div class="grid two"><div><label for="shift-date">Start Date</label><input id="shift-date" type="date" value="' + ui.h(modal.date) + '"></div>' +
@@ -169,14 +223,19 @@
       (locked
         ? '<p class="locked-task">' + ui.h((modal.taskTitle || 'No special task') + (modal.taskTitle ? ' · Locked' : '')) + '</p>'
         : '<label for="task-title">Special task (optional, locks after assign)</label><input id="task-title" value="' + ui.h(modal.taskTitle || '') + '" placeholder="Restock 20oz Coke in cooler room"><label class="check"><input id="task-photo" type="checkbox"' + (modal.taskPhoto ? ' checked' : '') + '> Require photo proof</label>') +
-      '<div id="overlap-notice" class="banner"' + (modal.needReason ? '' : ' hidden') + '>' + ui.h(modal.overlapText || 'Choose an overlap reason.') + '</div>' +
-      '<div class="pills" id="reason-pills"' + (modal.needReason || modal.overlapReason ? '' : ' hidden') + '>' + reasons + '</div>' +
+      '<div id="overlap-notice" class="overlap-callout"' + (overlapping ? '' : ' hidden') + '>' +
+        '<p class="overlap-kicker" id="overlap-kicker">' + ui.h(overlapping ? rules.overlapHeading(clashes.length) : '') + '</p>' +
+        '<h3 id="overlap-heading">Adding Another Employee to the Same Shift</h3>' +
+        '<p id="overlap-copy">' + ui.h(overlapping ? rules.overlapCallout(modal.name, clashes) : '') + '</p>' +
+        (overlapping && !modal.overlapReason ? '<p class="overlap-need" id="overlap-need">Choose an overlap reason before confirming.</p>' : '') +
+      '</div>' +
+      '<div class="pills" id="reason-pills"' + (overlapping || modal.overlapReason ? '' : ' hidden') + '>' + reasons + '</div>' +
       '<div id="cap-preview" class="preview"></div><div id="gap-remain" class="remain" hidden></div>' +
       '<p id="modal-error" class="amber" hidden></p>' +
       '<div class="modal-actions">' +
       '<button type="button" class="btn secondary" id="modal-cancel">Cancel</button>' +
-      (editing ? '<button type="button" class="btn secondary" id="remove-shift">Remove Shift</button><button type="button" class="btn secondary" id="add-overlap">Add overlapping cashier</button>' : '') +
-      '<button type="button" class="btn teal" id="assign-shift">' + (editing ? 'Save Shift' : 'Assign Shift') + '</button>' +
+      (editing ? '<button type="button" class="btn secondary" id="remove-shift">Remove Shift</button><button type="button" class="btn secondary" id="add-another-employee">+ Add Another Employee</button>' : '') +
+      '<button type="button" class="btn teal" id="assign-shift"' + (submitDisabled ? ' disabled' : '') + '>' + submitLabel + '</button>' +
       '</div></div></div>';
   }
   function render() {
@@ -189,7 +248,7 @@
       '<div class="toolbar"><button type="button" data-mode="draft" aria-pressed="' + (mode === 'draft') + '">Draft Mode</button>' +
       '<button type="button" data-mode="live" aria-pressed="' + (mode === 'live') + '">Live View</button></div>' +
       '<p class="banner" id="overlap-count">' + flags + ' Overlap Flag' + (flags === 1 ? '' : 's') + '</p>' +
-      (mode === 'draft' ? '<div class="toolbar"><button type="button" class="btn" id="publish">Publish to Live</button><button type="button" class="btn secondary" id="discard">Discard Draft</button></div>' : '<p class="muted">Live View shows the published schedule cashiers see.</p>') +
+      (mode === 'draft' ? '<div class="toolbar draft-actions"><button type="button" class="btn secondary" id="save-draft">Save Draft</button><button type="button" class="btn" id="publish">Publish to Live</button><button type="button" class="btn secondary" id="discard">Discard Draft</button></div>' + draftStatusHtml() : '<p class="muted">Live View shows the published schedule cashiers see.</p>') +
       (employeeNote ? '<p class="banner" id="employee-note">' + ui.h(employeeNote) + '</p>' : '') +
       capHtml() +
       '<div class="axis" id="time-axis">' + axisTicks(win).map(function (t) { return '<span>' + ui.h(t) + '</span>'; }).join('') + '</div>' +
@@ -210,6 +269,43 @@
     modal.search = (document.getElementById('emp-search') || {}).value || '';
     if (document.getElementById('task-title')) modal.taskTitle = document.getElementById('task-title').value;
     if (document.getElementById('task-photo')) modal.taskPhoto = document.getElementById('task-photo').checked;
+  }
+  function updateOverlapUi() {
+    if (!modal) return;
+    var notice = document.getElementById('overlap-notice');
+    var pills = document.getElementById('reason-pills');
+    var assign = document.getElementById('assign-shift');
+    var clashes = modalClashes();
+    var overlapping = clashes.length > 0;
+    var editing = modal.kind === 'edit';
+    if (notice) {
+      notice.hidden = !overlapping;
+      var kicker = document.getElementById('overlap-kicker');
+      var copy = document.getElementById('overlap-copy');
+      if (kicker) kicker.textContent = overlapping ? rules.overlapHeading(clashes.length) : '';
+      if (copy) copy.textContent = overlapping ? rules.overlapCallout(modal.name, clashes) : '';
+      var need = document.getElementById('overlap-need');
+      if (overlapping && !modal.overlapReason) {
+        if (!need) {
+          need = document.createElement('p');
+          need.className = 'overlap-need';
+          need.id = 'overlap-need';
+          notice.appendChild(need);
+        }
+        need.textContent = 'Choose an overlap reason before confirming.';
+      } else if (need) need.remove();
+    }
+    if (pills) {
+      pills.hidden = !(overlapping || modal.overlapReason);
+      pills.innerHTML = rules.OVERLAP_REASONS.map(function (r) {
+        return '<button type="button" data-reason="' + r + '" aria-pressed="' + (modal.overlapReason === r ? 'true' : 'false') + '">' + r + '</button>';
+      }).join('');
+    }
+    if (assign) {
+      assign.textContent = overlapping ? rules.overlapSubmitLabel(clashes.length, editing) : (editing ? 'Save Shift' : 'Assign Shift');
+      assign.disabled = overlapping && !modal.overlapReason;
+    }
+    modal.needReason = overlapping;
   }
   function updatePreview() {
     if (!modal) return;
@@ -241,6 +337,7 @@
         }).join(', ') + ' will stay EMPTY so you can assign it separately.';
       } else remain.hidden = true;
     }
+    updateOverlapUi();
   }
   function openGap(token) {
     if (mode !== 'draft') return;
@@ -266,8 +363,28 @@
     }
     render();
   }
+  function openAddAnother() {
+    if (!modal) return;
+    readModal();
+    modal = {
+      kind: 'add',
+      date: modal.date,
+      endDate: modal.date,
+      start: modal.start,
+      end: modal.end,
+      email: '',
+      name: '',
+      search: '',
+      overlapReason: '',
+      taskTitle: '',
+      taskPhoto: false,
+      needReason: true,
+      sourceName: modal.name
+    };
+    render();
+  }
   function clashFor(shift) {
-    return (data.shiftsDraft || []).filter(function (s) { return s.id !== shift.id && rules.overlaps(s, shift); })[0];
+    return rules.overlappingShifts(data.shiftsDraft || [], shift, shift.id)[0];
   }
   function saveModal() {
     readModal();
@@ -297,7 +414,6 @@
       clash = clashFor(shift);
       if (clash && !modal.overlapReason) {
         modal.needReason = true;
-        modal.overlapText = clash.name + ' is already scheduled ' + clash.start + '–' + clash.end + '. Choose an overlap reason.';
         render();
         return;
       }
@@ -306,6 +422,15 @@
       data = store.load();
     }
     modal = null;
+    render();
+  }
+  function persistDraft() {
+    savingDraft = true;
+    var status = document.getElementById('draft-status');
+    if (status) status.textContent = 'Saving draft…';
+    store.saveDraft(data);
+    data = store.load();
+    savingDraft = false;
     render();
   }
   function loadPeople() {
@@ -332,6 +457,7 @@
     if (md) { mode = md; modal = null; render(); return; }
     if (ev.target.id === 'prev-week') { weekStart = rules.addDays(weekStart, -7); modal = null; render(); return; }
     if (ev.target.id === 'next-week') { weekStart = rules.addDays(weekStart, 7); modal = null; render(); return; }
+    if (ev.target.id === 'save-draft') { persistDraft(); return; }
     if (ev.target.id === 'publish') { store.publish(data); data = store.load(); mode = 'live'; modal = null; render(); return; }
     if (ev.target.id === 'discard') { store.discard(data); data = store.load(); modal = null; render(); return; }
     if (ev.target.id === 'modal-cancel' || ev.target.id === 'shift-modal') { modal = null; render(); return; }
@@ -349,10 +475,8 @@
       render();
       return;
     }
-    if (ev.target.id === 'add-overlap' && modal) {
-      readModal();
-      modal = { kind: 'overlap', date: modal.date, endDate: modal.date, start: modal.start, end: modal.end, email: '', name: '', search: '', overlapReason: '', taskTitle: '', taskPhoto: false, needReason: true, overlapText: 'Choose an overlap reason for the second cashier.' };
-      render();
+    if ((ev.target.id === 'add-another-employee' || ev.target.id === 'add-overlap') && modal) {
+      openAddAnother();
     }
   });
   document.getElementById('app').addEventListener('input', function (ev) {

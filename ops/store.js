@@ -18,7 +18,9 @@
       tickets: [],
       onboarding: [],
       deposits: [],
-      publishedAt: ''
+      publishedAt: '',
+      draftSavedAt: '',
+      draftDirty: false
     };
   }
   function load() {
@@ -28,6 +30,8 @@
         var data = JSON.parse(raw);
         if (!data.shiftsDraft || !data.shiftsDraft.length) data.shiftsDraft = (data.shiftsLive || []).slice();
         if (!Array.isArray(data.deposits)) data.deposits = [];
+        if (typeof data.draftSavedAt !== 'string') data.draftSavedAt = '';
+        if (typeof data.draftDirty !== 'boolean') data.draftDirty = false;
         return data;
       }
     } catch (e) {}
@@ -74,23 +78,37 @@
   function uid(prefix) {
     return prefix + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
+  function markDraftDirty(data) {
+    data.draftDirty = true;
+    return data;
+  }
+  function saveDraft(data) {
+    data.draftDirty = false;
+    data.draftSavedAt = new Date().toISOString();
+    return save(data);
+  }
   function publish(data) {
     data.shiftsLive = JSON.parse(JSON.stringify(data.shiftsDraft || []));
     data.publishedAt = new Date().toISOString();
+    data.draftDirty = false;
+    data.draftSavedAt = data.draftSavedAt || data.publishedAt;
     return save(data);
   }
   function discard(data) {
     data.shiftsDraft = JSON.parse(JSON.stringify(data.shiftsLive || []));
+    data.draftDirty = false;
     return save(data);
   }
   function assignShift(data, shift) {
     var locked = rules.lockTasksOnAssign(shift);
     data.shiftsDraft = (data.shiftsDraft || []).filter(function (s) { return s.id !== locked.id; });
     data.shiftsDraft.push(locked);
+    markDraftDirty(data);
     return save(data);
   }
   function removeShift(data, id) {
     data.shiftsDraft = (data.shiftsDraft || []).filter(function (s) { return s.id !== id; });
+    markDraftDirty(data);
     return save(data);
   }
   function normalizeEmployee(person) {
@@ -140,7 +158,7 @@
     return { ok: true, shift: shift };
   }
 
-  var API = { KEY: KEY, blank: blank, load: load, save: save, pull: pull, uid: uid, publish: publish, discard: discard, assignShift: assignShift, removeShift: removeShift, updateTask: updateTask, loadEmployees: loadEmployees, normalizeEmployee: normalizeEmployee, saveDeposit: saveDeposit };
+  var API = { KEY: KEY, blank: blank, load: load, save: save, pull: pull, uid: uid, publish: publish, discard: discard, saveDraft: saveDraft, markDraftDirty: markDraftDirty, assignShift: assignShift, removeShift: removeShift, updateTask: updateTask, loadEmployees: loadEmployees, normalizeEmployee: normalizeEmployee, saveDeposit: saveDeposit };
   root.VARSA_OPS_STORE = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : (typeof global !== 'undefined' ? global : this));
