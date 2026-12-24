@@ -17,6 +17,29 @@ assert.strictEqual(R.overlapPairs([a, b, c]).length, 1);
 assert.ok(R.OVERLAP_REASONS.indexOf('Stocking') >= 0);
 assert.ok(R.OVERLAP_REASONS.indexOf('Cooler Room') >= 0);
 
+assert.strictEqual(R.mondayOf('2026-12-28'), '2026-12-28');
+assert.strictEqual(R.weekLabel('2026-12-28'), 'Mon Dec 28 – Sun Jan 3');
+assert.strictEqual(R.storeWindow('Thomasville Chevron').hours, 18);
+assert.strictEqual(R.storeWeekCap('Thomasville Chevron'), 126);
+var emptyCover = R.coverageGaps([], 'Thomasville Chevron', '2026-12-28');
+assert.strictEqual(emptyCover.gaps.length, 1);
+assert.strictEqual(emptyCover.unfilled, 18);
+var monday = [
+  { store: 'Thomasville Chevron', date: '2026-12-28', start: '09:00', end: '14:00', name: 'Allison Watkins' }
+];
+var mondayCover = R.coverageGaps(monday, 'Thomasville Chevron', '2026-12-28');
+assert.strictEqual(mondayCover.filled, 5);
+assert.strictEqual(mondayCover.unfilled, 13);
+assert.strictEqual(mondayCover.gaps.length, 2);
+assert.strictEqual(mondayCover.gaps[0].start, '05:00');
+assert.strictEqual(mondayCover.gaps[1].start, '14:00');
+var leftover = R.remainingGap(mondayCover.gaps[1], '14:00', '21:00');
+assert.strictEqual(leftover.length, 1);
+assert.strictEqual(leftover[0].start, '21:00');
+assert.strictEqual(R.employeeWeekHours(monday, { name: 'Allison Watkins' }, '2026-12-28'), 5);
+assert.strictEqual(R.WEEKLY_CAP, 40);
+assert.ok(R.laneShifts([a, b]).length >= 2);
+
 var open = { id: 's1', assigned: false, tasks: [{ id: 't1', title: 'Restock Coke', locked: false }] };
 assert.strictEqual(R.canEditSpecialTask(open), true);
 var assigned = R.lockTasksOnAssign(open);
@@ -48,6 +71,38 @@ assert.strictEqual(R.nextOrderStatus('Ordered'), 'Received');
 assert.strictEqual(R.canOpenManager('cashier'), false);
 assert.strictEqual(R.canOpenManager('manager'), true);
 
+assert.strictEqual(R.weekdayName('2026-12-20'), 'Sunday');
+assert.strictEqual(R.billAmount(4, 100), 400);
+assert.strictEqual(R.depositStoreMeta('Thomasville Chevron').pos, 'Passport');
+assert.strictEqual(R.depositStoreMeta('Thomasville Outrun').pos, 'Ruby');
+var blankDay = R.blankDeposit('Thomasville Chevron', '2026-12-20');
+assert.strictEqual(blankDay.shifts.length, 1);
+assert.strictEqual(blankDay.shifts[0].start, '');
+var allison = R.blankDepositShift({ id: 'a1', start: '23:30', end: '06:00' });
+allison.cashier = 'Allison Watkins';
+allison.counts = { '100': 0, '50': 1, '20': 3, '10': 9, '5': 0, '1': 9 };
+var allisonTot = R.shiftDepositTotals(allison);
+assert.strictEqual(allisonTot.count, 22);
+assert.strictEqual(allisonTot.amount, 209);
+assert.strictEqual(R.shiftTimeLabel(allison), '11:30 PM – 6:00 AM');
+var day = R.blankDeposit('Thomasville Chevron', '2026-12-20');
+day.shifts = [allison];
+day.modisoft = 207.36;
+day.alreadyDeposited = 209;
+day.carryover = 83;
+var dayTot = R.dayDepositTotals(day);
+assert.strictEqual(dayTot.amount, 209);
+assert.strictEqual(dayTot.variance, 1.64);
+assert.strictEqual(dayTot.bank, 83);
+day.managerName = 'Jonathan Cowan';
+day.managerDate = '2026-12-20';
+assert.strictEqual(R.dayDepositTotals(day).signed, true);
+var extra = R.blankDepositShift({ id: 'a2', start: '06:00', end: '14:00' });
+extra.counts['100'] = 4;
+day.shifts.push(extra);
+assert.strictEqual(R.dayDepositTotals(day).amount, 609);
+assert.strictEqual(R.depositHistory([{ store: 'Thomasville Chevron', date: '2026-12-20' }, { store: 'Thomasville Outrun', date: '2026-12-20' }], 'Thomasville Chevron').length, 1);
+
 assert.ok(D.START.some(function (item) { return item.title === 'Pump Receipt Paper Loaded'; }));
 assert.ok(D.START.some(function (item) { return item.title.indexOf('Main & Pump Trash') >= 0; }));
 assert.ok(D.START.some(function (item) { return item.title.indexOf('Air Vacuum') >= 0; }));
@@ -61,9 +116,15 @@ assert.strictEqual(blocked.ok, true);
 S.assignShift(data, data.shiftsDraft[0]);
 var locked = S.updateTask(data, 's1', 't1', { title: 'Nope' });
 assert.strictEqual(locked.ok, false);
+var depositStore = S.blank();
+S.saveDeposit(depositStore, { store: 'Thomasville Chevron', date: '2026-12-20', shifts: [allison], modisoft: 207.36 });
+assert.strictEqual(depositStore.deposits.length, 1);
+S.saveDeposit(depositStore, { store: 'Thomasville Chevron', date: '2026-12-20', shifts: [allison, extra], modisoft: 207.36 });
+assert.strictEqual(depositStore.deposits.length, 1);
+assert.strictEqual(depositStore.deposits[0].shifts.length, 2);
 
-var css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
-var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js', '../support/checklist.js', '../support/logs.js', '../support/store.js'];
+var css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'board', 'board.css'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'deposit', 'deposit.css'), 'utf8');
+var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../deposit/deposit.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js', '../support/checklist.js', '../support/logs.js', '../support/store.js'];
 pages.forEach(function (file) {
   var text = fs.readFileSync(path.join(__dirname, file), 'utf8');
   assert.strictEqual(/sunshine|whatsapp|chatty/i.test(text), false, file);
@@ -77,5 +138,6 @@ assert.ok(gs.indexOf("action === 'opsLoad'") >= 0);
 assert.ok(gs.indexOf("action === 'opsSave'") >= 0);
 assert.ok(gs.indexOf("action === 'opsEmployees'") >= 0);
 assert.ok(gs.indexOf('canOpenManager_') >= 0);
+assert.ok(gs.indexOf('10hCNWA-4w5rOBXqOB8X9iZ__ZqaL3_mhm8lfF8SIYqQ') >= 0);
 
 console.log('ops/rules.test.js ok');

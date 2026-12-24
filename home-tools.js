@@ -36,7 +36,7 @@
   ];
 
   var MANAGER_TOOLS = [
-    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
+    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, Daily Deposit, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
     { id: 'manager-documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'manager' },
     { id: 'staff-schedule', name: 'Staff Schedule', description: 'Plan any week, month, or year, with the labor budget.', href: 'manager-tools/schedule.html', group: 'manager' },

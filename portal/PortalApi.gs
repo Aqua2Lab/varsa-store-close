@@ -776,6 +776,15 @@ function withLock_(fn) {
   lock.waitLock(20000);
   try { return fn(); } finally { lock.releaseLock(); }
 }
+function rosterStore_(row, map) {
+  var keys = ['Home Store', 'Store', 'Location', 'Work Store'];
+  var i, idx;
+  for (i = 0; i < keys.length; i++) {
+    idx = map[keys[i]];
+    if (idx != null && String(row[idx] || '').trim()) return String(row[idx]).trim();
+  }
+  return '';
+}
 function roster_() {
   var sh = SpreadsheetApp.openById(EMPLOYEE_SHEET_ID).getSheetByName('Employee Roster');
   if (!sh) return [];
@@ -802,6 +811,8 @@ function roster_() {
       email: email,
       title: String(row[map.Role] || '').trim(),
       department: map.Department != null ? String(row[map.Department] || '').trim() : '',
+      store: rosterStore_(row, map),
+      status: 'Active',
       docsFolderId: docsFolderFromRow_(row, map)
     };
     person.role = portalRole(person);
@@ -1067,8 +1078,27 @@ function resetPassword_(actor, email) {
 }
 function publicPeople_() {
   return roster_().map(function (p) {
-    return { empId: p.empId, name: p.name, email: p.email, title: p.title, department: p.department, role: p.role };
+    return { empId: p.empId, name: p.name, email: p.email, title: p.title, department: p.department, role: p.role, store: p.store || '', status: p.status || 'Active' };
   });
+}
+function opsEmployees_(user) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can load the employee list.' };
+  return {
+    ok: true,
+    employees: roster_().map(function (p) {
+      return {
+        empId: p.empId,
+        name: p.name,
+        email: p.email,
+        title: p.title,
+        role: p.role,
+        roleLabel: roleLabel_(p),
+        department: p.department,
+        store: p.store || '',
+        status: p.status || 'Active'
+      };
+    })
+  };
 }
 function publishedMap_(weeks, requests) {
   var map = {};
@@ -1154,8 +1184,8 @@ function opsSheet_() {
 function readOps_() {
   var sh = opsSheet_();
   var raw = sh.getLastRow() >= 2 ? String(sh.getRange(2, 2).getValue() || '') : '';
-  if (!raw) return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], pins: {}, publishedAt: '' };
-  try { return JSON.parse(raw); } catch (e) { return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], pins: {}, publishedAt: '' }; }
+  if (!raw) return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' };
+  try { return JSON.parse(raw); } catch (e) { return { checklists: { start: [], end: [] }, progress: {}, shiftsLive: [], shiftsDraft: [], sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], pins: {}, publishedAt: '' }; }
 }
 function writeOps_(data) {
   var sh = opsSheet_();
@@ -1171,6 +1201,7 @@ function publicOps_(user, data) {
   mine.tickets = (data.tickets || []).filter(function (s) { return s.email === user.email; });
   mine.prices = data.prices || [];
   mine.onboarding = (data.onboarding || []).filter(function (s) { return s.email === user.email; });
+  mine.deposits = [];
   mine.pins = {};
   return mine;
 }
@@ -1403,22 +1434,6 @@ function downloadMyDocument_(user, fileId) {
     base64: Utilities.base64Encode(blob.getBytes())
   };
 }
-function opsEmployees_(user) {
-  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can load the scheduling roster.' };
-  var employees = roster_().filter(function (p) {
-    return p.role === 'cashier' || p.role === 'support' || p.role === 'manager';
-  }).map(function (p) {
-    return {
-      empId: p.empId,
-      name: p.name,
-      email: p.email,
-      title: p.title,
-      role: p.role,
-      roleLabel: roleLabel_(p)
-    };
-  });
-  return { ok: true, employees: employees };
-}
 function supportFolder_() {
   var id = scriptProp_('SUPPORT_PHOTOS_FOLDER_ID');
   if (id) return DriveApp.getFolderById(id);
@@ -1579,8 +1594,8 @@ function handle_(action, payload) {
     if (action === 'downloadMyDocument') return downloadMyDocument_(user, payload.fileId);
     if (action === 'opsLoad') return opsLoad_(user);
     if (action === 'opsSave') return withLock_(function () { return opsSave_(user, payload.data || {}); });
-    if (action === 'opsSetPin') return withLock_(function () { return opsSetPin_(user, payload.email, payload.pin); });
     if (action === 'opsEmployees') return opsEmployees_(user);
+    if (action === 'opsSetPin') return withLock_(function () { return opsSetPin_(user, payload.email, payload.pin); });
     if (action === 'supportPhoto') return withLock_(function () { return supportPhoto_(user, payload); });
     if (action === 'supportPhotoGet') return supportPhotoGet_(user, payload.fileId);
     if (action === 'supportSubmit') return withLock_(function () { return supportSubmit_(user, payload.report || payload); });

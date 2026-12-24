@@ -173,8 +173,8 @@ async function main() {
   await dpage.waitForSelector('#done-count');
   await dpage.screenshot({ path: path.join(shots, 'support-checklist-desktop.png'), fullPage: true });
   await dpage.goto(origin + '/board/?demo=1');
-  await dpage.waitForSelector('#login-email, [data-tool], h1, #assign-shift');
-  assert.strictEqual(await dpage.locator('#assign-shift').count(), 0);
+  await dpage.waitForSelector('#login-email, [data-tool], h1, #week-grid');
+  assert.strictEqual(await dpage.locator('#week-grid').count(), 0);
 
   await dpage.goto(origin + '/?demo=1');
   await dpage.evaluate(function () {
@@ -184,12 +184,14 @@ async function main() {
     }));
   });
   await dpage.goto(origin + '/board/?demo=1');
+  await dpage.waitForSelector('#week-grid');
+  assert.ok((await dpage.locator('#employee-caps').textContent()).indexOf('Calvin Rich') >= 0);
+  await dpage.locator('[data-gap]').first().click();
   await dpage.waitForSelector('#shift-employee');
   var options = await dpage.locator('#shift-employee').innerText();
   assert.ok(options.indexOf('Calvin Rich') >= 0);
   assert.ok(options.indexOf('Store Support & Stocking') >= 0);
-  await dpage.selectOption('#shift-employee', 'Calvin Rich');
-  assert.strictEqual(await dpage.locator('#shift-name').inputValue(), 'Calvin Rich');
+  await dpage.selectOption('#shift-employee', 'rich.x0423@gmail.com');
 
   await browser.close();
   server.close();
