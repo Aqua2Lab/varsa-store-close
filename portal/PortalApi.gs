@@ -1,5 +1,5 @@
 /**
- * Varsa Group Employee & Manager Portal API.
+ * Varsa Group Employee & Manager Portal API. Version 7.
  * Deploy this file as its OWN Apps Script web app:
  *   New project at script.google.com, paste this file, then
  *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
@@ -12,7 +12,8 @@
  *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
- *     Week_Slots, Shift_Requests, Support_Checklists, and approved shifts synced immediately into Schedule_Shifts
+ *     Week_Slots, Shift_Requests, Support_Checklists, Support_Repairs, Support_Settings,
+ *     and approved shifts synced immediately into Schedule_Shifts
  *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
  *
  * A password is stored as the hex SHA-256 of salt + ":" + password.
@@ -25,7 +26,10 @@ var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
+var PORTAL_API_VERSION = 7;
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
+var SUPPORT_REPAIR_HEADERS = ['Id', 'Store', 'Email', 'Name', 'Text', 'Photo JSON', 'Status', 'Created At', 'Updated At'];
+var SUPPORT_SETTINGS_HEADERS = ['Key', 'Value'];
 var MAX_SHEET_CELL = 45000;
 var MAX_DAY_HOURS = 8;
 var MAX_WEEK_HOURS = 40;
@@ -151,7 +155,7 @@ function canonicalRole(role) {
   if (!s) return '';
   var i;
   for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
-  if (s === 'cashier') return 'cashier';
+  if (s === 'cashier' || s === 'store closer' || s.indexOf('store closer') !== -1) return 'cashier';
   if (isSupportTitle(s)) return 'support';
   return '';
 }
@@ -1513,6 +1517,9 @@ function supportPhotoGet_(user, fileId) {
         for (j = 0; j < list.length; j++) if (String(list[j].id) === id) allowed = true;
       }
     }
+    supportRepairs_().forEach(function (item) {
+      if (item.photo && String(item.photo.id) === id && (canOpenManager_(user) || emailKey(item.email) === emailKey(user.email) || user.role === 'support')) allowed = true;
+    });
   }
   if (!allowed) return { ok: false, unauthorized: true, code: 403, error: 'That photo is not available for this sign-in.' };
   var file;
@@ -1542,6 +1549,7 @@ function supportReports_() {
       role: untext_(r.Role) || SUPPORT_ROLE_LABEL,
       done: Number(r.Done) || 0,
       total: Number(r.Total) || 0,
+      pct: (Number(r.Total) || 0) ? Math.round((Number(r.Done) || 0) * 100 / (Number(r.Total) || 0)) : 0,
       notes: untext_(r.Notes),
       tasks: tasks,
       photos: photos,
@@ -1571,8 +1579,26 @@ function supportSubmit_(user, report) {
   var packed = JSON.stringify(photos);
   if (/data:image\//i.test(packed)) return { ok: false, error: 'Photo files must be saved to Drive, not inside the checklist.' };
   var tasks = (report.tasks || []).map(function (t) {
-    return { id: t.id, title: t.title, section: t.section, done: !!t.done };
+    return {
+      id: t.id,
+      title: t.title,
+      section: t.section,
+      done: !!t.done,
+      note: String(t.note || '').slice(0, 500),
+      completedAt: t.completedAt || '',
+      weekly: !!t.weekly,
+      confirm: t.confirm || '',
+      confirmed: !!t.confirmed
+    };
   });
+  var i, photoRow;
+  for (i = 0; i < tasks.length; i++) {
+    if (!tasks[i].done) return { ok: false, error: (tasks[i].title || 'A task') + ' is still open.' };
+    photoRow = photos[tasks[i].id] || {};
+    if (!(photoRow.before && photoRow.before.length)) return { ok: false, error: (tasks[i].title || 'A task') + ' needs a Before photo.' };
+    if (!(photoRow.after && photoRow.after.length)) return { ok: false, error: (tasks[i].title || 'A task') + ' needs an After photo.' };
+    if (tasks[i].confirm && !tasks[i].confirmed) return { ok: false, error: 'Confirm the wet-floor sign before submitting.' };
+  }
   var done = tasks.filter(function (t) { return t.done; }).length;
   var row = {
     id: report.id || ('sup-' + Utilities.getUuid()),
@@ -1583,6 +1609,7 @@ function supportSubmit_(user, report) {
     role: SUPPORT_ROLE_LABEL,
     done: done,
     total: tasks.length,
+    pct: tasks.length ? Math.round(done * 100 / tasks.length) : 0,
     notes: String(report.notes || '').slice(0, 2000),
     tasks: tasks,
     photos: photos,
@@ -1608,6 +1635,97 @@ function supportList_(user, payload) {
   rows.sort(function (a, b) { return String(b.submittedAt || '') < String(a.submittedAt || '') ? -1 : 1; });
   return { ok: true, reports: rows };
 }
+function supportRepairs_() {
+  return readObjects_('Support_Repairs', SUPPORT_REPAIR_HEADERS).map(function (r) {
+    var photo = null;
+    try { photo = JSON.parse(untext_(r['Photo JSON']) || 'null'); } catch (e) { photo = null; }
+    return {
+      id: untext_(r.Id),
+      store: untext_(r.Store),
+      email: untext_(r.Email),
+      name: untext_(r.Name),
+      text: untext_(r.Text),
+      photo: photo,
+      status: untext_(r.Status) === 'resolved' ? 'resolved' : 'open',
+      createdAt: untext_(r['Created At']),
+      updatedAt: untext_(r['Updated At'])
+    };
+  });
+}
+function writeSupportRepairs_(rows) {
+  writeObjects_('Support_Repairs', SUPPORT_REPAIR_HEADERS, rows.map(function (r) {
+    return [
+      text_(r.id), text_(r.store), text_(r.email), text_(r.name), cellSafe_(r.text || '', 'Repair text'),
+      cellSafe_(JSON.stringify(r.photo || null), 'Repair photo'), text_(r.status), text_(r.createdAt), text_(r.updatedAt)
+    ];
+  }));
+}
+function supportRepairList_(user, payload) {
+  payload = payload || {};
+  if (!(user.role === 'support' || canOpenManager_(user))) return { ok: false, error: 'Needs repair is for Store Support and managers.' };
+  var store = supportStoreName_(payload.store);
+  var status = String(payload.status || '');
+  var rows = supportRepairs_().filter(function (r) {
+    if (store && r.store !== store) return false;
+    if (status && r.status !== status) return false;
+    return true;
+  });
+  rows.sort(function (a, b) { return String(b.updatedAt || '') < String(a.updatedAt || '') ? -1 : 1; });
+  return { ok: true, repairs: rows };
+}
+function supportRepairSave_(user, repair) {
+  if (!(user.role === 'support' || canOpenManager_(user))) return { ok: false, error: 'Needs repair is for Store Support and managers.' };
+  repair = repair || {};
+  var store = supportStoreName_(repair.store);
+  var text = String(repair.text || '').trim().slice(0, 1000);
+  if (!store) return { ok: false, error: 'Choose Thomasville Chevron or Thomasville Outrun.' };
+  if (!text) return { ok: false, error: 'Describe the repair.' };
+  var photo = repair.photo && repair.photo.id ? { id: String(repair.photo.id), name: String(repair.photo.name || '') } : null;
+  if (photo && /data:image\//i.test(JSON.stringify(photo))) return { ok: false, error: 'Photo files must be saved to Drive, not inside the repair list.' };
+  var rows = supportRepairs_();
+  var id = String(repair.id || ('repair-' + Utilities.getUuid()));
+  var existing = null, i;
+  for (i = 0; i < rows.length; i++) if (rows[i].id === id) existing = rows[i];
+  var row = {
+    id: id,
+    store: store,
+    email: existing ? existing.email : user.email,
+    name: existing ? existing.name : user.name,
+    text: text,
+    photo: photo || (existing && existing.photo) || null,
+    status: repair.status === 'resolved' ? 'resolved' : 'open',
+    createdAt: existing ? existing.createdAt : nowLocal_(),
+    updatedAt: nowLocal_()
+  };
+  rows = rows.filter(function (r) { return r.id !== id; });
+  rows.push(row);
+  writeSupportRepairs_(rows);
+  return { ok: true, repair: row };
+}
+function supportSettingsRead_() {
+  var pumpCounts = { 'Thomasville Chevron': 8, 'Thomasville Outrun': 4 };
+  readObjects_('Support_Settings', SUPPORT_SETTINGS_HEADERS).forEach(function (r) {
+    var key = untext_(r.Key);
+    var value = untext_(r.Value);
+    if (key === 'pumpCounts') {
+      try { pumpCounts = JSON.parse(value || '{}'); } catch (e) {}
+    }
+  });
+  return { pumpCounts: pumpCounts };
+}
+function supportSettings_(user) {
+  if (!(user.role === 'support' || canOpenManager_(user))) return { ok: false, error: 'Store Support settings are for Store Support and managers.' };
+  return { ok: true, settings: supportSettingsRead_() };
+}
+function supportSettingsSave_(user, settings) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can change pump counts.' };
+  settings = settings || {};
+  var pumpCounts = settings.pumpCounts || {};
+  writeObjects_('Support_Settings', SUPPORT_SETTINGS_HEADERS, [
+    [text_('pumpCounts'), cellSafe_(JSON.stringify(pumpCounts), 'Pump counts')]
+  ]);
+  return { ok: true, settings: supportSettingsRead_() };
+}
 function saveRequests_(res) {
   if (res && res.ok && res.requests) writeRequests_(res.requests);
   return res;
@@ -1615,7 +1733,7 @@ function saveRequests_(res) {
 function handle_(action, payload) {
   payload = payload || {};
   try {
-    if (action === 'ping') return { ok: true, app: 'Varsa Group Portal', portal: true };
+    if (action === 'ping') return { ok: true, app: 'Varsa Group Portal', portal: true, version: PORTAL_API_VERSION };
     if (action === 'lookup') return lookup_(payload.email);
     if (action === 'register') return withLock_(function () { return register_(payload.email, payload.password); });
     if (action === 'login') return withLock_(function () { return login_(payload.email, payload.password); });
@@ -1633,6 +1751,10 @@ function handle_(action, payload) {
     if (action === 'supportPhotoGet') return supportPhotoGet_(user, payload.fileId);
     if (action === 'supportSubmit') return withLock_(function () { return supportSubmit_(user, payload.report || payload); });
     if (action === 'supportList') return supportList_(user, payload);
+    if (action === 'supportRepairList') return supportRepairList_(user, payload);
+    if (action === 'supportRepairSave') return withLock_(function () { return supportRepairSave_(user, payload.repair || payload); });
+    if (action === 'supportSettings') return supportSettings_(user);
+    if (action === 'supportSettingsSave') return withLock_(function () { return supportSettingsSave_(user, payload.settings || payload); });
     if (action === 'hours') {
       var email = ownHoursOnly(user) ? user.email : '';
       return { ok: true, punches: hours_(payload.weekStart || mondayOf(nowLocal_().slice(0, 10)), email) };
@@ -1718,4 +1840,6 @@ function setupPortal() {
   ensureTab_('Shift_Requests', REQ_HEADERS);
   ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
   ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
+  ensureTab_('Support_Repairs', SUPPORT_REPAIR_HEADERS);
+  ensureTab_('Support_Settings', SUPPORT_SETTINGS_HEADERS);
 }

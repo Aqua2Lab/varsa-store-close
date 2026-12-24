@@ -117,6 +117,7 @@ async function main() {
   assert.ok(cashierValues.indexOf('Sanchari Shah') < 0);
   assert.ok(cashierValues.indexOf('Varun Shah') < 0);
   assert.ok(cashierValues.indexOf('Casey Patel') >= 0);
+  assert.ok(cashierValues.indexOf('Calvin Rich') >= 0, 'Store Support appears wherever Store Closer / cashier can be chosen');
   assert.ok(mgrValues.indexOf('Casey Patel') < 0);
   assert.ok((await page.locator('#store-Thomasville-OutRun .mgr-badge').innerText()).indexOf('Manager shift') >= 0);
   var badgeColor = await page.locator('#store-Thomasville-OutRun .mgr-badge').evaluate(function (el) { return getComputedStyle(el).color; });

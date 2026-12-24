@@ -25,6 +25,8 @@ assert.strictEqual(auth.portalRole({ email: 'maint@example.com', title: 'Mainten
 assert.strictEqual(auth.portalRole({ email: 'util@example.com', title: 'Utility' }), 'support');
 assert.strictEqual(auth.canonicalRole('ESM'), '');
 assert.strictEqual(auth.canonicalRole('Store Support'), 'support');
+assert.strictEqual(auth.canonicalRole('Store Closer'), 'cashier');
+assert.strictEqual(auth.portalRole({ email: 'closer@example.com', title: 'Store Closer' }), 'cashier');
 assert.strictEqual(tools.roleLabel({ role: 'manager', title: 'Store Manager' }), 'Store Manager');
 assert.strictEqual(tools.roleLabel({ role: 'admin', title: 'Sr Manager' }), 'Owner');
 assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cashier');

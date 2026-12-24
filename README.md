@@ -18,11 +18,11 @@ The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
 - **Cashier:** My Hours, My Schedule, Training, Pay Stubs & Documents, and Cashier Tools, with the header and Sign out. Cashier Tools opens `/cashier-ops/` with Nightly Store Close, Till Close, Cashier Audit, and the other cashier store tools. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The individual store tools stay off the cashier home screen (`enabled: false`) and are listed on the Cashier Tools page. Manager-only tools are not shown.
-- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos, My Hours, My Schedule, and Pay Stubs & Documents. No cashier register, POS, or deposit tools. These employees can sign in with a password or a manager-set PIN.
+- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos with required Before and After photos, Needs repair, My Hours, My Schedule, and Pay Stubs & Documents. No cashier register, POS, or deposit tools. These employees can sign in with a password or a manager-set PIN. Roster titles such as Store Closer stay on the cashier / Store Closer path.
 - **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, Pay Stubs & Documents, and Store Support Logs in Manager View, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 
-Pay Stubs & Documents and Store Support & Stocking need a new `PortalApi.gs` deployment after merge. Until that version is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work. Checklist photos are saved to Drive and report metadata is stored on `Support_Checklists`, not in the `Portal_Ops` cell.
+Pay Stubs & Documents and Store Support & Stocking need a new `PortalApi.gs` deployment after the owner approves and merges. Until Version 7 is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work. Checklist photos are saved to Drive and report metadata is stored on `Support_Checklists`, not in the `Portal_Ops` cell. Needs repair items go on `Support_Repairs`. Pump counts go on `Support_Settings`.
 
 This is a static GitHub Pages site. The dashboard hides tools by role. A person who already knows a page address can still open that file. Tool pages that already ask for their own PIN still do.
 
@@ -66,7 +66,7 @@ This keeps the existing web app URL (`manager-tools/config.js` `WEB_APP_URL`).
 5. **Version > New version**, then **Deploy**. Do not create a second web app.
 6. Reload the `/exec` URL. The JSON includes `"schedule": true` when this version is live.
 
-The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, and `Schedule_Settings`. A person shows in the dropdowns only when Status is Active and Role is cashier or manager. Optional script property `MANAGER_PIN` gates the full schedule the same way it gates Store Close and Cashier Activity. The employee phone link does not use the PIN.
+The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, and `Schedule_Settings`. A person shows in the dropdowns only when Status is Active and Role is cashier, store closer, support, or manager. Optional script property `MANAGER_PIN` gates the full schedule the same way it gates Store Close and Cashier Activity. The employee phone link does not use the PIN. After a Store Support role change, paste `manager-tools/Code.gs` and deploy a new version of that same Cashier Tools web app. Do not merge or redeploy until the owner approves.
 
 Open hours and shift times are edited in `manager-tools/config.js`. The base pay rate starts at $10.00 and is saved on `Schedule_Settings`. More detail is in `manager-tools/README.md`. Check the date math with `node manager-tools/schedule.test.js`.
 
@@ -95,13 +95,15 @@ Managers open Scheduling Board from Manager View. The page shows the weekly stor
 
 Thomasville Chevron uses a 6:00 AM–6:00 AM operating day (24 hours) with standard coverage 6:00 AM–2:00 PM, 2:00 PM–10:00 PM, and 10:00 PM–6:00 AM. Thomasville Outrun stays 5:00 AM–midnight (19 hours). Overnight shifts such as 10:00 PM–6:00 AM stay on that day’s timeline.
 
+Store Support defaults to Monday, Thursday, and Saturday. One shift starts at Thomasville Outrun at 8:30 PM, then continues at Thomasville Chevron. Monday and Saturday are 2 hours + 2 hours. Thursday may be 3 hours + 3 hours. Extra days are allowed up to 4 hours; Thursday is the only day allowed up to 6. The board writes a linked split shift on both store timelines and counts the hours once. Chevron’s 10:30 PM–12:30 AM (or 11:30 PM–2:30 AM on Thursday) segment stays on that scheduling day because the Chevron day runs 6:00 AM to 6:00 AM. Outrun’s segment ends before midnight.
+
 The cashier list uses `PortalApi.gs` action `opsEmployees`, which reads active people from the `EMPLOYEE DataBase` Employee Roster. `Portal_Ops` JSON is stored in 40,000-character chunks (`ops_0`, `ops_1`, …) so a week of rosters can save past the 50,000-character cell limit. After merging a change to `portal/PortalApi.gs`, paste that file into the existing portal Apps Script project and deploy a new version of the same web app. Until that version is live, the board can still fall back to the existing `load` people list, and large `Portal_Ops` saves can still fail.
 
 ## Employee portal
 
 Hours, self-scheduling, and approvals stay in `portal/`. The landing page at `/` uses that same login. Add `?demo=1` to try every role without the live sheet.
 
-Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. After merging Store Support & Stocking, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access so checklist photos can be saved. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
+Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. After the owner approves and merges Store Support task logs, paste the updated `portal/PortalApi.gs` (Version 7) into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access so checklist photos can be saved. New tabs: `Support_Repairs` and `Support_Settings`. New actions: `supportRepairList`, `supportRepairSave`, `supportSettings`, `supportSettingsSave`. `supportSubmit` now requires Before and After photos on every task. Do not redeploy until the owner approves. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
 
 ## Pay Stubs & Documents
 
