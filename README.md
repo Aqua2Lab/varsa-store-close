@@ -84,6 +84,16 @@ Until `webAppUrl` is filled in, the audit still runs on the phone and the corner
 
 Checks: `node manager-tools/audit-shared/audit.test.js` and `node manager-tools/audit-shared/audit.browser.test.js`.
 
+## Daily Deposit
+
+Managers open Daily Deposit from Manager View. Pick the store and business date, then record each cashier drop: cashier from Employee Master, start and end time, bill counts, coins, checks, and deposit bag. Add as many drops as were worked that day. Store Daily Total, Modisoft variance, carryover, already-deposited cash, bank deposit total, sign-off, history, and print all stay on that page. Saved days go through the same `opsSave` / `opsLoad` store as the rest of Manager View.
+
+## Manager Scheduling Board
+
+Managers open Scheduling Board from Manager View. The page shows the weekly store timeline, empty-gap blocks, store and 40-hour caps, and a cashier dropdown from Employee Master. Draft Mode, Live View, Publish to Live, and Discard Draft stay on that board.
+
+The cashier list uses `PortalApi.gs` action `opsEmployees`, which reads active people from the `EMPLOYEE DataBase` Employee Roster. After merging a change to `portal/PortalApi.gs`, paste that file into the existing portal Apps Script project and deploy a new version of the same web app. Until that version is live, the board can still fall back to the existing `load` people list.
+
 ## Employee portal
 
 Hours, self-scheduling, and approvals stay in `portal/`. The landing page at `/` uses that same login. Add `?demo=1` to try every role without the live sheet.

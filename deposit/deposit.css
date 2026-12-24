@@ -1,0 +1,26 @@
+.wrap.deposit-wrap { max-width: 1180px; }
+.shift-grid { display: grid; gap: 10px; }
+.shift-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
+.shift-card h2, .shift-card h3 { margin-top: 0; }
+.shift-card h3 { margin: 12px 0 4px; font-size: 1rem; }
+.denom-row { display: grid; grid-template-columns: 72px 1fr 88px; gap: 8px; align-items: center; margin-top: 8px; }
+.denom-row .amt { font-weight: 800; text-align: right; }
+.shift-total { margin-top: 10px; padding: 10px; border-radius: 12px; background: var(--teal-bg); font-weight: 800; }
+.summary-grid { display: grid; gap: 10px; }
+.history-table { width: 100%; border-collapse: collapse; }
+.history-table th, .history-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); font-size: .92rem; }
+.history-table button { background: none; border: 0; padding: 0; font-weight: 800; color: var(--navy); text-align: left; }
+.history-table tr[data-load-date] { cursor: pointer; }
+.print-only { display: none; }
+@media (min-width: 900px) {
+  .shift-grid { grid-template-columns: 1fr 1fr; }
+  .summary-grid { grid-template-columns: 1fr 1fr; }
+}
+@media print {
+  body { background: #fff; }
+  .topbar, .no-print, .stores, .history-card { display: none !important; }
+  .wrap { max-width: none; padding: 0; }
+  .card, .shift-card { break-inside: avoid; border-color: #ccc; }
+  .print-only { display: block; }
+  input, select, textarea { border: 0; padding: 0; min-height: 0; }
+}
