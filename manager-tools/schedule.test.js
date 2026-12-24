@@ -49,6 +49,9 @@ assert.strictEqual(S.canonicalRole('Director of Operations'), 'manager');
 assert.strictEqual(S.canonicalRole('Owner'), 'manager');
 assert.strictEqual(S.canonicalRole('cashier'), 'cashier');
 assert.strictEqual(S.canonicalRole('Cashier'), 'cashier');
+assert.strictEqual(S.canonicalRole('Store Closer'), 'cashier');
+assert.strictEqual(S.canonicalRole('Store Support & Stocking'), 'support');
+assert.strictEqual(S.canonicalRole('support'), 'support');
 assert.strictEqual(S.canonicalRole('supervisor'), '');
 assert.strictEqual(S.canonicalRole(''), '');
 

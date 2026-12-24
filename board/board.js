@@ -143,10 +143,12 @@
         if (!mins) return;
         var staff = rules.overlapStaffCount(list, s);
         var laneClass = laneIndex ? ' lane-' + laneIndex : '';
-        blocks += '<button type="button" class="block' + laneClass + (staff > 1 ? ' multi' : '') + '" data-shift="' + ui.h(s.id) + '" style="' + blockStyle(mins.start, mins.end, win) + ';background:' + colorFor(s.name) + '">' +
+        blocks += '<button type="button" class="block' + laneClass + (staff > 1 ? ' multi' : '') + (s.splitId ? ' split' : '') + '" data-shift="' + ui.h(s.id) + '" style="' + blockStyle(mins.start, mins.end, win) + ';background:' + colorFor(s.name) + '">' +
           ui.h(s.name) +
           (staff > 1 ? '<span class="staff-badge">' + staff + ' staff</span>' : '') +
+          (s.splitId ? '<span class="staff-badge">Split shift</span>' : '') +
           '<small>' + ui.h(rules.fmtTime(s.start) + '–' + rules.fmtTime(s.end) + ' (' + rules.fmtHours(rules.shiftHours(s.start, s.end)) + 'h)') +
+          (s.splitId ? ' · ' + ui.h(rules.supportLinkedLabel(s)) : '') +
           (s.overlapReason ? ' · ' + ui.h(s.overlapReason) : '') + '</small></button>';
       });
     });
@@ -163,6 +165,15 @@
       '<div class="track-wrap"><div class="' + trackClass + '">' + blocks + '</div></div>' +
       '<div class="day-sum"><span class="' + (cover.unfilled ? 'amber' : 'ok') + '">' + ui.h(unfilled) + '</span>' +
       '<span>' + rules.fmtHours(cover.filled) + ' / ' + rules.fmtHours(win.hours) + ' hrs filled</span></div></section>';
+  }
+  function supportBoardHtml() {
+    if (mode !== 'draft') return '';
+    var days = rules.weekDates(weekStart).filter(function (d) { return rules.isSupportDefaultDay(d); });
+    return '<section class="cap-card" id="support-defaults"><h2>Store Support split shift</h2>' +
+      '<p class="muted">Calvin Rich / CJ defaults to Monday, Thursday, and Saturday. One shift starts at Thomasville Outrun at 8:30 PM, then continues at Thomasville Chevron. Punch in at Outrun and out at Chevron. Hours count as one shift on both timelines.</p>' +
+      '<div class="toolbar">' + days.map(function (d) {
+        return '<button type="button" class="btn secondary" data-support-day="' + ui.h(d) + '">Add ' + ui.h(rules.prettyDay(d)) + '</button>';
+      }).join('') + '</div></section>';
   }
   function optionLabel(person, exceptId) {
     var hrs = rules.employeeWeekHours(allWeekShifts(), person, weekStart, exceptId);
@@ -206,11 +217,16 @@
     var reasons = rules.OVERLAP_REASONS.map(function (r) {
       return '<button type="button" data-reason="' + r + '" aria-pressed="' + (modal.overlapReason === r ? 'true' : 'false') + '">' + r + '</button>';
     }).join('');
-    var submitLabel = overlapping ? rules.overlapSubmitLabel(clashes.length, editing) : (editing ? 'Save Shift' : 'Assign Shift');
+    var person = personByEmail(modal.email);
+    var supportPick = person && rules.isSupportRole(person);
+    var submitLabel = overlapping ? rules.overlapSubmitLabel(clashes.length, editing) : (supportPick ? 'Assign linked split shift' : (editing ? 'Save Shift' : 'Assign Shift'));
     var submitDisabled = overlapping && !modal.overlapReason;
     var subtitle = modal.kind === 'add' || modal.kind === 'overlap'
       ? ui.h(storeName) + ' · Same store, date, and time as the shift you opened'
       : ui.h(storeName) + ' · Pre-filled from the tapped block';
+    var supportNote = supportPick
+      ? '<p class="banner" id="support-split-note">Store Support works one shift across both stores: punch in at Thomasville Outrun, then Thomasville Chevron. Hours count once. Default days are Monday, Thursday, and Saturday.</p>'
+      : '';
     return '<div class="modal-back" id="shift-modal"><div class="modal" role="dialog" aria-labelledby="modal-title">' +
       '<h2 id="modal-title">' + modalTitle() + '</h2>' +
       '<p class="muted">' + subtitle + '</p>' +
@@ -230,6 +246,7 @@
         (overlapping && !modal.overlapReason ? '<p class="overlap-need" id="overlap-need">Choose an overlap reason before confirming.</p>' : '') +
       '</div>' +
       '<div class="pills" id="reason-pills"' + (overlapping || modal.overlapReason ? '' : ' hidden') + '>' + reasons + '</div>' +
+      supportNote +
       '<div id="cap-preview" class="preview"></div><div id="gap-remain" class="remain" hidden></div>' +
       '<p id="modal-error" class="amber" hidden></p>' +
       '<div class="modal-actions">' +
@@ -250,6 +267,7 @@
       '<p class="banner" id="overlap-count">' + flags + ' Overlap Flag' + (flags === 1 ? '' : 's') + '</p>' +
       (mode === 'draft' ? '<div class="toolbar draft-actions"><button type="button" class="btn secondary" id="save-draft">Save Draft</button><button type="button" class="btn" id="publish">Publish to Live</button><button type="button" class="btn secondary" id="discard">Discard Draft</button></div>' + draftStatusHtml() : '<p class="muted">Live View shows the published schedule cashiers see.</p>') +
       (employeeNote ? '<p class="banner" id="employee-note">' + ui.h(employeeNote) + '</p>' : '') +
+      supportBoardHtml() +
       capHtml() +
       '<div class="axis" id="time-axis">' + axisTicks(win).map(function (t) { return '<span>' + ui.h(t) + '</span>'; }).join('') + '</div>' +
       '<div id="week-grid">' + days.map(dayHtml).join('') + '</div></div>' +
@@ -321,6 +339,15 @@
     if (!person) {
       preview.className = 'preview';
       preview.textContent = 'Shift Duration: ' + rules.fmtHours(hours) + ' hrs. Pick a cashier from Employee Master.';
+    } else if (rules.isSupportRole(person)) {
+      var plan = rules.supportSplitPlan(modal.date);
+      var check = rules.supportDayCheck(allWeekShifts(), person, modal.date, plan.totalHours, modal.splitId || '');
+      preview.className = check.ok ? 'preview' : 'preview warn';
+      preview.textContent = 'Linked split shift: Outrun ' + rules.fmtTime(plan.outrun.start) + '–' + rules.fmtTime(plan.outrun.end) +
+        ', then Chevron ' + rules.fmtTime(plan.chevron.start) + '–' + rules.fmtTime(plan.chevron.end) +
+        ' · ' + rules.fmtHours(plan.totalHours) + ' hrs total (one shift). Day cap ' + check.cap + 'h.' +
+        (check.warnings.length ? ' ' + check.warnings[0] : '') +
+        (check.ok ? '' : ' ' + check.error);
     } else if (next > rules.WEEKLY_CAP) {
       preview.className = 'preview warn';
       preview.textContent = 'Shift Duration: ' + rules.fmtHours(hours) + ' hrs · ' + person.name + ' Total updates from ' + rules.fmtHours(current) + 'h → ' + rules.fmtHours(next) + 'h (over 40h cap)';
@@ -355,7 +382,8 @@
     modal = {
       kind: 'edit', shiftId: shift.id, assigned: !!shift.assigned, date: shift.date, endDate: shift.date,
       start: shift.start, end: shift.end, email: shift.email || '', name: shift.name, search: '',
-      overlapReason: shift.overlapReason || '', taskTitle: task.title || '', taskPhoto: !!task.photo, needReason: false
+      overlapReason: shift.overlapReason || '', taskTitle: task.title || '', taskPhoto: !!task.photo, needReason: false,
+      splitId: shift.splitId || ''
     };
     if (!modal.email) {
       var match = cashiers().filter(function (p) { return p.name === shift.name; })[0];
@@ -390,6 +418,11 @@
     readModal();
     var err = document.getElementById('modal-error');
     if (!modal.name) { if (err) { err.hidden = false; err.textContent = 'Choose an employee from Employee Master.'; } return; }
+    var person = personByEmail(modal.email);
+    if (person && rules.isSupportRole(person)) {
+      saveSupportSplit(person);
+      return;
+    }
     var dates = rules.datesBetween(modal.date, modal.endDate || modal.date);
     var i, shift, clash;
     for (i = 0; i < dates.length; i++) {
@@ -423,6 +456,56 @@
     }
     modal = null;
     render();
+  }
+  function saveSupportSplit(person) {
+    var err = document.getElementById('modal-error');
+    var dates = rules.datesBetween(modal.date, modal.endDate || modal.date);
+    var i, plan, check, splitId, pair;
+    for (i = 0; i < dates.length; i++) {
+      plan = rules.supportSplitPlan(dates[i]);
+      check = rules.supportDayCheck(allWeekShifts(), person, dates[i], plan.totalHours, modal.splitId || '');
+      if (!check.ok) {
+        if (err) { err.hidden = false; err.textContent = check.error; }
+        return;
+      }
+      splitId = modal.splitId || store.uid('split');
+      if (modal.splitId) {
+        (data.shiftsDraft || []).filter(function (s) { return s.splitId === modal.splitId; }).forEach(function (s) {
+          store.removeShift(data, s.id);
+          data = store.load();
+        });
+      }
+      pair = [
+        { store: plan.outrun.store, start: plan.outrun.start, end: plan.outrun.end, leg: 'outrun' },
+        { store: plan.chevron.store, start: plan.chevron.start, end: plan.chevron.end, leg: 'chevron' }
+      ];
+      pair.forEach(function (leg) {
+        store.assignShift(data, {
+          id: store.uid('sh'),
+          store: leg.store,
+          date: dates[i],
+          start: leg.start,
+          end: leg.end,
+          name: person.name,
+          email: person.email,
+          assigned: false,
+          overlapReason: '',
+          splitId: splitId,
+          splitLeg: leg.leg,
+          splitHours: plan.totalHours,
+          tasks: []
+        });
+        data = store.load();
+      });
+    }
+    modal = null;
+    render();
+  }
+  function addDefaultSupport(date) {
+    var person = cashiers().filter(function (p) { return rules.isSupportRole(p); })[0];
+    if (!person) return;
+    modal = { kind: 'gap', date: date, endDate: date, start: '20:30', end: '22:30', email: person.email, name: person.name, search: '', overlapReason: '', taskTitle: '', taskPhoto: false, needReason: false };
+    saveSupportSplit(person);
   }
   function persistDraft() {
     savingDraft = true;
@@ -469,12 +552,22 @@
     if (reason && modal) { readModal(); modal.overlapReason = reason; modal.needReason = true; render(); return; }
     if (ev.target.id === 'assign-shift') { saveModal(); return; }
     if (ev.target.id === 'remove-shift' && modal && modal.shiftId) {
-      store.removeShift(data, modal.shiftId);
-      data = store.load();
+      var removing = (data.shiftsDraft || []).filter(function (s) { return s.id === modal.shiftId; })[0];
+      if (removing && removing.splitId) {
+        (data.shiftsDraft || []).filter(function (s) { return s.splitId === removing.splitId; }).forEach(function (s) {
+          store.removeShift(data, s.id);
+          data = store.load();
+        });
+      } else {
+        store.removeShift(data, modal.shiftId);
+        data = store.load();
+      }
       modal = null;
       render();
       return;
     }
+    var supportDay = ev.target.getAttribute('data-support-day');
+    if (supportDay) { addDefaultSupport(supportDay); return; }
     if ((ev.target.id === 'add-another-employee' || ev.target.id === 'add-overlap') && modal) {
       openAddAnother();
     }
@@ -493,7 +586,21 @@
     }
     updatePreview();
   });
-  document.getElementById('app').addEventListener('change', function () { updatePreview(); });
+  document.getElementById('app').addEventListener('change', function (ev) {
+    if (modal && ev.target.id === 'shift-employee') {
+      readModal();
+      var person = personByEmail(modal.email);
+      if (person && rules.isSupportRole(person)) {
+        var plan = rules.supportSplitPlan(modal.date);
+        var leg = storeName === 'Thomasville Outrun' ? plan.outrun : plan.chevron;
+        modal.start = leg.start;
+        modal.end = leg.end;
+        render();
+        return;
+      }
+    }
+    updatePreview();
+  });
 
   employees = ui.demo() || session.demo ? demoEmployees() : [];
   render();

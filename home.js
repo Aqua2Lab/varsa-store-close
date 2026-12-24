@@ -45,7 +45,7 @@
     if (!s) return '';
     var i;
     for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
-    if (s === 'cashier') return 'cashier';
+    if (s === 'cashier' || s === 'store closer' || s.indexOf('store closer') !== -1) return 'cashier';
     if (isSupportTitle(s)) return 'support';
     return '';
   }

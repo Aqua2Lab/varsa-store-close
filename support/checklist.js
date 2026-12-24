@@ -1,4 +1,4 @@
-/* Store Support & Stocking shift checklist with before/after photos. */
+/* Store Support & Stocking shift checklist with required before/after photos. */
 (function () {
   'use strict';
 
@@ -30,6 +30,9 @@
     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
+  function nowStamp() {
+    return new Date().toISOString().slice(0, 16);
+  }
 
   var session = loadSession();
   if (!session) { location.replace(homeHref()); return; }
@@ -42,19 +45,27 @@
     store: 'Thomasville Chevron',
     date: demo() ? '2026-12-24' : todayISO(),
     draft: null,
+    settings: storeApi.settingsOf(),
+    repairs: [],
     flash: '',
-    busy: false
+    busy: false,
+    repairText: '',
+    repairPhoto: null
   };
 
-  function currentUser() {
-    return session.user;
-  }
+  function currentUser() { return session.user; }
+  function tasksNow() { return defaults.allTasks(state.store, state.date, state.settings); }
+  function sectionsNow() { return defaults.sectionsFor(state.store, state.date, state.settings); }
   function loadDraft() {
     state.draft = storeApi.getDraft(currentUser(), state.store, state.date);
     state.draft.store = state.store;
     state.draft.date = state.date;
     state.draft.email = currentUser().email;
     state.draft.name = currentUser().name;
+    if (!state.draft.notes || typeof state.draft.notes === 'string') state.draft.notes = {};
+    if (!state.draft.times) state.draft.times = {};
+    if (!state.draft.confirms) state.draft.confirms = {};
+    if (typeof state.draft.shiftNotes !== 'string') state.draft.shiftNotes = typeof state.draft.notes === 'string' ? state.draft.notes : '';
   }
   function persist() { storeApi.saveDraft(state.draft); }
   function photoSrc(photo) { return photo && photo.dataUrl ? photo.dataUrl : ''; }
@@ -65,27 +76,48 @@
       return '<img alt="' + h(side + ' photo ' + (i + 1)) + '" data-photo="' + h(task.id + '-' + side + '-' + i) + '" src="' + h(photoSrc(photo)) + '">';
     }).join('');
     var add = '<label class="file-btn">Add ' + (side === 'before' ? 'Before' : 'After') +
-      '<input type="file" accept="image/*" capture="environment" data-task="' + h(task.id) + '" data-side="' + h(side) + '"' +
-      (task.photo === 'before-after-multi' ? ' multiple' : '') + '></label>';
-    return '<div class="photo-side" data-side-block="' + h(task.id + '-' + side) + '"><h3>' + (side === 'before' ? 'Before' : 'After') + '</h3><div class="thumbs">' + imgs + '</div>' + add + '</div>';
+      '<input type="file" accept="image/*" capture="environment" data-task="' + h(task.id) + '" data-side="' + h(side) + '"></label>';
+    return '<div class="photo-side" data-side-block="' + h(task.id + '-' + side) + '"><h3>' + (side === 'before' ? 'Before' : 'After') + ' <span class="need">required</span></h3><div class="thumbs">' + imgs + '</div>' + add + '</div>';
   }
   function photoBlock(task) {
-    if (task.photo === 'none') return '';
-    if (task.photo === 'after') return '<div class="photos">' + thumbs(task, 'after') + '</div>';
     return '<div class="photos">' + thumbs(task, 'before') + thumbs(task, 'after') + '</div>';
+  }
+  function repairsHtml() {
+    var rows = (state.repairs || []).map(function (item) {
+      var photo = item.photo ? '<img alt="Repair photo" data-repair-photo="' + h(item.id) + '" src="' + h(photoSrc(item.photo)) + '">' : '';
+      var toggle = item.status === 'open'
+        ? '<button type="button" class="btn secondary" data-resolve="' + h(item.id) + '">Mark resolved</button>'
+        : '<button type="button" class="btn secondary" data-reopen="' + h(item.id) + '">Reopen</button>';
+      return '<article class="repair" data-repair="' + h(item.id) + '"><p><b>' + h(item.status === 'resolved' ? 'Resolved' : 'Open') + ':</b> ' + h(item.text) + '</p>' +
+        '<p class="muted">' + h(item.store) + ' · ' + h(item.name) + '</p>' + photo + toggle + '</article>';
+    }).join('') || '<p class="muted">No Needs repair items yet.</p>';
+    return '<section class="section" data-section="repairs"><h2>Needs repair</h2>' +
+      '<div class="card"><label for="repair-text">New repair item</label>' +
+      '<textarea id="repair-text" placeholder="Broken shelf, dim pump display, leaking fountain nozzle">' + h(state.repairText) + '</textarea>' +
+      '<label class="file-btn">Optional photo<input type="file" accept="image/*" capture="environment" id="repair-photo"></label>' +
+      (state.repairPhoto ? '<div class="thumbs"><img alt="Repair preview" src="' + h(photoSrc(state.repairPhoto)) + '"></div>' : '') +
+      '<button type="button" class="btn" id="save-repair">Add to Needs repair</button></div>' + rows + '</section>';
   }
   function render() {
     var user = currentUser();
-    var done = defaults.doneCount(state.draft);
-    var total = defaults.allTasks().length;
-    var sections = defaults.SECTIONS.map(function (section) {
+    var list = tasksNow();
+    var done = defaults.doneCount(state.draft, state.store, state.date, state.settings);
+    var total = list.length;
+    var pct = defaults.completionPct(done, total);
+    var sections = sectionsNow().map(function (section) {
       var tasks = section.tasks.map(function (task) {
         var checked = state.draft.tasks[task.id] ? ' checked' : '';
-        return '<article class="task" data-task="' + h(task.id) + '"><label class="task-top"><input type="checkbox" data-check="' + h(task.id) + '"' + checked + '><span>' + h(task.title) +
-          (task.photo !== 'none' ? ' <b>(' + (task.photo === 'after' ? 'After photo' : 'Before & After photo') + (task.photo === 'before-after-multi' ? 's' : '') + ')</b>' : '') +
-          '</span></label>' + photoBlock(task) + '</article>';
+        var weekly = task.weekly ? ' <span class="weekly">Weekly</span>' : '';
+        var confirm = task.confirm
+          ? '<label class="confirm"><input type="checkbox" data-confirm="' + h(task.confirm) + '"' + (state.draft.confirms[task.confirm] ? ' checked' : '') + '> ' + h(task.confirmLabel) + ' <span class="need">required</span></label>'
+          : '';
+        return '<article class="task" data-task="' + h(task.id) + '"><label class="task-top"><input type="checkbox" data-check="' + h(task.id) + '"' + checked + '><span>' + h(task.title) + weekly +
+          ' <b>(Before &amp; After photos)</b></span></label>' + confirm + photoBlock(task) +
+          '<label for="note-' + h(task.id) + '">Optional note</label><input id="note-' + h(task.id) + '" data-note="' + h(task.id) + '" value="' + h((state.draft.notes && state.draft.notes[task.id]) || '') + '" placeholder="What still needs attention">' +
+          '</article>';
       }).join('');
-      return '<section class="section" data-section="' + h(section.id) + '"><h2>' + h(section.title) + '</h2>' + tasks + '</section>';
+      var weeklyNote = section.weekly ? '<p class="muted">Shown on the weekly day only, so it does not nag every shift.</p>' : '';
+      return '<section class="section" data-section="' + h(section.id) + '"><h2>' + h(section.title) + '</h2>' + weeklyNote + tasks + '</section>';
     }).join('');
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div><p class="brand">Varsa Group</p><p class="user-line">Shift Checklist &amp; Photos</p></div>' +
@@ -98,19 +130,20 @@
       }).join('') + '</select></div>' +
       '<div><label for="shift-date">Shift Date</label><input id="shift-date" type="date" value="' + h(state.date) + '"></div>' +
       '<div><p class="muted">Employee</p><p id="employee-name"><b>' + h(user.name) + '</b></p></div>' +
-      '<div><p class="muted">Completion</p><p class="counter" id="done-count">' + done + ' / ' + total + ' tasks done</p></div>' +
+      '<div><p class="muted">Completion</p><p class="counter" id="done-count">' + done + ' / ' + total + ' tasks done · ' + pct + '%</p></div>' +
       '<div><button type="button" class="btn" id="submit-top">Submit Shift Report</button></div>' +
       '</section>' +
       (state.flash ? '<div class="flash" id="flash">' + h(state.flash) + '</div>' : '') +
       sections +
+      repairsHtml() +
       '<section class="card"><label for="shift-notes">Shift Notes / Supply Alerts</label>' +
-      '<textarea id="shift-notes" placeholder="Broken squeegee, low washer fluid, out-of-stock syrup BIB">' + h(state.draft.notes) + '</textarea>' +
+      '<textarea id="shift-notes" placeholder="Broken squeegee, low washer fluid, out-of-stock syrup BIB">' + h(state.draft.shiftNotes || '') + '</textarea>' +
       '<button type="button" class="btn" id="submit-bottom">Submit Shift Report</button></section>' +
       '</div>';
     fillLivePhotos();
   }
   function fillLivePhotos() {
-    defaults.allTasks().forEach(function (task) {
+    tasksNow().forEach(function (task) {
       ['before', 'after'].forEach(function (side) {
         defaults.photoList(state.draft.photos, task.id, side).forEach(function (photo, i) {
           if (photo.dataUrl) return;
@@ -119,6 +152,13 @@
             if (img && src) img.src = src;
           });
         });
+      });
+    });
+    (state.repairs || []).forEach(function (item) {
+      if (!item.photo || item.photo.dataUrl) return;
+      storeApi.photoSrc(item.photo).then(function (src) {
+        var img = document.querySelector('[data-repair-photo="' + item.id + '"]');
+        if (img && src) img.src = src;
       });
     });
   }
@@ -134,12 +174,7 @@
             return storeApi.uploadPhoto(state.draft, taskId, side, dataUrl).then(function (saved) {
               if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'Could not save the photo.');
               state.draft.photos[taskId] = state.draft.photos[taskId] || { before: [], after: [] };
-              var photo = { id: saved.id, name: file.name || (taskId + '-' + side + '.jpg'), dataUrl: dataUrl, width: out.width, height: out.height, size: out.size, type: 'image/jpeg' };
-              if (defaults.allTasks().filter(function (t) { return t.id === taskId; })[0].photo === 'before-after-multi') {
-                state.draft.photos[taskId][side] = (state.draft.photos[taskId][side] || []).concat([photo]);
-              } else {
-                state.draft.photos[taskId][side] = [photo];
-              }
+              state.draft.photos[taskId][side] = [{ id: saved.id, name: file.name || (taskId + '-' + side + '.jpg'), dataUrl: dataUrl, width: out.width, height: out.height, size: out.size, type: 'image/jpeg' }];
             });
           });
         });
@@ -155,11 +190,31 @@
       render();
     });
   }
+  function addRepairPhoto(file) {
+    if (!file) return;
+    photosApi.compressFile(file).then(function (out) {
+      return photosApi.blobToDataUrl(out.blob).then(function (dataUrl) {
+        return storeApi.uploadPhoto(state.draft, 'repair', 'photo', dataUrl).then(function (saved) {
+          if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'Could not save the photo.');
+          state.repairPhoto = { id: saved.id, name: file.name || 'repair.jpg', dataUrl: dataUrl };
+          render();
+        });
+      });
+    }).catch(function (err) {
+      state.flash = err && err.message ? err.message : 'Could not save the photo.';
+      render();
+    });
+  }
   function submit() {
     persist();
     storeApi.submit(state.draft).then(function (res) {
       state.flash = res && res.ok ? 'Shift report submitted for ' + state.store + '.' : ((res && res.error) || 'Could not submit the shift report.');
       render();
+    });
+  }
+  function loadRepairs() {
+    return storeApi.listRepairs({ store: state.store }).then(function (res) {
+      state.repairs = (res && res.repairs) || [];
     });
   }
 
@@ -169,7 +224,7 @@
       persist();
       state.store = t.value;
       loadDraft();
-      render();
+      loadRepairs().then(render);
       return;
     }
     if (t.id === 'shift-date') {
@@ -181,12 +236,26 @@
     }
     var check = t.getAttribute('data-check');
     if (check) {
+      if (t.checked && (!defaults.hasPhoto(state.draft, check, 'before') || !defaults.hasPhoto(state.draft, check, 'after'))) {
+        t.checked = false;
+        state.flash = 'Add a Before photo and an After photo before marking this task done.';
+        render();
+        return;
+      }
       state.draft.tasks[check] = !!t.checked;
+      state.draft.times[check] = t.checked ? nowStamp() : '';
       persist();
-      var done = defaults.doneCount(state.draft);
-      var total = defaults.allTasks().length;
-      var counter = document.getElementById('done-count');
-      if (counter) counter.textContent = done + ' / ' + total + ' tasks done';
+      render();
+      return;
+    }
+    var confirm = t.getAttribute('data-confirm');
+    if (confirm) {
+      state.draft.confirms[confirm] = !!t.checked;
+      persist();
+      return;
+    }
+    if (t.id === 'repair-photo') {
+      addRepairPhoto(t.files && t.files[0]);
       return;
     }
     if (t.type === 'file' && t.getAttribute('data-task')) {
@@ -195,14 +264,46 @@
   });
   document.getElementById('app').addEventListener('input', function (ev) {
     if (ev.target.id === 'shift-notes') {
-      state.draft.notes = ev.target.value;
+      state.draft.shiftNotes = ev.target.value;
       persist();
     }
+    var note = ev.target.getAttribute('data-note');
+    if (note) {
+      state.draft.notes[note] = ev.target.value;
+      persist();
+    }
+    if (ev.target.id === 'repair-text') state.repairText = ev.target.value;
   });
   document.getElementById('app').addEventListener('click', function (ev) {
     if (ev.target.id === 'submit-top' || ev.target.id === 'submit-bottom') submit();
+    if (ev.target.id === 'save-repair') {
+      storeApi.saveRepair({
+        store: state.store,
+        email: currentUser().email,
+        name: currentUser().name,
+        text: state.repairText,
+        photo: state.repairPhoto,
+        status: 'open'
+      }).then(function (res) {
+        state.flash = res && res.ok ? 'Needs repair item saved.' : ((res && res.error) || 'Could not save the repair item.');
+        if (res && res.ok) { state.repairText = ''; state.repairPhoto = null; }
+        return loadRepairs();
+      }).then(render);
+    }
+    var resolve = ev.target.getAttribute('data-resolve');
+    var reopen = ev.target.getAttribute('data-reopen');
+    var id = resolve || reopen;
+    if (id) {
+      var item = (state.repairs || []).filter(function (r) { return r.id === id; })[0];
+      if (!item) return;
+      item.status = resolve ? 'resolved' : 'open';
+      storeApi.saveRepair(item).then(loadRepairs).then(render);
+    }
   });
 
-  loadDraft();
-  render();
+  storeApi.loadSettings().then(function (res) {
+    if (res && res.settings) state.settings = res.settings;
+    loadDraft();
+    return loadRepairs();
+  }).then(render);
 })();

@@ -68,7 +68,7 @@
   ];
 
   var SUPPORT_TOOLS = [
-    { id: 'support-checklist', name: 'Shift Checklist & Photos', description: 'Walk the store from the parking lot to the restrooms, with before and after photos.', href: 'support/', group: 'support' },
+    { id: 'support-checklist', name: 'Shift Checklist & Photos', description: 'Tick each task, add Before and After photos, and keep the Needs repair list.', href: 'support/', group: 'support' },
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'support' },
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'support' },
     { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'support' }

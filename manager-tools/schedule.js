@@ -1,5 +1,5 @@
 /* Varsa Group staff schedule. Pure helpers are on VARSA_SCHED for tests.
-   Names come from the Employees sheet: Status Active, role cashier or manager. */
+   Names come from the Employees sheet: Status Active, role cashier, store closer, support, or manager. */
 (function (root) {
   'use strict';
 
@@ -54,7 +54,8 @@
     var keys = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
     var i;
     for (i = 0; i < keys.length; i++) if (s.indexOf(keys[i]) !== -1) return 'manager';
-    if (s === 'cashier') return 'cashier';
+    if (s === 'cashier' || s === 'store closer' || s.indexOf('store closer') !== -1) return 'cashier';
+    if (s === 'support' || s.indexOf('store support') !== -1 || s.indexOf('stocking') !== -1 || s.indexOf('maintenance') !== -1 || s.indexOf('utility') !== -1) return 'support';
     return '';
   }
   function normalizeEmployee(e) {
@@ -321,7 +322,8 @@
       { name: 'Jordan Hale', role: 'cashier', home_store: 'Thomasville OutRun' },
       { name: 'Casey Patel', role: 'cashier', home_store: 'Thomasville OutRun' },
       { name: 'Drew Singh', role: 'cashier', home_store: 'Thomasville OutRun' },
-      { name: 'Quinn Adams', role: 'cashier', home_store: 'Thomasville OutRun' }
+      { name: 'Quinn Adams', role: 'cashier', home_store: 'Thomasville OutRun' },
+      { name: 'Calvin Rich', role: 'Store Support & Stocking', home_store: 'Both stores' }
     ].map(normalizeEmployee);
   }
   function say(msg, warn) {
@@ -633,13 +635,14 @@
     list.forEach(function (e) {
       if (e.name === selected) seen = true;
       var role = canonicalRole(e.role);
-      var label = e.name + ' · ' + (withRole ? (role === 'manager' ? 'Manager · ' : 'Cashier · ') : '') + shortStore(e.home_store);
+      var roleName = role === 'manager' ? 'Manager' : role === 'support' ? 'Store Support' : 'Cashier';
+      var label = e.name + ' · ' + (withRole ? (roleName + ' · ') : '') + shortStore(e.home_store);
       html += '<option value="' + h(e.name) + '"' + (e.name === selected ? ' selected' : '') + '>' + h(label) + '</option>';
     });
     if (selected && !seen) html += '<option value="' + h(selected) + '" selected>' + h(selected) + '</option>';
     return html + '</select>';
   }
-  function cashiers() { return (state.employees || []).filter(function (e) { return canonicalRole(e.role) === 'cashier'; }); }
+  function cashiers() { return (state.employees || []).filter(function (e) { var role = canonicalRole(e.role); return role === 'cashier' || role === 'support'; }); }
   function managers() { return (state.employees || []).filter(function (e) { return canonicalRole(e.role) === 'manager'; }); }
   function everyone() { return (state.employees || []).slice(); }
 
@@ -665,7 +668,7 @@
         var role = roleOf(s.employee);
         if (!role && !isManagerShiftName(s.store, s.shift_name)) flags.push(s.employee + ' is inactive and still assigned on ' + shortStore(s.store) + ' · ' + pretty(s.date) + ' · ' + s.shift_name + '.');
         else if (!s.oncall && isManagerShiftName(s.store, s.shift_name) && role !== 'manager') flags.push(s.employee + ' is not a manager. Only a manager can work ' + s.shift_name + ' on ' + pretty(s.date) + '.');
-        else if (!s.oncall && !isManagerShiftName(s.store, s.shift_name) && role !== 'cashier') flags.push(s.employee + ' is not a cashier. Choose a cashier for ' + s.shift_name + ' on ' + pretty(s.date) + '.');
+        else if (!s.oncall && !isManagerShiftName(s.store, s.shift_name) && role !== 'cashier' && role !== 'support') flags.push(s.employee + ' is not a cashier or Store Support. Choose a cashier or Store Support for ' + s.shift_name + ' on ' + pretty(s.date) + '.');
       }
     });
     function checkMgr(bucket, label) {
@@ -851,7 +854,7 @@
       if (work > 40) { cls = 'hrs-over'; flag = '<span class="hrs-flag">Over 40 hours</span>'; }
       else if (work >= 35 && work <= 40) { cls = 'hrs-near'; flag = '<span class="hrs-near-flag">Approaching 40 hours</span>'; }
       else if (role === 'cashier' && work > 0 && work < 35) flag = '<span class="underbud-t">Under 35 hours</span>';
-      var who = (role === 'manager' || mgrMin) ? ' <span class="muted">Manager</span>' : '';
+      var who = (role === 'manager' || mgrMin) ? ' <span class="muted">Manager</span>' : (role === 'support' ? ' <span class="muted">Store Support</span>' : '');
       var href = 'schedule_view.html?name=' + encodeURIComponent(name) + '&week=' + encodeURIComponent(mondayOf(pack.dates[0] || state.cursor)) + (state.demo ? '&demo=1' : '');
       html += '<tr class="' + cls + '" data-employee="' + h(name) + '" data-work-min="' + workMin + '" data-mgr-min="' + mgrMin + '">';
       html += '<td><a href="' + href + '">' + h(name) + '</a>' + who + '</td>';
@@ -900,7 +903,7 @@
   function paintWeek() {
     var week = state.draft.week, days = rangeDays(week, addDays(week, 6)), html = [];
     if (!cashiers().length && !state.demo) {
-      html.push('<section class="card"><h2><span class="dot"></span>Add employees first</h2><p>On the Varsa Cashier Tracker sheet, open the <b>Employees</b> tab. Add one row per person: Name, Role (<b>cashier</b> or <b>manager</b>), Home Store, Phone, Status. Status must be <b>Active</b>. Only those people appear in the lists. Then reload this page.</p><p><a href="https://docs.google.com/spreadsheets/d/1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuLJ3U/edit" target="_blank" rel="noopener">Open the sheet</a></p></section>');
+      html.push('<section class="card"><h2><span class="dot"></span>Add employees first</h2><p>On the Varsa Cashier Tracker sheet, open the <b>Employees</b> tab. Add one row per person: Name, Role (<b>cashier</b>, <b>store closer</b>, <b>support</b>, or <b>manager</b>), Home Store, Phone, Status. Status must be <b>Active</b>. Only those people appear in the lists. Then reload this page.</p><p><a href="https://docs.google.com/spreadsheets/d/1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuLJ3U/edit" target="_blank" rel="noopener">Open the sheet</a></p></section>');
     }
     html.push('<div class="row-btns"><button type="button" class="btn" data-act="save" style="width:auto">Save this week</button><button type="button" class="btn secondary" data-act="copy-last">Copy last week onto this screen</button></div>');
     html.push('<p id="statusLine" class="rule">' + (state.dirty ? 'This week has unsaved changes.' : 'Month, Year, and Scheduled list show saved weeks.') + '</p>');

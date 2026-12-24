@@ -663,7 +663,7 @@ function expenseRows_(p) {
 
 // ===== Staff schedule =====
 // Employees is the one employee list. The manager maintains it.
-// Status must be Active (any capitalization). Role must be cashier or manager.
+// Status must be Active (any capitalization). Role must be cashier, store closer, support, or manager.
 // Only those rows are returned to the schedule dropdowns.
 // Schedule_Shifts: one row per cashier shift or store on-call line, stored by date.
 // Schedule_Manager: store-manager From/To (and optional manager on-call), not hourly budget.
@@ -693,7 +693,7 @@ function ensureSchedTab_(name, headers) {
 function ensureEmployees_() {
   var sh = ensureSchedTab_('Employees', ['Name', 'Role', 'Home Store', 'Phone', 'Status']);
   if (!sh.getRange('A1').getNote()) {
-    sh.getRange('A1').setNote('Manager keeps this list. Role: cashier or manager. Status: Active or Inactive. Only Active people with those roles appear on the schedule. Home store is shown next to the name.');
+    sh.getRange('A1').setNote('Manager keeps this list. Role: cashier, store closer, support, or manager. Status: Active or Inactive. Only Active people with those roles appear on the schedule. Home store is shown next to the name.');
   }
   return sh;
 }
@@ -745,7 +745,8 @@ function normRole_(v) {
   for (var i = 0; i < keys.length; i++) {
     if (s.indexOf(keys[i]) !== -1) return 'manager';
   }
-  if (s === 'cashier') return 'cashier';
+  if (s === 'cashier' || s === 'store closer' || s.indexOf('store closer') !== -1) return 'cashier';
+  if (s === 'support' || s.indexOf('store support') !== -1 || s.indexOf('stocking') !== -1 || s.indexOf('maintenance') !== -1 || s.indexOf('utility') !== -1) return 'support';
   return '';
 }
 function employeesRead_() {
@@ -938,7 +939,7 @@ function scheduleSave_(d) {
   var bad = {};
   function allow(name, role) {
     if (!name) return true;
-    if (active[name] && (!role || active[name] === role)) return true;
+    if (active[name] && (!role || active[name] === role || (role === 'cashier' && active[name] === 'support'))) return true;
     if (existing[name]) return true;
     bad[name] = true;
     return false;
