@@ -143,6 +143,8 @@ input:focus { outline: none; border-color: var(--navy); box-shadow: 0 0 0 3px #1
 .cashier-home { padding-top: 16px; }
 .cashier-home .tool { min-height: 88px; padding: 18px 16px; }
 .cashier-home .tool b { font-size: 1.2rem; }
+.support-home .tool.primary { border-color: var(--navy); background: #eef2f8; }
+.support-home .demo { margin-bottom: 12px; }
 .sched-title, .page-title { margin: 4px 0 12px; font-size: 1.45rem; }
 .shift-card {
   background: #fff;

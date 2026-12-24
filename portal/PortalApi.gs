@@ -12,7 +12,8 @@
  *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
- *     Week_Slots, Shift_Requests, and approved shifts synced immediately into Schedule_Shifts
+ *     Week_Slots, Shift_Requests, Support_Checklists, and approved shifts synced immediately into Schedule_Shifts
+ *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
  *
  * A password is stored as the hex SHA-256 of salt + ":" + password.
  * The five hard rules below match portal/portal.js and run again on every
@@ -22,6 +23,10 @@
 var STORES = ['Thomasville Chevron', 'Thomasville OutRun'];
 var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
+var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
+var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
+var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
+var MAX_SHEET_CELL = 45000;
 var MAX_DAY_HOURS = 8;
 var MAX_WEEK_HOURS = 40;
 var MIN_REST_HOURS = 8;
@@ -50,6 +55,7 @@ var TRANSITIONS = {
 };
 var PERMS = {
   cashier: { 'hours.self': 1, pick: 1, 'schedule.self': 1 },
+  support: { 'hours.self': 1, 'schedule.self': 1 },
   manager: { 'hours.self': 1, pick: 1, 'schedule.self': 1, 'hours.team': 1, 'review.propose': 1, 'review.remove': 1, 'link.schedule': 1 },
   admin: { 'hours.self': 1, pick: 1, 'schedule.self': 1, 'hours.team': 1, 'review.propose': 1, 'review.remove': 1, 'link.schedule': 1, 'week.edit': 1, approve: 1, promote: 1, lock: 1, departments: 1 }
 };
@@ -132,20 +138,40 @@ function normLocal(v) {
   return m ? m[1] + 'T' + m[2] : '';
 }
 function emailKey(v) { return String(v || '').trim().toLowerCase(); }
+function isSupportTitle(role) {
+  var s = String(role == null ? '' : role).trim().toLowerCase();
+  if (!s) return false;
+  if (s === 'support' || s === 'store support & stocking' || s === 'store support and stocking') return true;
+  var i;
+  for (i = 0; i < SUPPORT_KEYS.length; i++) if (s.indexOf(SUPPORT_KEYS[i]) !== -1) return true;
+  return false;
+}
 function canonicalRole(role) {
   var s = String(role == null ? '' : role).trim().toLowerCase();
   if (!s) return '';
   var i;
   for (i = 0; i < LEADER_KEYS.length; i++) if (s.indexOf(LEADER_KEYS[i]) !== -1) return 'manager';
   if (s === 'cashier') return 'cashier';
+  if (isSupportTitle(s)) return 'support';
   return '';
 }
 function portalRole(person) {
   var email = emailKey(person && person.email);
   var admins = adminEmails();
   if (admins.indexOf(email) !== -1) return 'admin';
-  if (canonicalRole(person && (person.title || person.role)) === 'manager') return 'manager';
+  var mapped = canonicalRole(person && (person.title || person.role));
+  if (mapped === 'manager') return 'manager';
+  if (mapped === 'support' || (person && person.role === 'support')) return 'support';
   return 'cashier';
+}
+function hourlyRole(role) { return role === 'cashier' || role === 'support'; }
+function ownHoursOnly(user) { return !!(user && hourlyRole(user.role)); }
+function roleLabel_(person) {
+  var role = person && person.role;
+  if (role === 'admin') return 'Owner';
+  if (role === 'manager') return 'Manager';
+  if (role === 'support') return SUPPORT_ROLE_LABEL;
+  return 'Cashier';
 }
 function adminEmails() {
   var cfg = appConfig();
@@ -199,10 +225,10 @@ function validateAssignment(shift, held, person) {
   var mine = (held || []).filter(function (s) { return s && s.id !== shift.id; });
   var day = iv.hours + sumDayHours(mine, shift.date);
   var week = iv.hours + sumWeekHours(mine, mondayOf(shift.date));
-  if (role === 'cashier' && day > MAX_DAY_HOURS + 1e-9) {
+  if (hourlyRole(role) && day > MAX_DAY_HOURS + 1e-9) {
     violations.push({ code: 'day_cap', message: 'Max 8 hours/day. ' + prettyDate(shift.date) + ' would be ' + fmtH(day) + ' hours across Thomasville Chevron and Thomasville OutRun. The limit is 8.' });
   }
-  if (role === 'cashier' && week > MAX_WEEK_HOURS + 1e-9) {
+  if (hourlyRole(role) && week > MAX_WEEK_HOURS + 1e-9) {
     violations.push({ code: 'week_cap', message: 'Max 40 hours/week. This week would be ' + fmtH(week) + ' hours across both stores. The limit is 40.' });
   }
   mine.forEach(function (otherShift) {
@@ -217,8 +243,10 @@ function validateAssignment(shift, held, person) {
       }
     }
   });
-  if (shift.managerOnly && role === 'cashier') {
-    violations.push({ code: 'manager_only', message: 'Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by a cashier.' });
+  if (shift.managerOnly && hourlyRole(role)) {
+    violations.push({ code: 'manager_only', message: role === 'support'
+      ? ('Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by Store Support & Stocking.')
+      : ('Manager-only shift. ' + (shift.name || 'This shift') + ' at ' + shift.store + ' cannot be claimed by a cashier.') });
   } else if (shift.cashierEligible === false && role === 'cashier') {
     violations.push({ code: 'not_eligible', message: 'Cashiers are not eligible for ' + (shift.name || 'this shift') + ' at ' + shift.store + '.' });
   }
@@ -1061,7 +1089,7 @@ function publicBundle_(user, token) {
     people: publicPeople_(),
     weeks: weeks,
     requests: requests,
-    punches: hours_(weekStart, user.role === 'cashier' ? user.email : ''),
+    punches: hours_(weekStart, ownHoursOnly(user) ? user.email : ''),
     published: publishedMap_(weeks, requests)
   };
 }
@@ -1185,9 +1213,9 @@ function opsSave_(user, incoming) {
   return { ok: true, data: publicOps_(user, current) };
 }
 function opsSetPin_(user, email, pin) {
-  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can set a cashier PIN.' };
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can set a staff PIN.' };
   var person = personByEmail_(email);
-  if (!person || person.role !== 'cashier') return { ok: false, error: 'Set PINs for active cashiers only.' };
+  if (!person || !hourlyRole(person.role)) return { ok: false, error: 'Set PINs for active cashiers and Store Support & Stocking staff only.' };
   if (!/^\d{4,8}$/.test(String(pin || ''))) return { ok: false, error: 'Use a PIN of 4 to 8 digits.' };
   var data = readOps_();
   data.pins = data.pins || {};
@@ -1200,6 +1228,7 @@ function loginPin_(email, pin) {
   var person = personByEmail_(email);
   if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
   if (person.role === 'manager' || person.role === 'admin') return { ok: false, error: 'Managers and owners sign in with a password.' };
+  if (!hourlyRole(person.role)) return { ok: false, error: 'This account signs in with a password.' };
   var data = readOps_();
   data.pins = data.pins || {};
   var row = data.pins[emailKey(email)];
@@ -1374,6 +1403,163 @@ function downloadMyDocument_(user, fileId) {
     base64: Utilities.base64Encode(blob.getBytes())
   };
 }
+function opsEmployees_(user) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can load the scheduling roster.' };
+  var employees = roster_().filter(function (p) {
+    return p.role === 'cashier' || p.role === 'support' || p.role === 'manager';
+  }).map(function (p) {
+    return {
+      empId: p.empId,
+      name: p.name,
+      email: p.email,
+      title: p.title,
+      role: p.role,
+      roleLabel: roleLabel_(p)
+    };
+  });
+  return { ok: true, employees: employees };
+}
+function supportFolder_() {
+  var id = scriptProp_('SUPPORT_PHOTOS_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  var folders = DriveApp.getFoldersByName('Varsa Group Store Support Photos');
+  if (folders.hasNext()) return folders.next();
+  return DriveApp.createFolder('Varsa Group Store Support Photos');
+}
+function supportStoreName_(store) {
+  var s = String(store || '');
+  if (/outrun/i.test(s)) return 'Thomasville Outrun';
+  if (/chevron/i.test(s)) return 'Thomasville Chevron';
+  return '';
+}
+function cellSafe_(value, label) {
+  var s = String(value == null ? '' : value);
+  if (s.length > MAX_SHEET_CELL) throw new Error((label || 'Checklist data') + ' is too large for one sheet cell. Photos must stay in Drive.');
+  if (/data:image\//i.test(s)) throw new Error('Photo files must be saved to Drive, not inside a sheet cell.');
+  return s;
+}
+function supportPhoto_(user, payload) {
+  if (!(user.role === 'support' || canOpenManager_(user))) return { ok: false, error: 'Only Store Support & Stocking staff can upload checklist photos.' };
+  var match = String((payload && payload.dataUrl) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!match) return { ok: false, error: 'Upload a compressed JPEG photo.' };
+  var bytes = Utilities.base64Decode(match[1]);
+  if (bytes.length > 450000) return { ok: false, error: 'That photo is too large. Take it again.' };
+  var store = supportStoreName_(payload.store) || 'Store';
+  var name = [payload.date || nowLocal_().slice(0, 10), store, user.name, payload.taskId || 'task', payload.side || 'photo', Date.now()].join('_').replace(/[^\w.\-]+/g, '_') + '.jpg';
+  var file = supportFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  return { ok: true, id: file.getId(), name: file.getName() };
+}
+function supportPhotoGet_(user, fileId) {
+  var id = String(fileId || '');
+  if (!id) return { ok: false, error: 'Photo not found.' };
+  var reports = supportReports_();
+  var allowed = canOpenManager_(user);
+  var i, j, photos, sides, list;
+  if (!allowed) {
+    for (i = 0; i < reports.length; i++) {
+      if (emailKey(reports[i].email) !== emailKey(user.email)) continue;
+      photos = reports[i].photos || {};
+      for (var taskId in photos) {
+        sides = photos[taskId] || {};
+        list = (sides.before || []).concat(sides.after || []);
+        for (j = 0; j < list.length; j++) if (String(list[j].id) === id) allowed = true;
+      }
+    }
+  }
+  if (!allowed) return { ok: false, unauthorized: true, code: 403, error: 'That photo is not available for this sign-in.' };
+  var file;
+  try { file = DriveApp.getFileById(id); } catch (e) {
+    return { ok: false, error: 'Photo not found.' };
+  }
+  var blob = file.getBlob();
+  return {
+    ok: true,
+    fileId: file.getId(),
+    mimeType: file.getMimeType() || 'image/jpeg',
+    base64: Utilities.base64Encode(blob.getBytes())
+  };
+}
+function supportReports_() {
+  return readObjects_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS).map(function (r) {
+    var tasks = [];
+    var photos = {};
+    try { tasks = JSON.parse(untext_(r['Tasks JSON']) || '[]'); } catch (e) { tasks = []; }
+    try { photos = JSON.parse(untext_(r['Photos JSON']) || '{}'); } catch (e2) { photos = {}; }
+    return {
+      id: untext_(r.Id),
+      store: untext_(r.Store),
+      date: cellDate_(r['Shift Date']) || untext_(r['Shift Date']),
+      email: untext_(r.Email),
+      name: untext_(r.Name),
+      role: untext_(r.Role) || SUPPORT_ROLE_LABEL,
+      done: Number(r.Done) || 0,
+      total: Number(r.Total) || 0,
+      notes: untext_(r.Notes),
+      tasks: tasks,
+      photos: photos,
+      submittedAt: untext_(r['Submitted At'])
+    };
+  });
+}
+function writeSupportReports_(rows) {
+  writeObjects_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS, rows.map(function (r) {
+    return [
+      text_(r.id), text_(r.store), text_(r.date), text_(r.email), text_(r.name), text_(r.role),
+      r.done || 0, r.total || 0, cellSafe_(r.notes || '', 'Shift notes'),
+      cellSafe_(JSON.stringify(r.tasks || []), 'Checklist tasks'),
+      cellSafe_(JSON.stringify(r.photos || {}), 'Checklist photos'),
+      text_(r.submittedAt)
+    ];
+  }));
+}
+function supportSubmit_(user, report) {
+  if (user.role !== 'support') return { ok: false, error: 'Only Store Support & Stocking staff can submit a shift checklist.' };
+  report = report || {};
+  var store = supportStoreName_(report.store);
+  var date = String(report.date || '').slice(0, 10);
+  if (!store) return { ok: false, error: 'Choose Thomasville Chevron or Thomasville Outrun.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'Choose the shift date.' };
+  var photos = report.photos || {};
+  var packed = JSON.stringify(photos);
+  if (/data:image\//i.test(packed)) return { ok: false, error: 'Photo files must be saved to Drive, not inside the checklist.' };
+  var tasks = (report.tasks || []).map(function (t) {
+    return { id: t.id, title: t.title, section: t.section, done: !!t.done };
+  });
+  var done = tasks.filter(function (t) { return t.done; }).length;
+  var row = {
+    id: report.id || ('sup-' + Utilities.getUuid()),
+    store: store,
+    date: date,
+    email: user.email,
+    name: user.name,
+    role: SUPPORT_ROLE_LABEL,
+    done: done,
+    total: tasks.length,
+    notes: String(report.notes || '').slice(0, 2000),
+    tasks: tasks,
+    photos: photos,
+    submittedAt: nowLocal_()
+  };
+  var rows = supportReports_().filter(function (r) {
+    return !(emailKey(r.email) === emailKey(user.email) && r.date === date && r.store === store);
+  });
+  rows.push(row);
+  writeSupportReports_(rows);
+  return { ok: true, report: row };
+}
+function supportList_(user, payload) {
+  payload = payload || {};
+  var store = supportStoreName_(payload.store);
+  var date = String(payload.date || '').slice(0, 10);
+  var rows = supportReports_().filter(function (r) {
+    if (!canOpenManager_(user) && emailKey(r.email) !== emailKey(user.email)) return false;
+    if (store && r.store !== store) return false;
+    if (date && r.date !== date) return false;
+    return true;
+  });
+  rows.sort(function (a, b) { return String(b.submittedAt || '') < String(a.submittedAt || '') ? -1 : 1; });
+  return { ok: true, reports: rows };
+}
 function saveRequests_(res) {
   if (res && res.ok && res.requests) writeRequests_(res.requests);
   return res;
@@ -1394,8 +1580,13 @@ function handle_(action, payload) {
     if (action === 'opsLoad') return opsLoad_(user);
     if (action === 'opsSave') return withLock_(function () { return opsSave_(user, payload.data || {}); });
     if (action === 'opsSetPin') return withLock_(function () { return opsSetPin_(user, payload.email, payload.pin); });
+    if (action === 'opsEmployees') return opsEmployees_(user);
+    if (action === 'supportPhoto') return withLock_(function () { return supportPhoto_(user, payload); });
+    if (action === 'supportPhotoGet') return supportPhotoGet_(user, payload.fileId);
+    if (action === 'supportSubmit') return withLock_(function () { return supportSubmit_(user, payload.report || payload); });
+    if (action === 'supportList') return supportList_(user, payload);
     if (action === 'hours') {
-      var email = user.role === 'cashier' ? user.email : '';
+      var email = ownHoursOnly(user) ? user.email : '';
       return { ok: true, punches: hours_(payload.weekStart || mondayOf(nowLocal_().slice(0, 10)), email) };
     }
     if (action === 'submit' || action === 'drop' || action === 'cancel' || action === 'remove' || action === 'promote' || action === 'propose' || action === 'approve' || action === 'reject') {
@@ -1478,4 +1669,5 @@ function setupPortal() {
   ensureTab_('Week_Slots', SLOT_HEADERS);
   ensureTab_('Shift_Requests', REQ_HEADERS);
   ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
+  ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
 }

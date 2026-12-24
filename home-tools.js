@@ -36,7 +36,7 @@
   ];
 
   var MANAGER_TOOLS = [
-    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
+    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
     { id: 'manager-documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'manager' },
     { id: 'staff-schedule', name: 'Staff Schedule', description: 'Plan any week, month, or year, with the labor budget.', href: 'manager-tools/schedule.html', group: 'manager' },
@@ -67,6 +67,13 @@
     { id: 'link-directory', name: 'Full link directory', description: 'Sheets, forms, Drive folders, and other Varsa Group links.', href: 'hub.html', group: 'manager' }
   ];
 
+  var SUPPORT_TOOLS = [
+    { id: 'support-checklist', name: 'Shift Checklist & Photos', description: 'Walk the store from the parking lot to the restrooms, with before and after photos.', href: 'support/', group: 'support' },
+    { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'support' },
+    { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'support' },
+    { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'support' }
+  ];
+
   function isLeader(role) {
     return role === 'manager' || role === 'admin';
   }
@@ -89,6 +96,7 @@
         return tool.id !== 'portal' && cashierToolEnabled(tool);
       });
     }
+    if (role === 'support') return SUPPORT_TOOLS.slice();
     if (!isLeader(role)) return [];
     var manager = MANAGER_TOOLS.slice();
     if (role === 'admin') {
@@ -125,6 +133,9 @@
     if (role === 'cashier') {
       return [{ id: 'cashier', name: 'Store / Cashier Tools', tools: tools }];
     }
+    if (role === 'support') {
+      return [{ id: 'support', name: 'Store Support & Stocking', tools: tools }];
+    }
     return [
       { id: 'manager', name: 'Manager Tools', tools: tools.filter(function (t) { return t.group === 'manager'; }) },
       { id: 'cashier', name: 'Store / Cashier Tools', tools: tools.filter(function (t) { return t.group === 'cashier'; }) }
@@ -139,12 +150,14 @@
       if (title.indexOf('store manager') !== -1 || title.indexOf('esm') !== -1) return 'Store Manager';
       return 'Manager';
     }
+    if (role === 'support') return 'Store Support & Stocking';
     return 'Cashier';
   }
 
   root.VARSA_HOME = {
     CASHIER_TOOLS: CASHIER_TOOLS,
     MANAGER_TOOLS: MANAGER_TOOLS,
+    SUPPORT_TOOLS: SUPPORT_TOOLS,
     toolsFor: toolsFor,
     groupsFor: groupsFor,
     isLeader: isLeader,

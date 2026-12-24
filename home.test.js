@@ -19,10 +19,16 @@ assert.strictEqual(auth.portalRole({ email: 'varun.shah@gmail.com', title: 'Serv
 assert.strictEqual(auth.portalRole({ email: 'sancharighosh1980@gmail.com', title: 'Sr Manager' }), 'admin');
 assert.strictEqual(auth.portalRole({ email: 'danellj22@gmail.com', title: 'Store Manager' }), 'manager');
 assert.strictEqual(auth.portalRole({ email: 'cashier@example.com', title: 'Cashier' }), 'cashier');
+assert.strictEqual(auth.portalRole({ email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking' }), 'support');
+assert.strictEqual(auth.portalRole({ email: 'stock@example.com', title: 'Stocking' }), 'support');
+assert.strictEqual(auth.portalRole({ email: 'maint@example.com', title: 'Maintenance' }), 'support');
+assert.strictEqual(auth.portalRole({ email: 'util@example.com', title: 'Utility' }), 'support');
 assert.strictEqual(auth.canonicalRole('ESM'), '');
+assert.strictEqual(auth.canonicalRole('Store Support'), 'support');
 assert.strictEqual(tools.roleLabel({ role: 'manager', title: 'Store Manager' }), 'Store Manager');
 assert.strictEqual(tools.roleLabel({ role: 'admin', title: 'Sr Manager' }), 'Owner');
 assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cashier');
+assert.strictEqual(tools.roleLabel({ role: 'support', title: 'Store Support & Stocking' }), 'Store Support & Stocking');
 
 var cashierIds = ids('cashier');
 assert.deepStrictEqual(cashierIds, ['hours', 'my-schedule', 'training', 'documents', 'cashier-tools']);
@@ -61,6 +67,11 @@ assert.ok(opsIds.indexOf('order-requests') >= 0);
 assert.ok(opsIds.indexOf('help-tickets') >= 0);
 assert.ok(tools.toolsFor('manager').some(function (t) { return t.id === 'manager-view'; }));
 assert.strictEqual(tools.toolsFor('cashier').some(function (t) { return t.id === 'manager-view'; }), false);
+assert.deepStrictEqual(ids('support'), ['support-checklist', 'hours', 'my-schedule', 'documents']);
+assert.deepStrictEqual(names('support'), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents']);
+assert.strictEqual(ids('support').indexOf('cashier-tools'), -1);
+assert.strictEqual(ids('support').indexOf('training'), -1);
+assert.strictEqual(tools.toolsFor('support').some(function (t) { return t.id === 'manager-view'; }), false);
 assert.strictEqual(opsIds.indexOf('hours'), -1);
 assert.strictEqual(opsIds.indexOf('staff-schedule'), -1);
 assert.strictEqual(opsIds.indexOf('invoice-upload'), -1);
@@ -104,6 +115,8 @@ assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'training', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'documents', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'cashier-ops', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'support', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'support', 'logs.html')));
 var sched = require('./my-schedule/schedule.js');
 var demoUser = { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae' };
 var demoShifts = sched.assignedShifts({

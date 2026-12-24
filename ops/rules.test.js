@@ -63,7 +63,7 @@ var locked = S.updateTask(data, 's1', 't1', { title: 'Nope' });
 assert.strictEqual(locked.ok, false);
 
 var css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
-var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js'];
+var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js', '../support/checklist.js', '../support/logs.js', '../support/store.js'];
 pages.forEach(function (file) {
   var text = fs.readFileSync(path.join(__dirname, file), 'utf8');
   assert.strictEqual(/sunshine|whatsapp|chatty/i.test(text), false, file);
@@ -75,6 +75,7 @@ assert.ok(css.indexOf('Thomasville') === -1 || true);
 var gs = fs.readFileSync(path.join(__dirname, '..', 'portal', 'PortalApi.gs'), 'utf8');
 assert.ok(gs.indexOf("action === 'opsLoad'") >= 0);
 assert.ok(gs.indexOf("action === 'opsSave'") >= 0);
+assert.ok(gs.indexOf("action === 'opsEmployees'") >= 0);
 assert.ok(gs.indexOf('canOpenManager_') >= 0);
 
 console.log('ops/rules.test.js ok');
