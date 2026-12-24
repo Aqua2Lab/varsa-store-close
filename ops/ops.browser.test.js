@@ -173,14 +173,18 @@ async function main() {
   await page.waitForSelector('#week-grid');
   assert.strictEqual(await page.locator('#shift-name').count(), 0);
   assert.ok((await page.locator('#week-label').textContent()).indexOf('Mon Dec 28') >= 0);
-  assert.ok((await page.locator('#store-cap-value').textContent()).indexOf('126.0') >= 0);
+  assert.ok((await page.locator('#store-cap-value').textContent()).indexOf('168.0') >= 0);
+  assert.ok((await page.locator('#hours-caps').textContent()).indexOf('6 AM – 6 AM') >= 0);
+  assert.ok((await page.locator('#time-axis').textContent()).indexOf('6 AM') >= 0);
+  assert.ok((await page.locator('#time-axis').textContent()).indexOf('2 AM') >= 0);
   assert.ok((await page.locator('#employee-caps').textContent()).indexOf('Sabrina Williams') >= 0);
   assert.ok((await page.locator('[data-gap]').count()) >= 7);
+  assert.strictEqual((await page.locator('body').textContent()).indexOf('5:00 AM–6:00 AM'), -1);
   await page.locator('[data-date="2026-12-28"] [data-gap]').first().click();
   await page.waitForSelector('#shift-employee');
   assert.strictEqual(await page.locator('#shift-date').inputValue(), '2026-12-28');
-  assert.strictEqual(await page.locator('#shift-start').inputValue(), '05:00');
-  assert.strictEqual(await page.locator('#shift-end').inputValue(), '23:00');
+  assert.strictEqual(await page.locator('#shift-start').inputValue(), '06:00');
+  assert.strictEqual(await page.locator('#shift-end').inputValue(), '06:00');
   await page.selectOption('#shift-employee', 'sabrinawilliams849@gmail.com');
   await page.fill('#shift-start', '14:00');
   await page.fill('#shift-end', '21:00');
@@ -259,9 +263,60 @@ async function main() {
   });
   await dpage.goto(origin + '/board/?demo=1');
   await dpage.waitForSelector('#week-grid');
-  await dpage.locator('[data-gap]').first().click();
+  await dpage.evaluate(function () {
+    var data = {
+      checklists: { start: [], end: [] },
+      progress: {},
+      shiftsLive: [],
+      shiftsDraft: [
+        { id: 'chev-am', store: 'Thomasville Chevron', date: '2026-12-28', start: '06:00', end: '14:00', name: 'Felicity Moore', email: 'lissimone700@gmail.com', assigned: true, tasks: [] },
+        { id: 'chev-pm', store: 'Thomasville Chevron', date: '2026-12-28', start: '14:00', end: '22:00', name: 'Sabrina Williams', email: 'sabrinawilliams849@gmail.com', assigned: true, tasks: [] },
+        { id: 'chev-on', store: 'Thomasville Chevron', date: '2026-12-28', start: '22:00', end: '06:00', name: 'Porshia Robinson', email: 'porshia_robinson10@yahoo.com', assigned: true, tasks: [] }
+      ],
+      sales: [], orders: [], prices: [], tickets: [], onboarding: [], deposits: [], publishedAt: ''
+    };
+    localStorage.setItem('varsa.ops.v1', JSON.stringify(data));
+  });
+  await dpage.reload();
+  await dpage.waitForSelector('#week-grid');
+  var monday = dpage.locator('[data-date="2026-12-28"]');
+  assert.ok((await monday.textContent()).indexOf('24.0 / 24.0 hrs filled') >= 0);
+  assert.ok((await monday.textContent()).indexOf('Porshia Robinson') >= 0);
+  assert.ok((await monday.textContent()).indexOf('10:00 PM–6:00 AM') >= 0);
+  assert.strictEqual(await monday.locator('[data-gap]').count(), 0);
+  assert.strictEqual((await monday.textContent()).indexOf('EMPTY'), -1);
+  await dpage.screenshot({ path: path.join(shots, 'chevron_24h_timeline.png'), fullPage: true });
+  await dpage.evaluate(function () {
+    var raw = JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}');
+    raw.shiftsDraft = (raw.shiftsDraft || []).filter(function (s) { return s.id !== 'chev-on'; });
+    localStorage.setItem('varsa.ops.v1', JSON.stringify(raw));
+  });
+  await dpage.reload();
+  await dpage.waitForSelector('[data-date="2026-12-28"] [data-gap]');
+  await dpage.locator('[data-date="2026-12-28"] [data-gap]').click();
   await dpage.waitForSelector('#shift-employee');
-  assert.ok((await dpage.locator('#shift-employee').textContent()).indexOf('Sabrina Williams') >= 0);
+  assert.strictEqual(await dpage.locator('#modal-title').textContent(), 'Fill Empty Gap');
+  assert.strictEqual(await dpage.locator('#shift-start').inputValue(), '22:00');
+  assert.strictEqual(await dpage.locator('#shift-end').inputValue(), '06:00');
+  assert.ok((await dpage.locator('#cap-preview').textContent()).indexOf('8.0 hrs') >= 0);
+  await dpage.click('#modal-cancel');
+  await dpage.click('[data-store="Thomasville Outrun"]');
+  await dpage.waitForSelector('#week-grid');
+  assert.ok((await dpage.locator('#hours-caps').textContent()).indexOf('5 AM – midnight') >= 0);
+  await dpage.evaluate(function () {
+    var data = JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}');
+    data.shiftsDraft = [
+      { id: 'out-am', store: 'Thomasville Outrun', date: '2026-12-28', start: '05:00', end: '13:00', name: 'Allison Watkins', email: 'allisonwatkins2394@gmail.com', assigned: true, tasks: [] },
+      { id: 'out-late', store: 'Thomasville Outrun', date: '2026-12-28', start: '19:00', end: '00:00', name: 'Felicity Moore', email: 'lissimone700@gmail.com', assigned: true, tasks: [] },
+      { id: 'out-11', store: 'Thomasville Outrun', date: '2026-12-29', start: '19:00', end: '23:00', name: 'Sabrina Williams', email: 'sabrinawilliams849@gmail.com', assigned: true, tasks: [] }
+    ];
+    localStorage.setItem('varsa.ops.v1', JSON.stringify(data));
+  });
+  await dpage.reload();
+  await dpage.waitForSelector('[data-date="2026-12-28"]');
+  assert.ok((await dpage.locator('[data-date="2026-12-28"]').textContent()).indexOf('Allison Watkins') >= 0);
+  assert.ok((await dpage.locator('[data-date="2026-12-28"]').textContent()).indexOf('7:00 PM–12:00 AM') >= 0);
+  assert.ok((await dpage.locator('[data-date="2026-12-29"]').textContent()).indexOf('7:00 PM–11:00 PM') >= 0);
   await dpage.screenshot({ path: path.join(shots, 'ops-board-desktop.png'), fullPage: true });
   await dpage.goto(origin + '/manager/?demo=1');
   await dpage.waitForSelector('[data-manager-tool="Daily Deposit"]');

@@ -19,24 +19,67 @@ assert.ok(R.OVERLAP_REASONS.indexOf('Cooler Room') >= 0);
 
 assert.strictEqual(R.mondayOf('2026-12-28'), '2026-12-28');
 assert.strictEqual(R.weekLabel('2026-12-28'), 'Mon Dec 28 – Sun Jan 3');
-assert.strictEqual(R.storeWindow('Thomasville Chevron').hours, 18);
-assert.strictEqual(R.storeWeekCap('Thomasville Chevron'), 126);
+assert.strictEqual(R.storeWindow('Thomasville Chevron').hours, 24);
+assert.strictEqual(R.storeWindow('Thomasville Chevron').start, 360);
+assert.strictEqual(R.storeWindow('Thomasville Chevron').end, 1800);
+assert.strictEqual(R.storeWindow('Thomasville Chevron').label, '6 AM – 6 AM');
+assert.strictEqual(R.storeWeekCap('Thomasville Chevron'), 168);
+assert.strictEqual(R.storeWindow('Thomasville Outrun').hours, 19);
+assert.strictEqual(R.storeWindow('Thomasville Outrun').start, 300);
+assert.strictEqual(R.storeWindow('Thomasville Outrun').end, 1440);
 var emptyCover = R.coverageGaps([], 'Thomasville Chevron', '2026-12-28');
 assert.strictEqual(emptyCover.gaps.length, 1);
-assert.strictEqual(emptyCover.unfilled, 18);
+assert.strictEqual(emptyCover.unfilled, 24);
+assert.strictEqual(emptyCover.gaps[0].start, '06:00');
+assert.strictEqual(emptyCover.gaps[0].end, '06:00');
 var monday = [
   { store: 'Thomasville Chevron', date: '2026-12-28', start: '09:00', end: '14:00', name: 'Allison Watkins' }
 ];
 var mondayCover = R.coverageGaps(monday, 'Thomasville Chevron', '2026-12-28');
 assert.strictEqual(mondayCover.filled, 5);
-assert.strictEqual(mondayCover.unfilled, 13);
+assert.strictEqual(mondayCover.unfilled, 19);
 assert.strictEqual(mondayCover.gaps.length, 2);
-assert.strictEqual(mondayCover.gaps[0].start, '05:00');
+assert.strictEqual(mondayCover.gaps[0].start, '06:00');
 assert.strictEqual(mondayCover.gaps[1].start, '14:00');
-var leftover = R.remainingGap(mondayCover.gaps[1], '14:00', '21:00');
+var leftover = R.remainingGap(mondayCover.gaps[1], '14:00', '21:00', R.storeWindow('Thomasville Chevron'));
 assert.strictEqual(leftover.length, 1);
 assert.strictEqual(leftover[0].start, '21:00');
 assert.strictEqual(R.employeeWeekHours(monday, { name: 'Allison Watkins' }, '2026-12-28'), 5);
+var chevronDay = [
+  { store: 'Thomasville Chevron', date: '2026-12-28', start: '06:00', end: '14:00', name: 'Felicity Moore' },
+  { store: 'Thomasville Chevron', date: '2026-12-28', start: '14:00', end: '22:00', name: 'Sabrina Williams' },
+  { store: 'Thomasville Chevron', date: '2026-12-28', start: '22:00', end: '06:00', name: 'Porshia Robinson' }
+];
+var fullCover = R.coverageGaps(chevronDay, 'Thomasville Chevron', '2026-12-28');
+assert.strictEqual(fullCover.filled, 24);
+assert.strictEqual(fullCover.unfilled, 0);
+assert.strictEqual(fullCover.gaps.length, 0);
+assert.ok(!fullCover.gaps.some(function (g) { return g.start === '05:00'; }));
+var overnightClip = R.clipInterval('22:00', '06:00', R.storeWindow('Thomasville Chevron'));
+assert.deepStrictEqual(overnightClip, [1320, 1800]);
+assert.strictEqual(R.shiftHours('22:00', '06:00'), 8);
+assert.strictEqual(R.employeeWeekHours(chevronDay, { name: 'Porshia Robinson' }, '2026-12-28'), 8);
+var overnightGapCover = R.coverageGaps(chevronDay.slice(0, 2), 'Thomasville Chevron', '2026-12-28');
+assert.strictEqual(overnightGapCover.gaps.length, 1);
+assert.strictEqual(overnightGapCover.gaps[0].start, '22:00');
+assert.strictEqual(overnightGapCover.gaps[0].end, '06:00');
+assert.strictEqual(overnightGapCover.gaps[0].hours, 8);
+var overnightLeft = R.remainingGap(overnightGapCover.gaps[0], '22:00', '02:00', R.storeWindow('Thomasville Chevron'));
+assert.strictEqual(overnightLeft.length, 1);
+assert.strictEqual(overnightLeft[0].start, '02:00');
+assert.strictEqual(overnightLeft[0].end, '06:00');
+assert.strictEqual(overnightLeft[0].hours, 4);
+assert.strictEqual(R.overlaps(chevronDay[2], { store: 'Thomasville Chevron', date: '2026-12-28', start: '05:00', end: '07:00' }), false);
+assert.strictEqual(R.overlaps(chevronDay[2], { store: 'Thomasville Chevron', date: '2026-12-28', start: '00:00', end: '04:00' }), true);
+var outrunDay = [
+  { store: 'Thomasville Outrun', date: '2026-12-28', start: '05:00', end: '13:00', name: 'Allison Watkins' },
+  { store: 'Thomasville Outrun', date: '2026-12-28', start: '19:00', end: '00:00', name: 'Felicity Moore' }
+];
+var outrunCover = R.coverageGaps(outrunDay, 'Thomasville Outrun', '2026-12-28');
+assert.strictEqual(outrunCover.filled, 13);
+assert.deepStrictEqual(R.clipInterval('19:00', '00:00', R.storeWindow('Thomasville Outrun')), [1140, 1440]);
+assert.deepStrictEqual(R.clipInterval('19:00', '23:00', R.storeWindow('Thomasville Outrun')), [1140, 1380]);
+assert.deepStrictEqual(R.clipInterval('05:00', '13:00', R.storeWindow('Thomasville Outrun')), [300, 780]);
 assert.strictEqual(R.WEEKLY_CAP, 40);
 assert.ok(R.laneShifts([a, b]).length >= 2);
 
@@ -139,5 +182,8 @@ assert.ok(gs.indexOf("action === 'opsSave'") >= 0);
 assert.ok(gs.indexOf("action === 'opsEmployees'") >= 0);
 assert.ok(gs.indexOf('canOpenManager_') >= 0);
 assert.ok(gs.indexOf('10hCNWA-4w5rOBXqOB8X9iZ__ZqaL3_mhm8lfF8SIYqQ') >= 0);
+assert.ok(gs.indexOf('OPS_CHUNK_SIZE = 40000') >= 0);
+assert.ok(gs.indexOf("key0 === 'ops'") >= 0);
+assert.ok(gs.indexOf("'ops_' + idx") >= 0);
 
 console.log('ops/rules.test.js ok');

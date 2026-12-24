@@ -61,9 +61,10 @@
   }
   function axisTicks(win) {
     var ticks = [], m = win.start;
+    var step = (win.end - win.start) >= 1440 ? 240 : 180;
     while (m <= win.end) {
       ticks.push(rules.fmtTime(m).replace(':00', ''));
-      m += 180;
+      m += step;
     }
     if (ticks[ticks.length - 1] !== rules.fmtTime(win.end).replace(':00', '')) ticks.push(rules.fmtTime(win.end).replace(':00', ''));
     return ticks;
@@ -75,12 +76,9 @@
     return 'left:' + Math.max(0, left) + '%;width:' + Math.max(width, 4) + '%';
   }
   function shiftMins(shift, win) {
-    var a = rules.toMin(shift.start), b = rules.toMin(shift.end);
-    if (a == null || b == null) return null;
-    if (b <= a) b += 1440;
-    var s = Math.max(a, win.start), e = Math.min(b, win.end);
-    if (e <= s) return null;
-    return { start: s, end: e };
+    var clipped = rules.clipInterval(shift.start, shift.end, win);
+    if (!clipped) return null;
+    return { start: clipped[0], end: clipped[1] };
   }
   function capHtml() {
     var scheduled = rules.storeWeekHours(weekShifts(), storeName, weekStart);
@@ -212,6 +210,7 @@
     var remain = document.getElementById('gap-remain');
     if (!preview) return;
     var hours = rules.shiftHours(modal.start, modal.end);
+    if (!hours && modal.gap && modal.start === modal.gap.start && modal.end === modal.gap.end) hours = modal.gap.hours;
     var person = personByEmail(modal.email);
     var current = person ? rules.employeeWeekHours(allWeekShifts(), person, weekStart, modal.kind === 'edit' ? modal.shiftId : '') : 0;
     var next = current + hours;
@@ -226,7 +225,7 @@
       preview.textContent = 'Shift Duration: ' + rules.fmtHours(hours) + ' hrs · ' + person.name + ' Total updates from ' + rules.fmtHours(current) + 'h → ' + rules.fmtHours(next) + 'h (under 40h cap)';
     }
     if (remain && modal.gap) {
-      var leftover = rules.remainingGap(modal.gap, modal.start, modal.end) || [];
+      var leftover = rules.remainingGap(modal.gap, modal.start, modal.end, rules.storeWindow(storeName)) || [];
       if (leftover.length) {
         remain.hidden = false;
         remain.textContent = 'Remaining Gap: ' + leftover.map(function (g) {
