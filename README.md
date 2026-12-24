@@ -91,7 +91,7 @@ Managers open Daily Deposit from Manager View. Pick the store and business date,
 
 ## Manager Scheduling Board
 
-Managers open Scheduling Board from Manager View. The page shows the weekly store timeline, empty-gap blocks, store and 40-hour caps, and a cashier dropdown from Employee Master. Draft Mode, Live View, Publish to Live, and Discard Draft stay on that board.
+Managers open Scheduling Board from Manager View. The page shows the weekly store timeline, empty-gap blocks, store and 40-hour caps, and a cashier dropdown from Employee Master. Draft Mode, Live View, Save Draft, Publish to Live, and Discard Draft stay on that board. Save Draft keeps the current draft without changing what cashiers see in Live View. Opening a shift shows **+ Add Another Employee**, which pre-fills the same store, date, and times. Overlapping assignments show a same-shift callout and a confirm button such as **Confirm: Add 2nd Employee**.
 
 Thomasville Chevron uses a 6:00 AM–6:00 AM operating day (24 hours) with standard coverage 6:00 AM–2:00 PM, 2:00 PM–10:00 PM, and 10:00 PM–6:00 AM. Thomasville Outrun stays 5:00 AM–midnight (19 hours). Overnight shifts such as 10:00 PM–6:00 AM stay on that day’s timeline.
 

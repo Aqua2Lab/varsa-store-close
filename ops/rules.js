@@ -219,6 +219,48 @@
       return s.date === date && (!store || s.store === store);
     })).length;
   }
+  function overlappingShifts(shifts, candidate, exceptId) {
+    return (shifts || []).filter(function (s) {
+      if (!s || !candidate) return false;
+      if (exceptId && s.id === exceptId) return false;
+      if (candidate.id && s.id === candidate.id) return false;
+      return overlaps(s, candidate);
+    });
+  }
+  function overlapStaffCount(shifts, shift) {
+    if (!shift) return 0;
+    return 1 + overlappingShifts(shifts, shift, shift.id).length;
+  }
+  function ordinalLabel(n) {
+    var num = Number(n) || 0;
+    var v = num % 100;
+    if (v >= 11 && v <= 13) return num + 'th';
+    if (num % 10 === 1) return num + 'st';
+    if (num % 10 === 2) return num + 'nd';
+    if (num % 10 === 3) return num + 'rd';
+    return num + 'th';
+  }
+  function overlapHeading(existingCount) {
+    var next = (Number(existingCount) || 0) + 1;
+    if (next <= 1) return 'Adding Another Employee to the Same Shift';
+    return ordinalLabel(next) + ' Employee on Same Shift';
+  }
+  function overlapCallout(newName, clashes) {
+    var list = clashes || [];
+    var who = String(newName || '').trim() || 'another employee';
+    var named = list.map(function (s) {
+      return String(s.name || 'a coworker') + ' (' + fmtTime(s.start) + '–' + fmtTime(s.end) + ')';
+    });
+    var together = list.length <= 1 ? 'Both employees will be scheduled together.' : 'All ' + (list.length + 1) + ' employees will be scheduled together.';
+    var already = named.length ? named.join(' and ') : 'someone already scheduled';
+    return 'You are adding ' + who + ' to the same shift as ' + already + '. ' + together;
+  }
+  function overlapSubmitLabel(existingCount, editing) {
+    if (editing) return 'Save Shift';
+    var next = (Number(existingCount) || 0) + 1;
+    if (next <= 1) return 'Assign Shift';
+    return 'Confirm: Add ' + ordinalLabel(next) + ' Employee';
+  }
   function canEditSpecialTask(shift) {
     return !(shift && shift.assigned);
   }
@@ -437,6 +479,12 @@
     overlaps: overlaps,
     overlapPairs: overlapPairs,
     dayOverlapCount: dayOverlapCount,
+    overlappingShifts: overlappingShifts,
+    overlapStaffCount: overlapStaffCount,
+    ordinalLabel: ordinalLabel,
+    overlapHeading: overlapHeading,
+    overlapCallout: overlapCallout,
+    overlapSubmitLabel: overlapSubmitLabel,
     canEditSpecialTask: canEditSpecialTask,
     lockTasksOnAssign: lockTasksOnAssign,
     saleQualifies: saleQualifies,
