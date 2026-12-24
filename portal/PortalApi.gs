@@ -748,6 +748,15 @@ function withLock_(fn) {
   lock.waitLock(20000);
   try { return fn(); } finally { lock.releaseLock(); }
 }
+function rosterStore_(row, map) {
+  var keys = ['Home Store', 'Store', 'Location', 'Work Store'];
+  var i, idx;
+  for (i = 0; i < keys.length; i++) {
+    idx = map[keys[i]];
+    if (idx != null && String(row[idx] || '').trim()) return String(row[idx]).trim();
+  }
+  return '';
+}
 function roster_() {
   var sh = SpreadsheetApp.openById(EMPLOYEE_SHEET_ID).getSheetByName('Employee Roster');
   if (!sh) return [];
@@ -774,6 +783,8 @@ function roster_() {
       email: email,
       title: String(row[map.Role] || '').trim(),
       department: map.Department != null ? String(row[map.Department] || '').trim() : '',
+      store: rosterStore_(row, map),
+      status: 'Active',
       docsFolderId: docsFolderFromRow_(row, map)
     };
     person.role = portalRole(person);
@@ -1039,8 +1050,26 @@ function resetPassword_(actor, email) {
 }
 function publicPeople_() {
   return roster_().map(function (p) {
-    return { empId: p.empId, name: p.name, email: p.email, title: p.title, department: p.department, role: p.role };
+    return { empId: p.empId, name: p.name, email: p.email, title: p.title, department: p.department, role: p.role, store: p.store || '', status: p.status || 'Active' };
   });
+}
+function opsEmployees_(user) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can load the employee list.' };
+  return {
+    ok: true,
+    employees: roster_().map(function (p) {
+      return {
+        empId: p.empId,
+        name: p.name,
+        email: p.email,
+        title: p.title,
+        role: p.role,
+        department: p.department,
+        store: p.store || '',
+        status: p.status || 'Active'
+      };
+    })
+  };
 }
 function publishedMap_(weeks, requests) {
   var map = {};
@@ -1393,6 +1422,7 @@ function handle_(action, payload) {
     if (action === 'downloadMyDocument') return downloadMyDocument_(user, payload.fileId);
     if (action === 'opsLoad') return opsLoad_(user);
     if (action === 'opsSave') return withLock_(function () { return opsSave_(user, payload.data || {}); });
+    if (action === 'opsEmployees') return opsEmployees_(user);
     if (action === 'opsSetPin') return withLock_(function () { return opsSetPin_(user, payload.email, payload.pin); });
     if (action === 'hours') {
       var email = user.role === 'cashier' ? user.email : '';

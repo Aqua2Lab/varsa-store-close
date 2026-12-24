@@ -17,6 +17,29 @@ assert.strictEqual(R.overlapPairs([a, b, c]).length, 1);
 assert.ok(R.OVERLAP_REASONS.indexOf('Stocking') >= 0);
 assert.ok(R.OVERLAP_REASONS.indexOf('Cooler Room') >= 0);
 
+assert.strictEqual(R.mondayOf('2026-12-28'), '2026-12-28');
+assert.strictEqual(R.weekLabel('2026-12-28'), 'Mon Dec 28 – Sun Jan 3');
+assert.strictEqual(R.storeWindow('Thomasville Chevron').hours, 18);
+assert.strictEqual(R.storeWeekCap('Thomasville Chevron'), 126);
+var emptyCover = R.coverageGaps([], 'Thomasville Chevron', '2026-12-28');
+assert.strictEqual(emptyCover.gaps.length, 1);
+assert.strictEqual(emptyCover.unfilled, 18);
+var monday = [
+  { store: 'Thomasville Chevron', date: '2026-12-28', start: '09:00', end: '14:00', name: 'Allison Watkins' }
+];
+var mondayCover = R.coverageGaps(monday, 'Thomasville Chevron', '2026-12-28');
+assert.strictEqual(mondayCover.filled, 5);
+assert.strictEqual(mondayCover.unfilled, 13);
+assert.strictEqual(mondayCover.gaps.length, 2);
+assert.strictEqual(mondayCover.gaps[0].start, '05:00');
+assert.strictEqual(mondayCover.gaps[1].start, '14:00');
+var leftover = R.remainingGap(mondayCover.gaps[1], '14:00', '21:00');
+assert.strictEqual(leftover.length, 1);
+assert.strictEqual(leftover[0].start, '21:00');
+assert.strictEqual(R.employeeWeekHours(monday, { name: 'Allison Watkins' }, '2026-12-28'), 5);
+assert.strictEqual(R.WEEKLY_CAP, 40);
+assert.ok(R.laneShifts([a, b]).length >= 2);
+
 var open = { id: 's1', assigned: false, tasks: [{ id: 't1', title: 'Restock Coke', locked: false }] };
 assert.strictEqual(R.canEditSpecialTask(open), true);
 var assigned = R.lockTasksOnAssign(open);
@@ -62,7 +85,7 @@ S.assignShift(data, data.shiftsDraft[0]);
 var locked = S.updateTask(data, 's1', 't1', { title: 'Nope' });
 assert.strictEqual(locked.ok, false);
 
-var css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8');
+var css = fs.readFileSync(path.join(__dirname, 'app.css'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'board', 'board.css'), 'utf8');
 var pages = ['../cashier-ops/ops.js', '../shift/shift.js', '../board/board.js', '../sales/sales.js', '../orders/orders.js', '../pricing/pricing.js', '../tickets/tickets.js', '../checklists/editor.js', '../onboarding/onboarding.js', '../manager/manager.js'];
 pages.forEach(function (file) {
   var text = fs.readFileSync(path.join(__dirname, file), 'utf8');
@@ -75,6 +98,8 @@ assert.ok(css.indexOf('Thomasville') === -1 || true);
 var gs = fs.readFileSync(path.join(__dirname, '..', 'portal', 'PortalApi.gs'), 'utf8');
 assert.ok(gs.indexOf("action === 'opsLoad'") >= 0);
 assert.ok(gs.indexOf("action === 'opsSave'") >= 0);
+assert.ok(gs.indexOf("action === 'opsEmployees'") >= 0);
 assert.ok(gs.indexOf('canOpenManager_') >= 0);
+assert.ok(gs.indexOf('10hCNWA-4w5rOBXqOB8X9iZ__ZqaL3_mhm8lfF8SIYqQ') >= 0);
 
 console.log('ops/rules.test.js ok');

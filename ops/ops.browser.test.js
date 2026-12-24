@@ -70,7 +70,7 @@ async function main() {
 
   await page.goto(origin + '/board/?demo=1');
   await page.waitForSelector('#login-email, [data-tool="cashier-tools"], h1');
-  assert.ok((await page.url()).indexOf('/board/') === -1 || (await page.locator('#assign-shift').count()) === 0);
+  assert.ok((await page.url()).indexOf('/board/') === -1 || (await page.locator('#week-grid').count()) === 0);
 
   await page.goto(origin + '/cashier-ops/?demo=1');
   await page.waitForSelector('[data-tool="shift-start"]');
@@ -117,19 +117,38 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'ops-manager-mobile.png'), fullPage: true });
 
   await page.goto(origin + '/board/?demo=1');
-  await page.waitForSelector('#assign-shift');
-  await page.fill('#shift-name', 'Sabrina Williams');
-  await page.click('#assign-shift');
-  await page.waitForSelector('[data-shift]');
-  await page.fill('#shift-name', 'Tiffany Johnson');
+  await page.waitForSelector('#week-grid');
+  assert.strictEqual(await page.locator('#shift-name').count(), 0);
+  assert.ok((await page.locator('#week-label').textContent()).indexOf('Mon Dec 28') >= 0);
+  assert.ok((await page.locator('#store-cap-value').textContent()).indexOf('126.0') >= 0);
+  assert.ok((await page.locator('#employee-caps').textContent()).indexOf('Sabrina Williams') >= 0);
+  assert.ok((await page.locator('[data-gap]').count()) >= 7);
+  await page.locator('[data-date="2026-12-28"] [data-gap]').first().click();
+  await page.waitForSelector('#shift-employee');
+  assert.strictEqual(await page.locator('#shift-date').inputValue(), '2026-12-28');
+  assert.strictEqual(await page.locator('#shift-start').inputValue(), '05:00');
+  assert.strictEqual(await page.locator('#shift-end').inputValue(), '23:00');
+  await page.selectOption('#shift-employee', 'sabrinawilliams849@gmail.com');
+  await page.fill('#shift-start', '14:00');
+  await page.fill('#shift-end', '21:00');
+  await page.waitForFunction(function () {
+    return (document.getElementById('cap-preview') || {}).textContent.indexOf('under 40h cap') >= 0;
+  });
+  assert.ok((await page.locator('#gap-remain').textContent()).indexOf('Remaining Gap') >= 0);
   await page.fill('#task-title', 'Restock 20oz Coke in cooler room');
   await page.click('#assign-shift');
-  await page.waitForSelector('#overlap-notice:not([hidden])');
+  await page.waitForSelector('[data-shift]');
+  assert.ok((await page.locator('body').textContent()).indexOf('Sabrina Williams') >= 0);
+  await page.click('[data-shift]');
+  await page.waitForSelector('#add-overlap');
+  assert.ok((await page.locator('body').textContent()).indexOf('Locked') >= 0);
+  await page.click('#add-overlap');
+  await page.waitForSelector('#shift-employee');
+  await page.selectOption('#shift-employee', 'lissimone700@gmail.com');
   await page.click('[data-reason="Cooler Room"]');
   await page.click('#assign-shift');
   await page.waitForSelector('.badge');
   assert.ok((await page.locator('#overlap-count').textContent()).indexOf('1 Overlap') >= 0);
-  assert.ok((await page.locator('body').textContent()).indexOf('Locked') >= 0);
   await page.click('#publish');
   await page.waitForSelector('[data-mode="live"][aria-pressed="true"]');
   assert.strictEqual(await page.locator('#assign-shift').count(), 0);
@@ -186,7 +205,10 @@ async function main() {
     }));
   });
   await dpage.goto(origin + '/board/?demo=1');
-  await dpage.waitForSelector('#assign-shift');
+  await dpage.waitForSelector('#week-grid');
+  await dpage.locator('[data-gap]').first().click();
+  await dpage.waitForSelector('#shift-employee');
+  assert.ok((await dpage.locator('#shift-employee').textContent()).indexOf('Sabrina Williams') >= 0);
   await dpage.screenshot({ path: path.join(shots, 'ops-board-desktop.png'), fullPage: true });
   await dpage.goto(origin + '/manager/?demo=1');
   await dpage.waitForSelector('[data-store="Thomasville Outrun"]');
