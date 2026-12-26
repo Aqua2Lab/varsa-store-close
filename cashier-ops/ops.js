@@ -27,9 +27,26 @@
       return data;
     } catch (e) { return null; }
   }
+  function knownStore() {
+    var user = state.user || {};
+    var raw = user.store || user.homeStore || user.home_store || '';
+    if (!raw) {
+      try { raw = localStorage.getItem('vc_store') || ''; } catch (e) { raw = ''; }
+    }
+    return raw;
+  }
+  function resolvedHref(tool) {
+    if (tool.id === 'item-photo-count' && catalog.itemPhotoHref) {
+      return catalog.itemPhotoHref({
+        store: knownStore(),
+        counter: state.user && state.user.name
+      });
+    }
+    return tool.href;
+  }
   function toolHref(tool) {
-    var href = tool.href;
-    if (tool.external) return href;
+    var href = resolvedHref(tool);
+    if (tool.external || (catalog.isHttpHref && catalog.isHttpHref(href))) return href;
     if (href.indexOf('../') === 0) return href;
     href = '../' + href;
     if (!state.demo) return href;

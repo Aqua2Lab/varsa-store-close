@@ -76,6 +76,7 @@ async function main() {
   await page.waitForSelector('[data-tool="shift-start"]');
   var opsNames = await page.locator('.tool b').allTextContents();
   assert.ok(opsNames.indexOf('Daily Shift Checklist') >= 0);
+  assert.ok(opsNames.indexOf('Item Photo Count') >= 0);
   assert.ok(opsNames.indexOf('High-Value Sales ($30+)') >= 0);
   assert.ok(opsNames.indexOf('Manager View') === -1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-tools-mobile.png'), fullPage: true });

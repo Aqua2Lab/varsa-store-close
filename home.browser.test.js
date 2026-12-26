@@ -179,6 +179,11 @@ async function main() {
   assert.ok(opsTools.indexOf('Nightly Store Close') >= 0);
   assert.ok(opsTools.indexOf('Till Close') >= 0);
   assert.ok(opsTools.indexOf('Cashier Audit') >= 0);
+  assert.ok(opsTools.indexOf('Item Photo Count') >= 0);
+  var photoHref = await page.locator('[data-tool="item-photo-count"]').getAttribute('href');
+  assert.ok(photoHref.indexOf('https://aqua2lab.github.io/barcode-scanner/item-photo.html') === 0);
+  assert.ok(photoHref.indexOf('counter=Miracle%20McRae') >= 0);
+  assert.strictEqual(await page.locator('[data-tool="item-photo-count"]').getAttribute('target'), null);
   assert.ok(opsTools.indexOf('Staff Schedule') === -1);
   assert.ok(opsTools.indexOf('Invoice Upload') === -1);
   assert.ok(opsTools.indexOf('Store Audit Management') === -1);
@@ -220,6 +225,7 @@ async function main() {
   var managerCashier = await toolNames(page);
   assert.ok(managerCashier.indexOf('Nightly Store Close') >= 0);
   assert.ok(managerCashier.indexOf('Cashier Audit') >= 0);
+  assert.ok(managerCashier.indexOf('Item Photo Count') >= 0);
   assert.ok(managerCashier.indexOf('Training') >= 0);
   await page.screenshot({ path: path.join(shots, 'portal-manager-mobile.png'), fullPage: true });
 

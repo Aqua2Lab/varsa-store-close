@@ -7,6 +7,7 @@
   'use strict';
 
   var HANDBOOK = 'https://docs.google.com/document/d/1vQjqLjGieR6AYwnJVMOlK54bCtEt9f-bYu_75o4cCnY/edit';
+  var ITEM_PHOTO_URL = 'https://aqua2lab.github.io/barcode-scanner/item-photo.html';
 
   var CASHIER_TOOLS = [
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier', enabled: true },
@@ -28,6 +29,7 @@
     { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
     { id: 'cashier-tools', name: 'Cashier Tools', description: 'Store close, till close, audit, and other shift tools.', href: 'cashier-ops/', group: 'cashier', enabled: true },
     { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
+    { id: 'item-photo-count', name: 'Item Photo Count', description: 'Photo each item, then enter the name and quantity.', href: ITEM_PHOTO_URL, group: 'cashier', enabled: false },
     { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: false },
     { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: false },
     { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier', enabled: false },
@@ -88,6 +90,28 @@
       hours: 1, 'my-schedule': 1, training: 1, documents: 1, 'cashier-tools': 1, portal: 1
     };
     return CASHIER_TOOLS.filter(function (tool) { return !skip[tool.id]; });
+  }
+
+  function storeSlug(value) {
+    var text = String(value == null ? '' : value).trim().toLowerCase();
+    if (!text) return '';
+    if (text === 'outrun' || text.indexOf('outrun') !== -1) return 'outrun';
+    if (text === 'chevron' || text.indexOf('chevron') !== -1) return 'chevron';
+    return '';
+  }
+
+  function itemPhotoHref(opts) {
+    opts = opts || {};
+    var params = [];
+    var store = storeSlug(opts.store);
+    var counter = String(opts.counter == null ? '' : opts.counter).trim();
+    if (store) params.push('store=' + encodeURIComponent(store));
+    if (counter) params.push('counter=' + encodeURIComponent(counter));
+    return params.length ? ITEM_PHOTO_URL + '?' + params.join('&') : ITEM_PHOTO_URL;
+  }
+
+  function isHttpHref(href) {
+    return /^https?:\/\//i.test(String(href || ''));
   }
 
   function toolsFor(role) {
@@ -164,6 +188,8 @@
     isLeader: isLeader,
     cashierToolEnabled: cashierToolEnabled,
     cashierOpsTools: cashierOpsTools,
+    itemPhotoHref: itemPhotoHref,
+    isHttpHref: isHttpHref,
     roleLabel: roleLabel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VARSA_HOME;
