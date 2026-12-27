@@ -43,7 +43,8 @@ var PORTAL_CONFIG = {
         { name: 'Chevron Inventory Scanner', url: 'https://aqua2lab.github.io/barcode-scanner/' },
         { name: 'OutRun Inventory Scanner', url: 'https://aqua2lab.github.io/barcode-scanner/outrun.html' },
         { name: 'Product Issue / Low Stock', url: '../cashier-tools/product_issue.html' },
-        { name: 'Office Supply Tracker', url: 'https://aqua2lab.github.io/barcode-scanner/supplies.html' }
+        { name: 'Office Supply Tracker', url: 'https://aqua2lab.github.io/barcode-scanner/supplies.html' },
+        { name: 'BTC Catalog', url: '../manager-tools/btc-catalog.html' }
       ]
     },
     {
