@@ -1633,6 +1633,8 @@ function handle_(action, payload) {
     if (action === 'supportPhotoGet') return supportPhotoGet_(user, payload.fileId);
     if (action === 'supportSubmit') return withLock_(function () { return supportSubmit_(user, payload.report || payload); });
     if (action === 'supportList') return supportList_(user, payload);
+    if (action === 'syncBtcCatalog') return withLock_(function () { return syncBtcCatalog_(user); });
+    if (action === 'btcCatalogStatus') return btcCatalogStatus_(user);
     if (action === 'hours') {
       var email = ownHoursOnly(user) ? user.email : '';
       return { ok: true, punches: hours_(payload.weekStart || mondayOf(nowLocal_().slice(0, 10)), email) };
@@ -1690,6 +1692,107 @@ function handle_(action, payload) {
     return { ok: false, error: 'Unknown action.' };
   } catch (err) {
     return { ok: false, error: String(err && err.message ? err.message : err) };
+  }
+}
+function btcProp_(name) {
+  return scriptProp_(name);
+}
+function setBtcProp_(name, value) {
+  try { PropertiesService.getScriptProperties().setProperty(name, String(value == null ? '' : value)); } catch (e) {}
+}
+function hmacHex_(secret, text) {
+  var raw = Utilities.computeHmacSha256Signature(String(text || ''), String(secret || ''));
+  return raw.map(function (b) {
+    var n = (b < 0 ? b + 256 : b).toString(16);
+    return n.length === 1 ? '0' + n : n;
+  }).join('');
+}
+function btcCatalogStatus_(user) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can check the BTC catalog sync.' };
+  var webhook = btcProp_('BTC_SYNC_WEBHOOK_URL');
+  return {
+    ok: true,
+    configured: !!webhook,
+    status: btcProp_('BTC_SYNC_STATUS') || 'idle',
+    message: btcProp_('BTC_SYNC_MESSAGE') || '',
+    lastSynced: btcProp_('BTC_SYNC_AT') || '',
+    itemCount: Number(btcProp_('BTC_SYNC_COUNT') || 0) || 0,
+    jsonUrl: btcProp_('BTC_CATALOG_JSON_URL') || '',
+    error: btcProp_('BTC_SYNC_ERROR') || ''
+  };
+}
+function syncBtcCatalog_(user) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can sync the BTC catalog.' };
+  var webhook = btcProp_('BTC_SYNC_WEBHOOK_URL');
+  var secret = btcProp_('BTC_SYNC_WEBHOOK_SECRET');
+  var jsonUrl = btcProp_('BTC_CATALOG_JSON_URL');
+  if (!webhook) {
+    return {
+      ok: false,
+      configured: false,
+      error: 'ZiiZii sync is not connected yet. In this Apps Script project open Project Settings > Script Properties and add BTC_SYNC_WEBHOOK_URL. Also add BTC_SYNC_WEBHOOK_SECRET so the webhook can verify the request. Optional: BTC_CATALOG_JSON_URL if a live catalog JSON file is published after each rebuild.'
+    };
+  }
+  if (!secret) {
+    return {
+      ok: false,
+      configured: false,
+      error: 'BTC_SYNC_WEBHOOK_URL is set, but BTC_SYNC_WEBHOOK_SECRET is missing. Add the shared secret in Script Properties so the portal can send a signed sync request.'
+    };
+  }
+  var requestedAt = nowLocal_();
+  var body = {
+    action: 'syncBtcCatalog',
+    source: 'varsa-portal',
+    requestedAt: requestedAt,
+    requestedBy: user.email,
+    requestedName: user.name || ''
+  };
+  var payload = JSON.stringify(body);
+  var signature = hmacHex_(secret, payload);
+  setBtcProp_('BTC_SYNC_STATUS', 'running');
+  setBtcProp_('BTC_SYNC_MESSAGE', 'Sync requested — pulling latest catalog from ZiiZii...');
+  setBtcProp_('BTC_SYNC_ERROR', '');
+  try {
+    var response = UrlFetchApp.fetch(webhook, {
+      method: 'post',
+      contentType: 'application/json',
+      payload: payload,
+      muteHttpExceptions: true,
+      headers: {
+        'Authorization': 'Bearer ' + secret,
+        'X-Hub-Signature-256': 'sha256=' + signature
+      }
+    });
+    var code = response.getResponseCode();
+    var text = response.getContentText() || '';
+    var parsed = {};
+    try { parsed = JSON.parse(text); } catch (e) { parsed = {}; }
+    if (code < 200 || code >= 300) {
+      setBtcProp_('BTC_SYNC_STATUS', 'error');
+      setBtcProp_('BTC_SYNC_ERROR', 'The ZiiZii sync webhook returned HTTP ' + code + '.');
+      return { ok: false, configured: true, error: 'The ZiiZii sync webhook returned HTTP ' + code + '.' };
+    }
+    if (parsed.status === 'done' || parsed.ok === true) {
+      setBtcProp_('BTC_SYNC_STATUS', parsed.status === 'running' ? 'running' : 'done');
+    }
+    if (parsed.itemCount) setBtcProp_('BTC_SYNC_COUNT', parsed.itemCount);
+    if (parsed.lastSynced) setBtcProp_('BTC_SYNC_AT', parsed.lastSynced);
+    else setBtcProp_('BTC_SYNC_AT', requestedAt);
+    if (parsed.jsonUrl) jsonUrl = parsed.jsonUrl;
+    return {
+      ok: true,
+      configured: true,
+      status: btcProp_('BTC_SYNC_STATUS') || 'running',
+      message: parsed.message || 'Sync requested — pulling latest catalog from ZiiZii...',
+      jsonUrl: jsonUrl,
+      lastSynced: btcProp_('BTC_SYNC_AT'),
+      itemCount: Number(btcProp_('BTC_SYNC_COUNT') || 0) || 0
+    };
+  } catch (err) {
+    setBtcProp_('BTC_SYNC_STATUS', 'error');
+    setBtcProp_('BTC_SYNC_ERROR', String(err && err.message ? err.message : err));
+    return { ok: false, configured: true, error: 'The portal could not reach the ZiiZii sync webhook.' };
   }
 }
 function doGet(e) {

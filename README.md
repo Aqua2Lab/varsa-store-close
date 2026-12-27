@@ -30,6 +30,29 @@ Add `?demo=1` to try cashier, Store Support & Stocking (Calvin Rich), store mana
 
 Checks: `node home.test.js`, `node home.browser.test.js`, `node support/support.test.js`, and `node support/support.browser.test.js`.
 
+## BTC Catalog
+
+Managers open **BTC Catalog** from Manager Tools or the portal dashboard. The page is an interactive e-book of the ZiiZii BTC Wholesale catalog: department and category banners, product photos, cost, SRP, PROMO badges on promotional cigarette SKUs, and scannable barcodes.
+
+The bundled catalog has **5,565 items** (5,054 active + 511 discontinued) and **5,091 photos**. The printable A4 PDF is **200 pages**.
+
+- Live: https://portal.varsagroupllc.com/manager-tools/btc-catalog.html
+- Printable A4 PDF: `manager-tools/BTC_ZiiZii_Full_Catalog_A4.pdf`
+- Compact catalog JSON: `manager-tools/btc-catalog.json`
+- Rebuild the JSON after a fresh ZiiZii export: `python3 scripts/build-btc-catalog.py --catalog path/to/ziizii.json --index path/to/catalog_index.json --out manager-tools/btc-catalog.json`
+
+When the input rows already include `department`, `image_url`, `is_promo`, `barcode_kind`, and `barcode_value`, the build script uses those fields directly and keeps the source catalog order.
+
+**Sync from ZiiZii** calls `PortalApi.gs` action `syncBtcCatalog`. After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. Then add Script Properties:
+
+- `BTC_SYNC_WEBHOOK_URL` — Grok Bot / Cursor automation webhook that pulls ZiiZii and rebuilds the catalog (`https://api2.cursor.sh/automations/webhook/...`)
+- `BTC_SYNC_WEBHOOK_SECRET` — shared secret sent as `Authorization: Bearer <secret>` and `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the JSON body>`
+- `BTC_CATALOG_JSON_URL` — optional live JSON URL the e-book reloads after a finished sync
+
+Until those properties are set, the Sync button explains what to add and does not crash. Managers can also use **Import ZiiZii JSON** to load a fresh export on that device.
+
+Checks: `node manager-tools/btc-catalog.test.js`.
+
 ## Nightly Store Close
 
 The close form moved from `/` to `/store-close/` so the root can be the portal. `/store-close.html` redirects there.

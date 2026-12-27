@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b3d6e">
+<title>BTC Catalog · Varsa Manager Tools</title>
+<link rel="stylesheet" href="btc-catalog.css">
+</head>
+<body>
+<div id="gate"></div>
+<div class="app" id="app">
+  <header class="toolbar no-print">
+    <div class="toolbar-row">
+      <a class="back" href="index.html">← Manager Tools</a>
+      <h1>BTC Catalog</h1>
+      <span class="meta" id="syncMeta">Loading catalog…</span>
+    </div>
+    <div class="toolbar-row" style="margin-top:8px">
+      <button type="button" class="btn" id="tocToggle">Contents</button>
+      <input type="search" id="search" placeholder="Search name, brand, SKU, or UPC" autocomplete="off">
+      <select id="deptFilter"><option value="">All departments</option></select>
+      <button type="button" class="btn" id="viewToggle">Continuous scroll</button>
+    </div>
+    <div class="toolbar-row" style="margin-top:8px">
+      <a class="btn solid" id="pdfBtn" href="BTC_ZiiZii_Full_Catalog_A4.pdf" download="BTC_ZiiZii_Full_Catalog_A4.pdf">Download Printable A4 PDF</a>
+      <button type="button" class="btn solid" id="offlineBtn">Download Offline E-Book (.html)</button>
+      <button type="button" class="btn" id="printPageBtn">Print Current Page</button>
+      <button type="button" class="btn" id="printDeptBtn">Print Department</button>
+      <button type="button" class="btn warn" id="syncBtn">Sync from ZiiZii</button>
+      <button type="button" class="btn" id="importBtn">Import ZiiZii JSON</button>
+      <input class="file-hidden" id="importFile" type="file" accept="application/json,.json">
+    </div>
+    <div class="status hidden" id="statusBox"></div>
+  </header>
+  <div class="layout">
+    <aside class="toc" id="toc"></aside>
+    <section class="stage">
+      <div class="navrow no-print" id="navrow">
+        <button type="button" class="btn" id="prevBtn">Prev</button>
+        <button type="button" class="btn" id="nextBtn">Next</button>
+        <label>Page <input id="pageJump" type="number" min="1" value="1" style="width:72px"></label>
+        <span id="pageLabel">of 1</span>
+        <button type="button" class="btn" id="jumpBtn">Go</button>
+      </div>
+      <div class="book" id="book"></div>
+      <div class="scroll-wrap hidden" id="scrollView"></div>
+      <div class="scroll-wrap hidden" id="searchView"></div>
+    </section>
+  </div>
+</div>
+<script src="../auth-config.js"></script>
+<script src="../auth.js"></script>
+<script src="../portal/config.js"></script>
+<script src="btc-barcode.js"></script>
+<script src="btc-catalog.js"></script>
+</body>
+</html>
