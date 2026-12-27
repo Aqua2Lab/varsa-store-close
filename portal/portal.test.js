@@ -363,6 +363,8 @@ assert.ok(gs.indexOf("action === 'syncBtcCatalog'") >= 0);
 assert.ok(gs.indexOf("action === 'btcCatalogStatus'") >= 0);
 assert.ok(gs.indexOf('BTC_SYNC_WEBHOOK_URL') >= 0);
 assert.ok(gs.indexOf('BTC_SYNC_WEBHOOK_SECRET') >= 0);
+assert.ok(gs.indexOf("Authorization': 'Bearer ' + secret") >= 0);
+assert.ok(gs.indexOf('X-Hub-Signature-256') >= 0);
 assert.ok(gs.indexOf('Support_Checklists') >= 0);
 assert.ok(gs.indexOf('Store Support & Stocking') >= 0);
 assert.ok(gs.indexOf('hourlyRole(person.role)') >= 0);

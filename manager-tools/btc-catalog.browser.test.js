@@ -58,7 +58,7 @@ async function main() {
   await page.waitForSelector('.app.ready');
   await page.waitForSelector('.cover, .page');
   assert.ok((await page.locator('h1').textContent()).indexOf('BTC Catalog') >= 0);
-  assert.ok((await page.locator('#syncMeta').textContent()).indexOf('3534') >= 0);
+  assert.ok((await page.locator('#syncMeta').textContent()).indexOf('5565') >= 0);
   assert.ok(await page.locator('#pdfBtn').count() === 1);
   assert.ok(await page.locator('#offlineBtn').count() === 1);
   assert.ok(await page.locator('#syncBtn').count() === 1);

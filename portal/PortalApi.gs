@@ -1760,8 +1760,8 @@ function syncBtcCatalog_(user) {
       payload: payload,
       muteHttpExceptions: true,
       headers: {
-        'X-Varsa-Signature': signature,
-        'X-Varsa-Timestamp': requestedAt
+        'Authorization': 'Bearer ' + secret,
+        'X-Hub-Signature-256': 'sha256=' + signature
       }
     });
     var code = response.getResponseCode();

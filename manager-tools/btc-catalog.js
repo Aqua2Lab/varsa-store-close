@@ -385,7 +385,7 @@
     var rows = Array.isArray(data) ? data : (data && data.items) || [];
     if (!rows.length) return null;
     var map = (state.catalog && state.catalog.category_departments) || {};
-    var fixes = (state.catalog && state.catalog.category_fixes) || { 'BATTERIES - ELECTRICAL': 'BAKING & COOKING NEEDS', 'R.J. REYNOLDS #2': 'R.J. REYNOLDS' };
+    var fixes = (state.catalog && state.catalog.category_fixes) || {};
     var prefix = {};
     rows.forEach(function (row) {
       var cat = fixes[row.category] || row.category || row.c;
@@ -397,13 +397,15 @@
     });
     var itemsOut = rows.map(function (row) {
       if (row.d && row.n) return row;
-      var category = fixes[row.category] || row.category || '';
-      var department = map[category] || 'General Merchandise & Novelty';
-      var info = BTC_BARCODE.classify(row.upc, row.sku);
+      var category = row.department ? String(row.category || '') : (fixes[row.category] || row.category || '');
+      var department = row.department || map[category] || 'General Merchandise & Novelty';
+      var info = row.barcode_kind && row.barcode_value
+        ? { kind: row.barcode_kind, code: String(row.barcode_value), fallback: false }
+        : BTC_BARCODE.classify(row.upc, row.sku);
       var desc = String(row.description || '').trim();
-      var promo = department === 'Cigarettes' && (/PROMO/i.test(category) || /OFF/i.test(desc));
+      var promo = row.is_promo != null ? !!row.is_promo : (department === 'Cigarettes' && (/PROMO/i.test(category) || /OFF/i.test(desc)));
       return {
-        d: department, c: category, b: brandFor(desc, prefix[category] || {}),
+        d: department, c: category, b: row.brand || brandFor(desc, prefix[category] || {}),
         s: String(row.sku || ''), u: String(row.upc || ''), n: desc,
         p: String(row.pack || ''), un: String(row.unit || ''), cost: String(row.cost || ''),
         uom: String(row.uom || ''), srp: String(row.srp || ''), img: String(row.image_url || ''),
@@ -411,11 +413,14 @@
       };
     });
     var departments = (state.catalog && state.catalog.departments) || [];
-    itemsOut.sort(function (a, b) {
-      var da = departments.indexOf(a.d), db = departments.indexOf(b.d);
-      if (da !== db) return da - db;
-      return (a.c + '\t' + a.b + '\t' + a.n + '\t' + a.s).localeCompare(b.c + '\t' + b.b + '\t' + b.n + '\t' + b.s);
-    });
+    var keepOrder = rows.every(function (row) { return row.sort_order != null || row.department; });
+    if (!keepOrder) {
+      itemsOut.sort(function (a, b) {
+        var da = departments.indexOf(a.d), db = departments.indexOf(b.d);
+        if (da !== db) return da - db;
+        return (a.c + '\t' + a.b + '\t' + a.n + '\t' + a.s).localeCompare(b.c + '\t' + b.b + '\t' + b.n + '\t' + b.s);
+      });
+    }
     return {
       v: 1,
       generated_at: new Date().toISOString(),
