@@ -6,8 +6,8 @@
    1234 in that example is not a PIN that is set here. */
 var VARSA_AUTH = {
   manager: {
-    salt: "b07e5c9a01ad1709e8f74d8e6b1549d8",
-    hash: "a82a2d206754a65cd8c40b92e1e09205ad8549526a2474e36838410608955db1"
+    salt: "3cb3ead12368c494a9a88b4eadc5a5f9",
+    hash: "2d8096d4db6931e7418d69156a4ebe2864dcdda7fbf66ff1544614e7ca7f2bfe"
   },
   cashier: {
     salt: "9f9b86c1f3827db09f94b65402ce0c89",
