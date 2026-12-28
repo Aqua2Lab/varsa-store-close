@@ -1,5 +1,5 @@
 /* Varsa Group employee portal.
-   Cashiers pick shifts. Admins approve or decline in one tap.
+   Cashiers review hours and their assigned schedule. Admins approve or decline remaining picks in one tap.
    An approval is written to Schedule_Shifts immediately.
    Pure rules are on VARSA_PORTAL so node tests and PortalApi.gs stay aligned.
    Overnight shifts are dated by the clock-in day. */
@@ -782,8 +782,8 @@
   var SESSION_KEY = 'varsa.portal.session.v1';
   var FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var state = {
-    demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'pick',
-    weekStart: FIRST_WEEK, hoursWeek: '', storeFilter: 'all',
+    demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'hours',
+    weekStart: FIRST_WEEK, hoursWeek: '',
     login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
     flash: null, resetOpen: false, dialog: '', overviewOpen: true
   };
@@ -1009,7 +1009,7 @@
     if (role === 'admin') return 'approve';
     if (role === 'manager') return 'team';
     if (role === 'support') return 'hours';
-    return 'pick';
+    return 'hours';
   }
   function signIn(person) {
     state.user = { email: person.email, name: person.name, empId: person.empId, role: person.role, title: person.title };
@@ -1032,9 +1032,8 @@
   function viewsFor(role) {
     if (role === 'cashier') {
       return [
-        { id: 'pick', label: 'Pick Shifts' },
-        { id: 'schedule', label: 'My Schedule' },
-        { id: 'hours', label: 'My Hours' }
+        { id: 'hours', label: 'My Hours' },
+        { id: 'schedule', label: 'My Schedule' }
       ];
     }
     if (role === 'support') {
@@ -1200,76 +1199,6 @@
       '<section class="card"><div class="week-nav"><button type="button" class="btn secondary" id="hours-prev">Previous</button><h2 id="hours-label">' + h(shortDate(week) + ' – ' + shortDate(P.addDays(week, 6))) + '</h2><button type="button" class="btn secondary" id="hours-next">Next</button></div>' +
       '<p class="muted">Monday through Sunday. An overnight shift stays on the day you clocked in.</p><p class="total" id="week-total">' + fmtH(total) + ' h</p><p class="muted">Total this week</p>' + days + '</section>');
   }
-  function selectedHours(week) {
-    var end = P.addDays(week.weekStart, 6);
-    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email).filter(function (s) {
-      return s.date >= week.weekStart && s.date <= end;
-    });
-    return P.sumWeekHours(held, week.weekStart);
-  }
-  function picksOpen(week) { return !!(week && week.status === 'open' && P.bookingAllows(week, state.now)); }
-  function closedReason(week) {
-    if (!week || week.status !== 'open') return 'Picks are closed this week.';
-    var openDay = String(week.bookingOpen || '').slice(0, 10);
-    var closeDay = String(week.bookingClose || '').slice(0, 10);
-    if (openDay && closeDay) return 'Picks open ' + shortDate(openDay) + ' through ' + shortDate(closeDay) + '.';
-    return 'Picks are closed this week.';
-  }
-  function renderPick() {
-    var week = ensureWeek(state.weekStart);
-    var hours = selectedHours(week);
-    var pct = Math.min(100, (hours / P.MAX_WEEK_HOURS) * 100);
-    var open = picksOpen(week);
-    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email);
-    var days = P.rangeDays(week.weekStart, P.addDays(week.weekStart, 6)).map(function (date) {
-      var cards = (week.slots || []).filter(function (s) {
-        if (s.date !== date) return false;
-        if (state.storeFilter === 'all') return true;
-        return storeShort(s.store) === state.storeFilter;
-      }).map(function (slot) {
-        var issues = P.validateAssignment(slot, held, state.user);
-        var primary = P.activePrimary(state.db.requests, slot.id);
-        var mine = ownActive(state.db.requests, state.user.email, slot.id);
-        var backups = P.activeBackups(state.db.requests, slot.id);
-        var badge = 'Open', badgeCls = 'blue';
-        if (mine && mine.kind === 'primary' && mine.status === 'approved') { badge = 'Approved ✓'; badgeCls = 'ok'; }
-        else if (mine && mine.kind === 'primary') { badge = 'You Picked (Pending)'; badgeCls = 'amber'; }
-        else if (mine && mine.kind === 'backup') { badge = 'Backup #' + mine.position; badgeCls = 'amber'; }
-        else if (primary) { badge = 'Taken by ' + primary.name; badgeCls = primary.status === 'approved' ? 'ok' : 'amber'; }
-        var label = 'Pick Shift', attr = '', disabled = false, reason = '', codes = '';
-        if (mine) {
-          label = 'Cancel Pick';
-          if (open) attr = ' data-cancel="' + h(slot.id) + '"';
-          else { disabled = true; reason = closedReason(week); }
-        } else if (!open) {
-          label = primary ? 'Join Backup' : 'Pick Shift';
-          disabled = true;
-          reason = closedReason(week);
-        } else if (!issues.ok) {
-          label = primary ? 'Join Backup' : 'Pick Shift';
-          disabled = true;
-          reason = issues.violations.map(function (v) { return P.friendlyReason(v.code, slot, held); }).join(' · ');
-          codes = issues.violations.map(function (v) { return v.code; }).join(' ');
-        } else if (!primary) {
-          attr = ' data-pick="' + h(slot.id) + '"';
-        } else {
-          label = 'Join Backup';
-          attr = ' data-join-waitlist="' + h(slot.id) + '"';
-        }
-        var guard = reason ? '<p class="guard"' + (codes ? ' data-guard-codes="' + h(codes) + '"' : '') + '>' + h(reason) + '</p>' : '';
-        var wait = backups.length ? '<p class="backup-line">Backup #' + backups[0].position + ' ' + h(backups[0].name) + (backups.length > 1 ? ' · +' + (backups.length - 1) + ' more' : '') + '</p>' : '';
-        return '<article class="slot" data-slot-id="' + h(slot.id) + '" data-date="' + h(slot.date) + '" data-slot-name="' + h(slot.name) + '" data-store="' + h(slot.store) + '"><div class="slot-top"><p class="shift-line">' + h(shiftLine(slot)) + '</p><span class="pill ' + badgeCls + '">' + h(badge) + '</span></div>' + wait + guard + '<button type="button" class="btn big"' + (disabled ? ' disabled' : '') + attr + '>' + h(label) + '</button></article>';
-      }).join('');
-      if (!cards) return '';
-      return '<section class="day"><h3>' + h(dayTitle(date)) + '</h3>' + cards + '</section>';
-    }).join('');
-    var filters = [['all', 'All Stores'], ['Chevron', 'Chevron'], ['OutRun', 'OutRun']].map(function (o) {
-      return '<button type="button" data-store-filter="' + o[0] + '" aria-pressed="' + (state.storeFilter === o[0] ? 'true' : 'false') + '">' + o[1] + '</button>';
-    }).join('');
-    shell(weekNav() + '<div class="nav filters" aria-label="Store">' + filters + '</div>' +
-      '<div class="hours-bar" id="hours-bar" data-hours="' + fmtH(hours) + '" data-max="40"><strong>Selected: ' + shortHours(hours) + 'h / 40h max</strong><div class="track" aria-hidden="true"><div class="fill' + (hours > 40 ? ' over' : '') + '" style="width:' + pct + '%"></div></div></div>' +
-      '<div id="pick-list">' + (days || '<p class="card">No shifts for that store this week.</p>') + '</div>');
-  }
   function renderSchedule() {
     var today = String(state.now || '').slice(0, 10);
     var byId = indexBy(allSlots(), 'id');
@@ -1417,8 +1346,7 @@
     if (!state.user) { renderLogin(); return; }
     if (state.view === 'admin') state.view = 'approve';
     if (!allowedView(state.view)) state.view = defaultView(state.user.role);
-    if (state.view === 'pick') renderPick();
-    else if (state.view === 'schedule') renderSchedule();
+    if (state.view === 'schedule') renderSchedule();
     else if (state.view === 'team') renderTeam();
     else if (state.view === 'review') renderReview();
     else if (state.view === 'approve') renderApprove();
@@ -1452,8 +1380,6 @@
     if (!state.user) return;
     var view = t.getAttribute('data-view');
     if (view) { goto(view); return; }
-    var storeFilter = t.getAttribute('data-store-filter');
-    if (storeFilter) { state.storeFilter = storeFilter; render(); return; }
     if (t.id === 'week-prev' || t.id === 'week-next') {
       state.weekStart = P.addDays(state.weekStart, t.id === 'week-next' ? 7 : -7);
       state.flash = null;
@@ -1472,26 +1398,6 @@
         return;
       }
       render();
-      return;
-    }
-    if (t.getAttribute('data-pick')) {
-      var pickId = t.getAttribute('data-pick');
-      call('submit', { weekStart: state.weekStart, picks: [{ slotId: pickId, mode: 'primary' }] }).then(function (res) {
-        done(res, 'Picked. Waiting for approval.');
-      });
-      return;
-    }
-    if (t.getAttribute('data-join-waitlist')) {
-      var joinId = t.getAttribute('data-join-waitlist');
-      call('submit', { weekStart: state.weekStart, picks: [{ slotId: joinId, mode: 'backup' }] }).then(function (res) {
-        done(res, 'You joined the backup list.');
-      });
-      return;
-    }
-    if (t.getAttribute('data-cancel')) {
-      call('cancel', { weekStart: state.weekStart, slotId: t.getAttribute('data-cancel') }).then(function (res) {
-        done(res, res && res.removedLive ? 'Pick canceled and removed from the live schedule.' : 'Pick canceled.');
-      });
       return;
     }
     if (t.id === 'export-csv') {
