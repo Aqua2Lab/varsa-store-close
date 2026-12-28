@@ -381,6 +381,14 @@ assert.strictEqual(priceTags.prompt, 'Price tags on impulse and novelty items');
 assert.ok(priceTags.detail.indexOf('Mark Not OK if any item is missing a price.') !== -1);
 assert.strictEqual(priceTags.photo, 'issue');
 assert.strictEqual(fmt.defaultResponsible(priceTags), 'current');
+assert.strictEqual(fmt.defaultResponsible(fmt.itemById(checklist, 'pumps-working')), 'prev');
+assert.strictEqual(fmt.normalizeResponsible('Support Staff'), 'support');
+assert.strictEqual(fmt.normalizeResponsible('None'), 'none');
+assert.strictEqual(fmt.responsibleLabel('support'), 'Support Staff');
+assert.strictEqual(fmt.responsibleLabel('none'), 'None');
+assert.strictEqual(fmt.responsibleValue(checklist, { itemId: 'pumps-working', responsible: 'none' }), 'none');
+assert.strictEqual(fmt.responsibleValue(checklist, { itemId: 'outside-litter', responsible: 'prev' }), 'prev');
+assert.strictEqual(fmt.responsibleValue(checklist, { itemId: 'price-tags' }), 'current');
 assert.ok(checklist.critical.indexOf('price-tags') === -1);
 var shelfIds = checklist.sections.filter(function (section) { return section.id === 'shelves'; })[0].items.map(function (item) { return item.id; });
 assert.strictEqual(shelfIds[shelfIds.indexOf('shelves-facing') + 1], 'price-tags');
@@ -446,6 +454,42 @@ assert.strictEqual(movedFelicity.possible, 4);
 assert.strictEqual(movedFelicity.earned, 3);
 assert.strictEqual(movedFelicity.score, 75);
 assert.strictEqual(movedFelicity.lost[0].id, 'outside-litter');
+var nonePump = fmt.scoreAuditCashiers(checklist, {
+  cashier: 'Allison Watkins', openingCashier: 'Felicity Moore', store: 'Thomasville Chevron', date: '2026-12-12'
+}, [
+  { itemId: 'outside-litter', result: 'ok', prompt: 'Litter', responsible: 'prev' },
+  { itemId: 'pumps-working', result: 'not_ok', prompt: 'Every pump working (write pump # if not)', responsible: 'none' }
+], []);
+var noneAllison = nonePump.filter(function (row) { return row.name === 'Allison Watkins'; })[0];
+var noneFelicity = nonePump.filter(function (row) { return row.name === 'Felicity Moore'; })[0];
+assert.strictEqual(noneAllison.possible, 1);
+assert.strictEqual(noneAllison.score, 100);
+assert.strictEqual(noneAllison.lost.length, 0);
+assert.strictEqual(noneFelicity.score, null);
+assert.strictEqual(noneFelicity.possible, 0);
+var supportPump = fmt.scoreAuditCashiers(checklist, {
+  cashier: 'Allison Watkins', openingCashier: 'Felicity Moore', store: 'Thomasville Chevron', date: '2026-12-12'
+}, [
+  { itemId: 'outside-litter', result: 'ok', prompt: 'Litter', responsible: 'current' },
+  { itemId: 'pumps-working', result: 'fixed', prompt: 'Every pump working (write pump # if not)', responsible: 'Support Staff' }
+], []);
+var supportAllison = supportPump.filter(function (row) { return row.name === 'Allison Watkins'; })[0];
+var supportFelicity = supportPump.filter(function (row) { return row.name === 'Felicity Moore'; })[0];
+assert.strictEqual(supportAllison.score, null);
+assert.strictEqual(supportFelicity.possible, 1);
+assert.strictEqual(supportFelicity.score, 100);
+assert.strictEqual(supportFelicity.lost.length, 0);
+var storeStillCounts = fmt.scoreAudit(checklist, fmt.visibleItems(checklist, 'Thomasville Chevron', 6), {
+  'pumps-working': { result: 'not_ok', prompt: 'Every pump working (write pump # if not)', responsible: 'none' }
+}, { store: 'Thomasville Chevron' });
+assert.ok(storeStillCounts.lost.some(function (row) { return row.id === 'pumps-working'; }));
+assert.ok(storeStillCounts.score < 100);
+var supportShare = fmt.summaryText({
+  store: 'Thomasville Chevron', date: '2026-12-12', cashier: 'Allison Watkins', openingCashier: 'Felicity Moore'
+}, { ok: 1, issues: 1, fixed: 0 }, [{
+  prompt: 'Every pump working (write pump # if not)', result: 'not_ok', note: 'Pump 3 down', pumps: [3], responsible: 'support'
+}], { score: 70, band: { name: 'Needs attention' } });
+assert.ok(supportShare.indexOf('Support Staff') !== -1);
 var lateSame = fmt.scoreCashierItems(checklist, fmt.taggedItems(checklist, 'prev').slice(0, 1), {
   'outside-litter': { result: 'ok' }
 }, {});
@@ -495,6 +539,34 @@ fmt.taggedItems(checklist, 'prev').concat(fmt.taggedItems(checklist, 'opening'))
 checklist.critical.forEach(function (id) {
   assert.ok(gs.indexOf("'" + id + "': 1") !== -1, id);
 });
+var knownSrc = gs.slice(gs.indexOf('function knownResponsible_'), gs.indexOf('function scoreSubset_'));
+var knownFns = new Function('text_', 'CASHIER_TAGS', knownSrc + '\nreturn { knownResponsible_: knownResponsible_, responsibleOf_: responsibleOf_ };')(
+  function (value) { return value == null ? '' : String(value).trim(); },
+  { 'price-tags': 'opening', 'cash-lockbox': 'opening', 'outside-litter': 'prev' }
+);
+assert.strictEqual(knownFns.responsibleOf_({ responsible: 'none' }, 'pumps-working'), 'none');
+assert.strictEqual(knownFns.responsibleOf_({ responsible: 'support' }, 'pumps-working'), 'support');
+assert.strictEqual(knownFns.responsibleOf_({ responsible: 'Support Staff' }, 'pumps-working'), 'support');
+assert.strictEqual(knownFns.responsibleOf_({ responsible: 'prev' }, 'pumps-working'), 'prev');
+assert.strictEqual(knownFns.responsibleOf_({ responsible: 'current' }, 'outside-litter'), 'current');
+assert.strictEqual(knownFns.responsibleOf_({ responsible: 'both' }, 'cash-lockbox'), 'both');
+assert.strictEqual(knownFns.responsibleOf_({}, 'pumps-working'), 'prev');
+assert.strictEqual(knownFns.responsibleOf_({}, 'price-tags'), 'current');
+assert.strictEqual(knownFns.responsibleOf_({ responsible: '' }, 'outside-litter'), 'prev');
+var scoreNamedSrc = gs.slice(gs.indexOf('function scoreNamed_'), gs.indexOf('function shiftRows_'));
+var scoreNamed_ = new Function('text_', 'responsibleOf_', 'scoreSubset_', scoreNamedSrc + '\nreturn scoreNamed_;')(
+  function (value) { return value == null ? '' : String(value).trim(); },
+  knownFns.responsibleOf_,
+  function (subset) { return { ids: Object.keys(subset) }; }
+);
+assert.deepStrictEqual(scoreNamed_('Allison Watkins', { cashier: 'Allison Watkins', openingCashier: 'Felicity Moore' }, {
+  'pumps-working': { result: 'not_ok', responsible: 'none' },
+  'outside-litter': { result: 'ok', responsible: 'prev' }
+}, {}).ids, ['outside-litter']);
+assert.deepStrictEqual(scoreNamed_('Felicity Moore', { cashier: 'Allison Watkins', openingCashier: 'Felicity Moore' }, {
+  'pumps-working': { result: 'fixed', responsible: 'support' },
+  'outside-litter': { result: 'ok', responsible: 'prev' }
+}, {}).ids, []);
 assert.strictEqual(fmt.isConfiguredUrl(''), false);
 assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
 assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);

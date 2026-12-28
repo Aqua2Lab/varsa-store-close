@@ -192,11 +192,12 @@ main { flex: 1; display: flex; flex-direction: column; padding: 0 16px calc(18px
   background: none; border: 0; color: var(--muted); font-size: 14px; font-weight: 600;
   padding: 8px; width: 100%; text-align: center;
 }
-.resp-row { display: flex; align-items: center; gap: 6px; margin: 12px 0 4px; flex-wrap: wrap; }
-.resp-row > span { font-size: 12px; font-weight: 800; color: var(--muted); }
+.resp-row { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
+.resp-row > span { flex: 1 0 100%; font-size: 12px; font-weight: 800; color: var(--muted); }
 .resp {
-  height: 32px; padding: 0 10px; border-radius: 999px; border: 1.5px solid #C9D3DF; background: #fff;
-  color: #718096; font-size: 13px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 40px; height: auto; padding: 8px 12px; border-radius: 999px; border: 1.5px solid #C9D3DF; background: #fff;
+  color: #718096; font-size: 13px; font-weight: 800; white-space: nowrap; line-height: 1.2; max-width: 100%;
 }
 .resp.on { background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
 .spin {

@@ -466,7 +466,8 @@
   }
 
   function shownResponsible(item, answer) {
-    if (answer && (answer.responsible === 'prev' || answer.responsible === 'current' || answer.responsible === 'both')) return answer.responsible;
+    var saved = answer && Fmt.normalizeResponsible(answer.responsible);
+    if (saved) return saved;
     return Fmt.defaultResponsible(item);
   }
 
@@ -475,7 +476,7 @@
     function chip(value, label) {
       return '<button type="button" class="resp' + (current === value ? ' on' : '') + '" data-act="responsible" data-value="' + value + '">' + label + '</button>';
     }
-    return '<div class="resp-row"><span>Responsible</span>' + chip('prev', 'Previous') + chip('current', 'Current') + chip('both', 'Both') + '</div>';
+    return '<div class="resp-row"><span>Responsible</span>' + chip('prev', 'Previous') + chip('current', 'Current') + chip('both', 'Both') + chip('support', 'Support Staff') + chip('none', 'None') + '</div>';
   }
 
   function navRow() {
@@ -649,8 +650,10 @@
     if (busy) return;
     var item = itemNow();
     var answer = answerNow(item);
-    if (answer.responsible !== 'prev' && answer.responsible !== 'current' && answer.responsible !== 'both') {
+    if (!Fmt.isResponsible(answer.responsible)) {
       answer.responsible = Fmt.defaultResponsible(item);
+    } else {
+      answer.responsible = Fmt.normalizeResponsible(answer.responsible);
     }
     answer.result = result;
     answer.updatedAt = new Date().toISOString();
@@ -928,7 +931,9 @@
     if (act === 'responsible') {
       var picked = itemNow();
       var chosen = answerNow(picked);
-      chosen.responsible = el.getAttribute('data-value');
+      var nextRole = Fmt.normalizeResponsible(el.getAttribute('data-value'));
+      if (!nextRole) return;
+      chosen.responsible = nextRole;
       chosen.updatedAt = new Date().toISOString();
       if (chosen.result || (chosen.photoIds && chosen.photoIds.length)) persist().then(paint);
       else paint();

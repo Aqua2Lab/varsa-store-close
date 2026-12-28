@@ -118,6 +118,7 @@ async function main() {
     await scoresTour(browser, origin, errors);
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
+    await responsibleTour(browser, origin, errors);
     await pinReachTour(browser, origin, errors);
     await hubTour(browser, origin, errors);
     await ownPinTour(browser, origin, errors);
@@ -155,6 +156,7 @@ async function liveTour(browser, origin, errors) {
   assert.strictEqual(first.prompt, 'Walk around the building');
   await shot(page, 'live-question');
   assert.ok((await page.locator('.resp.on').innerText()).indexOf('Previous') !== -1);
+  assert.deepStrictEqual(await page.locator('.resp-row .resp').allInnerTexts(), ['Previous', 'Current', 'Both', 'Support Staff', 'None']);
   await page.click('[data-value="current"]');
   assert.ok((await page.locator('.resp.on').innerText()).indexOf('Current') !== -1);
   await answerOk(page);
@@ -849,7 +851,15 @@ async function cashierScoreTour(browser, origin, errors) {
     await AUDIT_MOCK.handle({ action: 'save', audit: waiting });
     await AUDIT_MOCK.handle({
       action: 'save', audit: done,
-      answer: { itemId: 'outside-litter', prompt: 'Note any litter in lot and entrance', result: 'not_ok', updatedAt: '2026-12-12T17:10:00Z', photo1: 'https://drive.google.com/file/d/litterPhotoId/view?usp=drivesdk' }
+      answer: { itemId: 'outside-litter', prompt: 'Note any litter in lot and entrance', result: 'not_ok', responsible: 'prev', updatedAt: '2026-12-12T17:10:00Z', photo1: 'https://drive.google.com/file/d/litterPhotoId/view?usp=drivesdk' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: { itemId: 'pumps-working', prompt: 'Every pump working (write pump # if not)', result: 'not_ok', responsible: 'none', note: 'Pump 3 down', pumps: [3], updatedAt: '2026-12-12T17:11:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: { itemId: 'pumps-air', prompt: 'Air vacuum and tire air machine are working (test both)', result: 'fixed', responsible: 'support', note: 'Hose replaced', updatedAt: '2026-12-12T17:12:00Z' }
     });
     await AUDIT_MOCK.handle({
       action: 'saveApproval', pin: '2468',
@@ -878,12 +888,80 @@ async function cashierScoreTour(browser, origin, errors) {
   var detail = await page.locator('#screen').innerText();
   assert.ok(detail.indexOf('Poor') !== -1);
   assert.ok(detail.indexOf('Note any litter') !== -1);
+  assert.ok(detail.indexOf('Every pump working') === -1);
+  assert.ok(detail.indexOf('Air vacuum') === -1);
   assert.ok(detail.indexOf('Share on WhatsApp') !== -1);
   var share = await page.evaluate(function () {
     var detailState = document.querySelector('[data-screen="detail"]');
     return detailState ? detailState.innerText : '';
   });
   assert.ok(share.indexOf('Thomasville Chevron') !== -1);
+  await context.close();
+}
+
+async function responsibleTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'pumps-working') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="pumps-working"]');
+  assert.strictEqual((await current(page)).prompt, 'Every pump working (write pump # if not)');
+  assert.deepStrictEqual(await page.locator('.resp-row .resp').allInnerTexts(), ['Previous', 'Current', 'Both', 'Support Staff', 'None']);
+  var layout = await page.evaluate(function () {
+    var chips = Array.prototype.map.call(document.querySelectorAll('.resp-row .resp'), function (el) {
+      var box = el.getBoundingClientRect();
+      return { text: el.textContent, height: box.height, left: box.left, right: box.right, top: box.top };
+    });
+    return {
+      overflow: chips.some(function (chip) { return chip.left < 0 || chip.right > window.innerWidth + 1; }),
+      minHeight: Math.min.apply(null, chips.map(function (chip) { return chip.height; })),
+      rows: chips.map(function (chip) { return Math.round(chip.top); }).filter(function (top, i, all) { return all.indexOf(top) === i; }).length
+    };
+  });
+  assert.strictEqual(layout.overflow, false);
+  assert.ok(layout.minHeight >= 40);
+  assert.ok(layout.rows >= 2);
+  await shot(page, 'responsible-pumps-working-mobile');
+  await page.click('[data-value="support"]');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Support Staff') !== -1);
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  await page.fill('#note', 'Pump 3 is down');
+  await page.click('[data-act="loc"][data-n="3"]');
+  await page.click('[data-value="none"]');
+  await page.waitForFunction(function () {
+    var on = document.querySelector('.resp.on');
+    return on && on.textContent.indexOf('None') !== -1;
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitReady(page);
+  assert.strictEqual((await current(page)).prompt, 'Every pump working (write pump # if not)');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('None') !== -1);
+  var saved = await page.evaluate(async function () {
+    var answers = await AuditDB.all('answers');
+    return answers.filter(function (row) { return row.itemId === 'pumps-working'; })[0];
+  });
+  assert.strictEqual(saved.responsible, 'none');
+  await shot(page, 'responsible-none-follow');
   await context.close();
 }
 

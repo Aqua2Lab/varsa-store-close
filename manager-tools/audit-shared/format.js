@@ -308,7 +308,8 @@
         doors: a.doors || [],
         tempF: a.tempF,
         photo1: a.photo1 || '',
-        photo2: a.photo2 || ''
+        photo2: a.photo2 || '',
+        responsible: a.responsible || ''
       });
     });
     out.sort(function (a, b) {
@@ -324,6 +325,7 @@
     if (issue.doors && issue.doors.length) bits.push('Door ' + issue.doors.join(', '));
     if (issue.tempF != null && issue.tempF !== '') bits.push(issue.tempF + '°F');
     if (issue.note) bits.push(issue.note);
+    if (issue.responsible) bits.push(responsibleLabel(issue.responsible));
     return bits.join(' · ');
   }
 
@@ -735,6 +737,21 @@
     return found;
   }
 
+  function normalizeResponsible(value) {
+    var text = String(value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!text) return '';
+    if (text === 'prev' || text === 'previous') return 'prev';
+    if (text === 'current' || text === 'opening') return 'current';
+    if (text === 'both') return 'both';
+    if (text === 'support' || text === 'support staff') return 'support';
+    if (text === 'none') return 'none';
+    return '';
+  }
+
+  function isResponsible(value) {
+    return !!normalizeResponsible(value);
+  }
+
   function defaultResponsible(item) {
     if (item && (item.cashier === 'opening' || item.cashier === 'current')) return 'current';
     if (item && item.cashier === 'both') return 'both';
@@ -742,16 +759,19 @@
   }
 
   function responsibleValue(checklist, answer) {
-    var saved = answer && answer.responsible;
-    if (saved === 'prev' || saved === 'current' || saved === 'both') return saved;
+    var saved = normalizeResponsible(answer && answer.responsible);
+    if (saved) return saved;
     var item = itemById(checklist, answer && (answer.itemId || answer.id));
     if (!item && answer && answer.cashier) item = { cashier: answer.cashier };
     return defaultResponsible(item);
   }
 
   function responsibleLabel(value) {
-    if (value === 'current') return 'Current';
-    if (value === 'both') return 'Both';
+    var key = normalizeResponsible(value);
+    if (key === 'current') return 'Current';
+    if (key === 'both') return 'Both';
+    if (key === 'support') return 'Support Staff';
+    if (key === 'none') return 'None';
     return 'Previous';
   }
 
@@ -1129,6 +1149,8 @@
     scoreAuditCashiers: scoreAuditCashiers,
     itemById: itemById,
     defaultResponsible: defaultResponsible,
+    normalizeResponsible: normalizeResponsible,
+    isResponsible: isResponsible,
     responsibleValue: responsibleValue,
     responsibleLabel: responsibleLabel,
     cashierShareText: cashierShareText,
