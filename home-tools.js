@@ -27,6 +27,7 @@
     { id: 'onboarding', name: 'Onboarding', description: 'Submit missing hiring forms and view submitted copies.', href: 'onboarding/', group: 'cashier', enabled: false },
     { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
     { id: 'cashier-tools', name: 'Cashier Tools', description: 'Store close, till close, audit, and other shift tools.', href: 'cashier-ops/', group: 'cashier', enabled: true },
+    { id: 'cashier-btc-catalog', name: 'BTC Catalog', description: 'Search products, photos, and scannable barcodes. No prices.', href: 'cashier-tools/btc-catalog.html', group: 'cashier', enabled: false },
     { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
     { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: false },
     { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: false },

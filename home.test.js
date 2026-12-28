@@ -60,6 +60,8 @@ assert.ok(opsIds.indexOf('store-close') >= 0);
 assert.ok(opsIds.indexOf('till-close') >= 0);
 assert.ok(opsIds.indexOf('cashier-audit') >= 0);
 assert.ok(opsIds.indexOf('product-issue') >= 0);
+assert.ok(opsIds.indexOf('cashier-btc-catalog') >= 0);
+assert.ok(tools.cashierOpsTools().some(function (t) { return t.id === 'cashier-btc-catalog' && t.href === 'cashier-tools/btc-catalog.html'; }));
 assert.ok(opsIds.indexOf('shift-start') >= 0);
 assert.ok(opsIds.indexOf('shift-end') >= 0);
 assert.ok(opsIds.indexOf('high-value') >= 0);
@@ -106,6 +108,7 @@ assert.ok(cashierHrefs.indexOf('manager-tools/audit/review.html') === -1);
 assert.ok(cashierHrefs.indexOf('store-close/') === -1);
 assert.ok(cashierHrefs.indexOf('manager-tools/audit/home.html') === -1);
 assert.ok(cashierHrefs.indexOf('manager-tools/btc-catalog.html') === -1);
+assert.ok(cashierHrefs.indexOf('cashier-tools/btc-catalog.html') === -1);
 assert.ok(tools.toolsFor('manager').some(function (t) { return t.href === 'store-close/'; }));
 assert.ok(tools.toolsFor('admin').some(function (t) { return t.href === 'manager-tools/audit/home.html'; }));
 
@@ -117,6 +120,9 @@ assert.ok(fs.existsSync(path.join(root, 'manager-tools', 'audit', 'home.html')))
 assert.ok(fs.existsSync(path.join(root, 'manager-tools', 'btc-catalog.html')));
 assert.ok(fs.existsSync(path.join(root, 'manager-tools', 'btc-catalog.json')));
 assert.ok(fs.readFileSync(path.join(root, 'manager-tools', 'index.html'), 'utf8').indexOf('btc-catalog.html') >= 0);
+assert.ok(fs.existsSync(path.join(root, 'cashier-tools', 'btc-catalog.html')));
+assert.ok(fs.existsSync(path.join(root, 'cashier-tools', 'btc-catalog.json')));
+assert.ok(fs.readFileSync(path.join(root, 'cashier-tools', 'index.html'), 'utf8').indexOf('btc-catalog.html') >= 0);
 assert.ok(fs.existsSync(path.join(root, 'hub.html')));
 assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'training', 'index.html')));
