@@ -55,6 +55,7 @@ const VARSA_LINKS = [
 
   {"category":"Daily Store Ops","roles":["manager"],"type":"App","name":"Manager Tools","description":"Reports, audits, and daily checks.","url":"https://aqua2lab.github.io/varsa-store-close/manager-tools/"},
   {"category":"Inventory & Supplies","roles":["manager"],"type":"App","name":"BTC Catalog","description":"Interactive BTC wholesale e-book with barcodes, search, and the printable A4 PDF.","url":"https://portal.varsagroupllc.com/manager-tools/btc-catalog.html"},
+  {"category":"Inventory & Supplies","roles":["manager","cashier"],"type":"App","name":"Cashier BTC Catalog","description":"Price-free BTC catalog with search, photos, and barcodes cashiers can scan.","url":"https://portal.varsagroupllc.com/cashier-tools/btc-catalog.html"},
   {"category":"Daily Store Ops","roles":["manager"],"type":"App","name":"Store Close Report","description":"Read-only nightly close totals, short or over, and the month.","url":"https://aqua2lab.github.io/varsa-store-close/manager-tools/store_close.html"},
   {"category":"Daily Store Ops","roles":["manager"],"type":"App","name":"Morning Cash Count","description":"Safe, night drop, and till closes by 10 AM.","url":"https://aqua2lab.github.io/varsa-store-close/manager-tools/morning_count.html"},
   {"category":"Daily Store Ops","roles":["manager"],"type":"App","name":"Cashier Post Audit","description":"Did each shift post washroom, trash, till, and task photos?","url":"https://aqua2lab.github.io/varsa-store-close/manager-tools/post_audit.html"},

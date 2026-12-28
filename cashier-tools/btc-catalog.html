@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3d68">
+<title>BTC Catalog · Varsa Cashier Tools</title>
+<link rel="stylesheet" href="btc-catalog.css">
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <a class="back" href="index.html">← Cashier Tools</a>
+    <h1>BTC Catalog</h1>
+    <span class="status" id="status">Loading catalog…</span>
+  </div>
+  <input class="search" id="search" type="search" placeholder="Search name, brand, SKU, or UPC" autocomplete="off" enterkeyhint="search">
+  <div class="filters">
+    <select id="brand" aria-label="Brand"><option value="">All brands</option></select>
+    <label><input type="checkbox" id="showDisc"> Show discontinued</label>
+    <span class="count" id="count"></span>
+  </div>
+</header>
+<nav class="pills" id="depts" aria-label="Departments"></nav>
+<nav class="jumps" id="brandJump" aria-label="Brands" hidden></nav>
+<main class="wrap">
+  <div class="grid" id="grid"></div>
+  <div class="more-wrap" id="moreWrap" hidden>
+    <button type="button" class="more" id="moreBtn">Show more items</button>
+  </div>
+</main>
+<div class="modal" id="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-top"><button type="button" class="close" id="modalClose">Close</button></div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+<script src="btc-barcode.js"></script>
+<script src="btc-catalog.js"></script>
+</body>
+</html>
