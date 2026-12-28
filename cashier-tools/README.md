@@ -7,6 +7,7 @@ https://docs.google.com/spreadsheets/d/1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuL
 | Form | File | Sheet tab |
 |---|---|---|
 | Home menu | index.html | n/a |
+| BTC Catalog (price-free, searchable, scan barcodes) | btc-catalog.html | n/a |
 | Product Issue (won't scan, deal missing, wrong price, no tag) | product_issue.html | Product Issues |
 | Supply Request (bags, rubber bands, cleaning, paper) | supply_request.html | Supply Requests |
 | Low Stock (for ordering) | low_stock.html | Low Stock |

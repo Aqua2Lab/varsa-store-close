@@ -7,6 +7,7 @@ Varsa Group portal for Thomasville Chevron and Thomasville Outrun.
 - Hours and Schedule: https://portal.varsagroupllc.com/portal/
 - Cashier Audit: https://portal.varsagroupllc.com/manager-tools/audit/home.html
 - Daily Shift Checklist: https://portal.varsagroupllc.com/cashier-tools/shift_checklist.html
+- Cashier BTC Catalog: https://portal.varsagroupllc.com/cashier-tools/btc-catalog.html
 - Older PIN directory (still works): https://portal.varsagroupllc.com/hub.html
 - Manager Tools: https://portal.varsagroupllc.com/manager-tools/
 
@@ -53,6 +54,14 @@ When the input rows already include `department`, `image_url`, `is_promo`, `barc
 Until those properties are set, the Sync button explains what to add and does not crash. Managers can also use **Import ZiiZii JSON** to load a fresh export on that device.
 
 Checks: `node manager-tools/btc-catalog.test.js`.
+
+Cashiers open a separate **price-free** BTC Catalog from Cashier Tools. It has no wholesale cost, SRP, or deal prices. Search is instant and typo-tolerant, items are grouped by department and brand, photos stay high resolution, and every card has a vector barcode plus a Scan Barcode view for the BTC Order App.
+
+- Live: https://portal.varsagroupllc.com/cashier-tools/btc-catalog.html
+- Price-free catalog JSON: `cashier-tools/btc-catalog.json`
+- Rebuild after the manager catalog changes: `python3 scripts/build-cashier-btc-catalog.py`
+
+Checks: `node cashier-tools/btc-catalog.test.js` and `node cashier-tools/btc-catalog.browser.test.js`.
 
 ## Nightly Store Close
 
