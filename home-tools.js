@@ -15,6 +15,7 @@
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'cashier', enabled: true },
     { id: 'training', name: 'Training', description: 'Cash-handling and closing steps for your store.', href: 'training/', group: 'cashier', enabled: true },
     { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'cashier', enabled: true },
+    { id: 'personal-expense', name: 'Personal Expense Reimbursement', description: 'Submit an out-of-pocket store purchase with the receipt photo and amount.', href: 'expenses/', group: 'cashier', enabled: true },
     { id: 'portal', name: 'Hours & Schedule', description: 'My Hours and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
     { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier', enabled: false },
     { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: false },
@@ -41,6 +42,7 @@
   var MANAGER_TOOLS = [
     { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, Cashier Daily Checklist Logs, Daily Deposit, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
     { id: 'cashier-checklist-logs', name: 'Cashier Daily Checklist Logs', description: 'Review cashier daily checklists and before/after photos.', href: 'cashier-checklist/logs.html', group: 'manager' },
+    { id: 'cashier-expenses', name: 'Cashier Expense Reimbursements', description: 'Review cashier out-of-pocket purchases, receipt photos, and reimbursement status.', href: 'expenses/review.html', group: 'manager' },
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
     { id: 'btc-catalog', name: 'BTC Catalog', description: 'Interactive wholesale e-book with barcodes, search, and printable PDF.', href: 'manager-tools/btc-catalog.html', group: 'manager' },
     { id: 'manager-documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'manager' },
@@ -76,7 +78,8 @@
     { id: 'support-checklist', name: 'Shift Checklist & Photos', description: 'Walk the store from the parking lot to the restrooms, with before and after photos.', href: 'support/', group: 'support' },
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'support' },
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'support' },
-    { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'support' }
+    { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'support' },
+    { id: 'personal-expense', name: 'Personal Expense Reimbursement', description: 'Submit an out-of-pocket store purchase with the receipt photo and amount.', href: 'expenses/', group: 'support' }
   ];
 
   function isLeader(role) {
@@ -89,7 +92,7 @@
 
   function cashierOpsTools() {
     var skip = {
-      hours: 1, 'my-schedule': 1, training: 1, documents: 1, 'cashier-tools': 1, portal: 1, 'cashier-checklist': 1
+      hours: 1, 'my-schedule': 1, training: 1, documents: 1, 'personal-expense': 1, 'cashier-tools': 1, portal: 1, 'cashier-checklist': 1
     };
     return CASHIER_TOOLS.filter(function (tool) { return !skip[tool.id]; });
   }

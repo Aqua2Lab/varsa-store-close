@@ -33,6 +33,13 @@ function startServer() {
   });
   return new Promise(function (resolve) { server.listen(0, '127.0.0.1', function () { resolve(server); }); });
 }
+async function signIn(page, email) {
+  await page.waitForSelector('#login-email');
+  await page.fill('#login-email', email);
+  await page.fill('#login-password', 'portal-demo');
+  await page.click('#login-submit');
+  await page.waitForSelector('.user-name, [data-tool="cashier-tools"]');
+}
 function watch(page, errors) {
   page.on('pageerror', function (err) { errors.push(String(err && err.message ? err.message : err)); });
   page.on('console', function (msg) {
@@ -61,10 +68,9 @@ async function main() {
   await page.goto(origin + '/?demo=1');
   await page.evaluate(function () { localStorage.clear(); });
   await page.reload();
-  await page.waitForSelector('[data-demo="cashier"]');
-  await page.click('[data-demo="cashier"]');
+  await signIn(page, 'miraclemcrae001@gmail.com');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
   assert.ok(await page.locator('#help').count() === 1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-home-mobile.png'), fullPage: true });
 
@@ -114,11 +120,13 @@ async function main() {
 
   await page.goto(origin + '/?demo=1');
   await page.click('#logout');
-  await page.click('[data-demo="manager"]');
+  await signIn(page, 'danellj22@gmail.com');
   await page.waitForSelector('[data-tool="manager-view"]');
   await page.click('[data-tool="manager-view"]');
   await page.waitForSelector('[data-manager-tool="Scheduling Board"]');
   await page.waitForSelector('[data-manager-tool="Daily Deposit"]');
+  await page.waitForSelector('[data-manager-tool="Cashier Daily Checklist Logs"]');
+  await page.waitForSelector('[data-manager-tool="Cashier Expense Reimbursements"]');
   await page.screenshot({ path: path.join(shots, 'ops-manager-mobile.png'), fullPage: true });
 
   await page.goto(origin + '/deposit/?demo=1');

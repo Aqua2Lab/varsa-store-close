@@ -35,6 +35,13 @@ function startServer() {
   });
   return new Promise(function (resolve) { server.listen(0, '127.0.0.1', function () { resolve(server); }); });
 }
+async function signIn(page, email) {
+  await page.waitForSelector('#login-email');
+  await page.fill('#login-email', email);
+  await page.fill('#login-password', 'portal-demo');
+  await page.click('#login-submit');
+  await page.waitForSelector('.user-name');
+}
 function watch(page, errors) {
   page.on('pageerror', function (err) { errors.push(String(err && err.message ? err.message : err)); });
   page.on('console', function (msg) {
@@ -60,12 +67,11 @@ async function main() {
   await page.goto(origin + '/?demo=1');
   await page.evaluate(function () { localStorage.clear(); });
   await page.reload();
-  await page.waitForSelector('[data-demo="support"]');
-  await page.click('[data-demo="support"]');
+  await signIn(page, 'rich.x0423@gmail.com');
   await page.waitForSelector('[data-tool="support-checklist"]');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Calvin Rich');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Store Support & Stocking');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
   assert.strictEqual(await page.locator('[data-tool="cashier-tools"]').count(), 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Cashier Tools') === -1);
   await page.screenshot({ path: path.join(shots, 'support-dashboard-mobile.png'), fullPage: true });
@@ -140,7 +146,7 @@ async function main() {
 
   await page.goto(origin + '/?demo=1');
   await page.click('#logout');
-  await page.click('[data-demo="manager"]');
+  await signIn(page, 'danellj22@gmail.com');
   await page.waitForSelector('[data-tool="manager-view"]');
   await page.click('[data-tool="manager-view"]');
   await page.waitForSelector('[data-manager-tool="Store Support Logs"]');

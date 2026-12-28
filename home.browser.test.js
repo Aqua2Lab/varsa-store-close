@@ -103,7 +103,7 @@ async function main() {
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(cashierTools, ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
   assert.ok((await page.locator('[data-tool="cashier-checklist"] small').textContent()).indexOf('Step-by-step shift guide') >= 0);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
@@ -166,7 +166,7 @@ async function main() {
   assert.ok((await page.locator('#progress-count').textContent()).indexOf('1 of') >= 0);
   await page.click('#back');
   await page.waitForSelector('[data-tool="cashier-checklist"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.evaluate(function () {
     var data = JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}');
@@ -200,7 +200,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="training"]');
   await page.waitForSelector('[data-store="chevron"]');
@@ -221,7 +221,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-training-outrun-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="training"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="documents"]');
   await page.waitForSelector('.docs-title');
@@ -240,7 +240,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-documents-setup-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="documents"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="cashier-tools"]');
   await page.waitForSelector('.page-title');
@@ -268,7 +268,7 @@ async function main() {
   await page.waitForSelector('[data-tool="store-close"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');
@@ -381,7 +381,7 @@ async function main() {
   await desk.reload();
   await signIn(desk, 'rich.x0423@gmail.com');
   assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Store Support & Stocking');
-  assert.deepStrictEqual(await toolNames(desk), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents']);
+  assert.deepStrictEqual(await toolNames(desk), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
   await desk.screenshot({ path: path.join(shots, 'portal-support-desktop.png'), fullPage: true });
   await desktop.close();
 

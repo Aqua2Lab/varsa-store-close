@@ -12,9 +12,10 @@
  *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
- *     Week_Slots, Shift_Requests, Support_Checklists, Cashier_Checklists, and approved shifts synced immediately into Schedule_Shifts
+ *     Week_Slots, Shift_Requests, Support_Checklists, Cashier_Checklists, Cashier_Expenses, and approved shifts synced immediately into Schedule_Shifts
  *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier daily checklist photos (created on first upload unless CASHIER_PHOTOS_FOLDER_ID is set)
+ *   Drive folder for cashier expense receipts (created on first upload unless CASHIER_EXPENSE_RECEIPTS_FOLDER_ID is set)
  *
  * A password is stored as the hex SHA-256 of salt + ":" + password.
  * The five hard rules below match portal/portal.js and run again on every
@@ -28,6 +29,8 @@ var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
 var CASHIER_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Updated At'];
+var CASHIER_EXPENSE_HEADERS = ['Id', 'Store', 'Purchase Date', 'Amount', 'Vendor', 'Details', 'Email', 'Name', 'Role', 'Receipt File Id', 'Receipt File Name', 'Status', 'Manager Note', 'Submitted At', 'Updated At', 'Updated By'];
+var CASHIER_EXPENSE_STATUSES = ['Pending', 'Approved', 'Reimbursed'];
 var MAX_SHEET_CELL = 45000;
 var MAX_DAY_HOURS = 8;
 var MAX_WEEK_HOURS = 40;
@@ -1117,7 +1120,7 @@ function publicBundle_(user, token) {
     ok: true,
     token: token || '',
     now: nowLocal_(),
-    user: { email: user.email, name: user.name, empId: user.empId, role: user.role, title: user.title },
+    user: { email: user.email, name: user.name, empId: user.empId, role: user.role, title: user.title, store: user.store || '' },
     people: publicPeople_(),
     weeks: weeks,
     requests: requests,
@@ -1679,6 +1682,162 @@ function supportSubmit_(user, report) {
   writeSupportReports_(rows);
   return { ok: true, report: row };
 }
+function expenseFolder_() {
+  var id = scriptProp_('CASHIER_EXPENSE_RECEIPTS_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  var folders = DriveApp.getFoldersByName('Varsa Group Cashier Expense Receipts');
+  if (folders.hasNext()) return folders.next();
+  return DriveApp.createFolder('Varsa Group Cashier Expense Receipts');
+}
+function expenseStoreName_(store) {
+  var s = String(store || '');
+  if (/outrun/i.test(s)) return 'Thomasville Outrun';
+  if (/chevron/i.test(s)) return 'Thomasville Chevron';
+  return '';
+}
+function expenseAmount_(value) {
+  var n = Number(value);
+  if (!isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
+}
+function expenseRows_() {
+  return readObjects_('Cashier_Expenses', CASHIER_EXPENSE_HEADERS).map(function (r) {
+    return {
+      id: untext_(r.Id),
+      store: expenseStoreName_(untext_(r.Store)) || untext_(r.Store),
+      date: cellDate_(r['Purchase Date']) || untext_(r['Purchase Date']),
+      amount: expenseAmount_(r.Amount),
+      vendor: untext_(r.Vendor),
+      details: untext_(r.Details),
+      email: untext_(r.Email),
+      name: untext_(r.Name),
+      role: untext_(r.Role),
+      receiptId: untext_(r['Receipt File Id']),
+      receiptName: untext_(r['Receipt File Name']),
+      status: untext_(r.Status) || 'Pending',
+      managerNote: untext_(r['Manager Note']),
+      submittedAt: untext_(r['Submitted At']),
+      updatedAt: untext_(r['Updated At']),
+      updatedBy: untext_(r['Updated By'])
+    };
+  });
+}
+function writeExpenseRows_(rows) {
+  writeObjects_('Cashier_Expenses', CASHIER_EXPENSE_HEADERS, rows.map(function (r) {
+    return [
+      text_(r.id), text_(r.store), text_(r.date), r.amount || 0, text_(r.vendor),
+      cellSafe_(r.details || '', 'Expense details'), text_(r.email), text_(r.name), text_(r.role),
+      text_(r.receiptId), text_(r.receiptName), text_(r.status || 'Pending'),
+      cellSafe_(r.managerNote || '', 'Manager note'), text_(r.submittedAt), text_(r.updatedAt), text_(r.updatedBy)
+    ];
+  }));
+}
+function expensePhoto_(user, payload) {
+  if (!user) return { ok: false, error: 'Sign in again.' };
+  var match = String((payload && payload.dataUrl) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!match) return { ok: false, error: 'Upload a compressed JPEG photo of the receipt.' };
+  var bytes = Utilities.base64Decode(match[1]);
+  if (bytes.length > 450000) return { ok: false, error: 'That receipt photo is too large. Take it again.' };
+  var store = expenseStoreName_(payload.store) || 'Store';
+  var name = [payload.date || nowLocal_().slice(0, 10), store, user.name, 'receipt', Date.now()].join('_').replace(/[^\w.\-]+/g, '_') + '.jpg';
+  var file = expenseFolder_().createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  return { ok: true, id: file.getId(), name: file.getName() };
+}
+function expensePhotoGet_(user, fileId) {
+  var id = String(fileId || '');
+  if (!id) return { ok: false, error: 'Receipt photo not found.' };
+  var allowed = canOpenManager_(user);
+  if (!allowed) {
+    expenseRows_().forEach(function (row) {
+      if (emailKey(row.email) === emailKey(user.email) && String(row.receiptId) === id) allowed = true;
+    });
+  }
+  if (!allowed) return { ok: false, unauthorized: true, code: 403, error: 'That receipt photo is not available for this sign-in.' };
+  var file;
+  try { file = DriveApp.getFileById(id); } catch (e) {
+    return { ok: false, error: 'Receipt photo not found.' };
+  }
+  var blob = file.getBlob();
+  return {
+    ok: true,
+    fileId: file.getId(),
+    mimeType: file.getMimeType() || 'image/jpeg',
+    base64: Utilities.base64Encode(blob.getBytes())
+  };
+}
+function expenseSubmit_(user, payload) {
+  payload = payload || {};
+  var store = expenseStoreName_(payload.store);
+  var date = String(payload.date || '').slice(0, 10);
+  var amount = expenseAmount_(payload.amount);
+  var vendor = String(payload.vendor || '').trim().slice(0, 120);
+  var details = String(payload.details || '').trim().slice(0, 2000);
+  var receiptId = String(payload.receiptId || '').trim();
+  if (!store) return { ok: false, error: 'Choose Thomasville Chevron or Thomasville Outrun.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'Choose the purchase date.' };
+  if (!(amount > 0)) return { ok: false, error: 'Enter a purchase amount greater than $0.' };
+  if (!vendor) return { ok: false, error: 'Enter where the purchase was made.' };
+  if (!details) return { ok: false, error: 'Describe what was bought and why.' };
+  if (!receiptId) return { ok: false, error: 'Add a photo of the receipt.' };
+  var now = nowLocal_();
+  var row = {
+    id: 'exp-' + Utilities.getUuid(),
+    store: store,
+    date: date,
+    amount: amount,
+    vendor: vendor,
+    details: details,
+    email: user.email,
+    name: user.name,
+    role: user.role || 'cashier',
+    receiptId: receiptId,
+    receiptName: String(payload.receiptName || 'receipt.jpg').slice(0, 180),
+    status: 'Pending',
+    managerNote: '',
+    submittedAt: now,
+    updatedAt: now,
+    updatedBy: ''
+  };
+  var rows = expenseRows_();
+  rows.push(row);
+  writeExpenseRows_(rows);
+  return { ok: true, expense: row };
+}
+function expenseList_(user, payload) {
+  payload = payload || {};
+  var store = expenseStoreName_(payload.store);
+  var status = String(payload.status || '');
+  var mine = payload.mine === true || payload.mine === 'true' || !canOpenManager_(user);
+  var rows = expenseRows_().filter(function (r) {
+    if (mine && emailKey(r.email) !== emailKey(user.email)) return false;
+    if (store && r.store !== store) return false;
+    if (status && r.status !== status) return false;
+    return true;
+  });
+  rows.sort(function (a, b) { return String(b.submittedAt || '') < String(a.submittedAt || '') ? -1 : 1; });
+  return { ok: true, expenses: rows };
+}
+function expenseUpdate_(user, payload) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a store manager or owner can update a reimbursement.' };
+  payload = payload || {};
+  var id = String(payload.id || '');
+  var status = String(payload.status || '');
+  if (!id) return { ok: false, error: 'Choose an expense to update.' };
+  if (CASHIER_EXPENSE_STATUSES.indexOf(status) === -1) return { ok: false, error: 'Choose Pending, Approved, or Reimbursed.' };
+  var found = null;
+  var rows = expenseRows_().map(function (row) {
+    if (row.id !== id) return row;
+    found = row;
+    row.status = status;
+    row.managerNote = String(payload.note || '').slice(0, 500);
+    row.updatedAt = nowLocal_();
+    row.updatedBy = user.name;
+    return row;
+  });
+  if (!found) return { ok: false, error: 'That expense was not found.' };
+  writeExpenseRows_(rows);
+  return { ok: true, expense: found };
+}
 function cashierFolder_() {
   var id = scriptProp_('CASHIER_PHOTOS_FOLDER_ID');
   if (id) return DriveApp.getFolderById(id);
@@ -1866,6 +2025,11 @@ function handle_(action, payload) {
     if (action === 'cashierPhotoGet') return cashierPhotoGet_(user, payload.fileId);
     if (action === 'cashierSync') return withLock_(function () { return cashierSync_(user, payload.report || payload); });
     if (action === 'cashierList') return cashierList_(user, payload);
+    if (action === 'expensePhoto') return withLock_(function () { return expensePhoto_(user, payload); });
+    if (action === 'expensePhotoGet') return expensePhotoGet_(user, payload.fileId);
+    if (action === 'expenseSubmit') return withLock_(function () { return expenseSubmit_(user, payload); });
+    if (action === 'expenseList') return expenseList_(user, payload);
+    if (action === 'expenseUpdate') return withLock_(function () { return expenseUpdate_(user, payload); });
     if (action === 'syncBtcCatalog') return withLock_(function () { return syncBtcCatalog_(user); });
     if (action === 'btcCatalogStatus') return btcCatalogStatus_(user);
     if (action === 'hours') {
@@ -2055,4 +2219,5 @@ function setupPortal() {
   ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
   ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
   ensureTab_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS);
+  ensureTab_('Cashier_Expenses', CASHIER_EXPENSE_HEADERS);
 }
