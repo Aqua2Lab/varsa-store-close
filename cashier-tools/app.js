@@ -84,7 +84,7 @@
     product_issue: [['issue_type','Issue'],['item_name','Item'],['upc','UPC'],['_status','Status']],
     supply_request: [['item','Item'],['stock_level','Stock'],['urgency','Urgency'],['_status','Status']],
     low_stock: [['product_name','Product'],['stock_level','Stock'],['qty_on_hand','Qty'],['urgency','Urgency']],
-    shift_checklist: [['shift','Shift'],['started_300','$300'],['washroom_cleaned','Washroom'],['tasks_posted','Tasks']],
+    shift_checklist: [['shift','Shift'],['started_300','$300'],['completion_summary','Done'],['cooler_temp','Cooler'],['tasks_posted','Tasks']],
     till_close: [['shift','Shift'],['cash_counted','Counted'],['expected_cash','Expected'],['difference','Diff']],
     fuel_price: [['regular','Reg'],['mid','Mid'],['premium','Prem'],['diesel','Diesel']]
   }[FORM_KEY] || []).concat(form.querySelector('[data-attach]') ? [['_files', 'Files']] : []);

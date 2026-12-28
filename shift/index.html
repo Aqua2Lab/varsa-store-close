@@ -1,13 +1,16 @@
 <!DOCTYPE html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Shift Checklist · Varsa Group</title>
-<link rel="stylesheet" href="../ops/app.css">
-</head><body>
-<div id="app"></div>
-<script src="../ops/rules.js"></script>
-<script src="../ops/defaults.js"></script>
-<script src="../ops/store.js"></script>
-<script src="../ops/ui.js"></script>
-<script src="shift.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Daily Shift Checklist · Varsa Group</title>
+<script>
+(function () {
+  var end = /(?:\?|&)kind=end(?:&|$)/.test(location.search);
+  var dest = '../cashier-tools/shift_checklist.html' + (end ? '?kind=end#end-of-shift' : '');
+  location.replace(dest);
+})();
+</script>
+</head>
+<body>
+<p><a href="../cashier-tools/shift_checklist.html">Open the Daily Shift Checklist</a></p>
 </body></html>

@@ -25,7 +25,7 @@
     { id: 'till-close', section: 'End of Shift', title: 'Till Close & Safe Drop Receipt', photo: true, order: false },
     { id: 'sweep', section: 'End of Shift', title: 'Sweep & Mop Sales Floor', photo: true, order: false },
     { id: 'restock', section: 'End of Shift', title: 'Restock Bags, Cups & Coolers', photo: true, order: true },
-    { id: 'keys', section: 'End of Shift', title: 'Lock Scratchers & Hand Off Keys', photo: false, order: false }
+    { id: 'keys', section: 'End of Shift', title: 'Hand Off Keys', photo: false, order: false }
   ];
   var API = { START: START, END: END };
   root.VARSA_OPS_DEFAULTS = API;
