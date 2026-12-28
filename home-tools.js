@@ -9,12 +9,12 @@
   var HANDBOOK = 'https://docs.google.com/document/d/1vQjqLjGieR6AYwnJVMOlK54bCtEt9f-bYu_75o4cCnY/edit';
 
   var CASHIER_TOOLS = [
+    { id: 'cashier-checklist', name: 'Complete the Daily Checklist', description: 'Step-by-step shift guide — check off tasks one by one.', href: 'cashier-checklist/', group: 'cashier', enabled: true },
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier', enabled: true },
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'cashier', enabled: true },
     { id: 'training', name: 'Training', description: 'Cash-handling and closing steps for your store.', href: 'training/', group: 'cashier', enabled: true },
     { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'cashier', enabled: true },
-    { id: 'schedule-self', name: 'Pick Shifts & My Schedule', description: 'Self-scheduling and your upcoming shifts.', href: 'portal/#pick', group: 'cashier', enabled: false },
-    { id: 'portal', name: 'Hours & Schedule', description: 'My Hours, pick shifts, and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
+    { id: 'portal', name: 'Hours & Schedule', description: 'My Hours and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
     { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier', enabled: false },
     { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: false },
     { id: 'shift-start', name: 'Start of Shift', description: 'Till at $300, outdoor, restroom, and equipment checks.', href: 'shift/?kind=start', group: 'cashier', enabled: false },
@@ -85,7 +85,7 @@
 
   function cashierOpsTools() {
     var skip = {
-      hours: 1, 'my-schedule': 1, training: 1, documents: 1, 'cashier-tools': 1, portal: 1
+      hours: 1, 'my-schedule': 1, training: 1, documents: 1, 'cashier-tools': 1, portal: 1, 'cashier-checklist': 1
     };
     return CASHIER_TOOLS.filter(function (tool) { return !skip[tool.id]; });
   }
@@ -124,7 +124,7 @@
       });
     }
     cashier = cashier.filter(function (tool) {
-      return tool.id !== 'hours' && tool.id !== 'schedule-self' && tool.id !== 'documents' && tool.id !== 'cashier-tools';
+      return tool.id !== 'hours' && tool.id !== 'documents' && tool.id !== 'cashier-tools' && tool.id !== 'cashier-checklist';
     });
     return manager.concat(cashier);
   }

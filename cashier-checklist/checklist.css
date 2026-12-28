@@ -1,0 +1,61 @@
+.checklist-home { padding-top: 16px; }
+.progress-card h1 { margin: 0 0 6px; font-size: 1.35rem; }
+.progress-meta { margin: 0; font-weight: 800; }
+.progress-track {
+  margin-top: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e7ebf0;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--navy);
+  width: 0;
+}
+.current-card {
+  border-color: var(--navy);
+  background: #eef2f8;
+}
+.current-card .step-label {
+  margin: 0 0 8px;
+  font-size: .78rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--muted);
+}
+.current-card h2 { margin: 0 0 8px; font-size: 1.25rem; line-height: 1.3; }
+.done-btn { margin-top: 14px; }
+.task-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.task-row {
+  display: grid;
+  grid-template-columns: 28px 1fr;
+  gap: 10px;
+  align-items: start;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  min-height: 56px;
+}
+.task-row.done { background: var(--ok-bg); }
+.task-row .mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 2px solid var(--navy);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: .85rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+.task-row.done .mark { background: var(--ok); border-color: var(--ok); color: #fff; }
+.task-row b { display: block; line-height: 1.3; }
+.task-row small { display: block; margin-top: 3px; color: var(--muted); }
+.complete-card { text-align: center; }
+.complete-card h2 { margin: 0 0 8px; }

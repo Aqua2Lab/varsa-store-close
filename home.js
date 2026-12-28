@@ -239,6 +239,7 @@
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
     if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
+    if (href.indexOf('cashier-checklist/') === 0) return 'cashier-checklist/?demo=1';
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
     return href;
@@ -254,7 +255,11 @@
   }
   function renderCashierDash() {
     var tools = catalog.toolsFor('cashier');
-    var cards = tools.map(toolCard).join('');
+    var cards = tools.map(function (tool, i) {
+      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+      var cls = i === 0 ? 'tool primary' : 'tool';
+      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+    }).join('');
     document.getElementById('app').innerHTML =
       dashHeader(state.user) +
       '<div class="wrap cashier-home"><div class="cards">' + cards + '</div></div>';

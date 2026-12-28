@@ -64,7 +64,7 @@ async function main() {
   await page.waitForSelector('[data-demo="cashier"]');
   await page.click('[data-demo="cashier"]');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Cashier Tools']);
   assert.ok(await page.locator('#help').count() === 1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-home-mobile.png'), fullPage: true });
 
