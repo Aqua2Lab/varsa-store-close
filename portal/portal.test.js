@@ -352,6 +352,9 @@ assert.strictEqual(P.resetEmployeePassword(pwUsers, cashier, 'a@example.com').ok
 var gs = fs.readFileSync(path.join(__dirname, 'PortalApi.gs'), 'utf8');
 assert.ok(gs.indexOf("action === 'resetWeek'") >= 0);
 assert.ok(gs.indexOf("action === 'resetPassword'") >= 0);
+assert.ok(gs.indexOf("action === 'forgotPassword'") >= 0);
+assert.ok(gs.indexOf("action === 'resetPasswordWithCode'") >= 0);
+assert.ok(gs.indexOf('MailApp.sendEmail') >= 0);
 assert.ok(gs.indexOf("action === 'cancel'") >= 0);
 assert.ok(gs.indexOf("action === 'listMyDocuments'") >= 0);
 assert.ok(gs.indexOf("action === 'downloadMyDocument'") >= 0);
