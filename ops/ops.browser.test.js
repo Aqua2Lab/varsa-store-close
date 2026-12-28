@@ -81,8 +81,10 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'ops-cashier-tools-mobile.png'), fullPage: true });
 
   await page.click('[data-tool="shift-start"]');
+  await page.waitForSelector('#signedAs');
   await page.waitForSelector('#progressCount');
   assert.ok((await page.locator('body').textContent()).indexOf('Daily Shift Checklist') >= 0);
+  assert.ok((await page.locator('#signedAs').textContent()).indexOf('Miracle McRae') >= 0);
   assert.ok((await page.locator('body').textContent()).indexOf('Call management') >= 0 || (await page.locator('h1').textContent()).indexOf('Daily Shift Checklist') >= 0);
   await page.screenshot({ path: path.join(shots, 'ops-start-shift-mobile.png'), fullPage: true });
 

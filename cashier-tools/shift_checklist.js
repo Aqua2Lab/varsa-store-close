@@ -143,12 +143,16 @@
   var state = {
     store: '',
     cashier: '',
+    email: '',
+    role: '',
     shift: '',
     dailyClose: false,
     answers: {},
     fields: {},
     reasons: {},
-    open: { start: true, during: true, end: true, night: true }
+    open: { start: true, during: true, end: true, night: true },
+    signedIn: false,
+    login: { email: '', step: 'email', name: '', error: '' }
   };
 
   function $(s, r) { return (r || document).querySelector(s); }
@@ -191,14 +195,15 @@
   }
   function visibleItems() { return allItems().filter(visible); }
   function draftKey() {
-    if (!state.store || !state.cashier || !state.shift) return '';
-    return 'vc_shift_draft:' + state.store + '|' + state.cashier.trim().toLowerCase() + '|' + state.shift;
+    if (!state.store || !state.shift || !(state.email || state.cashier)) return '';
+    var who = (state.email || state.cashier).trim().toLowerCase();
+    return 'vc_shift_draft:' + state.store + '|' + who + '|' + state.shift;
   }
   function saveDraft() {
     var key = draftKey();
     if (!key) return;
     try {
-      localStorage.setItem('vc_shift_last', JSON.stringify({ store: state.store, cashier: state.cashier, shift: state.shift }));
+      localStorage.setItem('vc_shift_last', JSON.stringify({ store: state.store, cashier: state.cashier, email: state.email, shift: state.shift }));
       localStorage.setItem(key, JSON.stringify({
         store: state.store, cashier: state.cashier, shift: state.shift, dailyClose: state.dailyClose,
         answers: state.answers, fields: state.fields, reasons: state.reasons, savedAt: Date.now()
@@ -318,7 +323,8 @@
     $$('[data-store-btn]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-store-btn') === state.store); });
     $$('[data-shift-btn]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-shift-btn') === state.shift); });
     $('#dailyClose').checked = !!state.dailyClose;
-    $('#cashierName').value = state.cashier;
+    if ($('#cashierName')) $('#cashierName').value = state.cashier;
+    if ($('#cashierEmail')) $('#cashierEmail').value = state.email || '';
     var html = PHASES.map(function (phase) {
       var items = visibleItems().filter(function (it) { return it.phase === phase.id; });
       if (!items.length) return '';
@@ -358,6 +364,7 @@
       store: state.store,
       cashier: state.cashier,
       shift: state.shift,
+      email: state.email || '',
       started_300: started,
       start_actual: started === 'No' ? (state.fields.start_actual || '') : '',
       inside_trash: inside,
@@ -380,6 +387,8 @@
       checklist_details_json: JSON.stringify({
         dailyClose: state.dailyClose,
         weekday: chicagoParts().label,
+        email: state.email || '',
+        role: state.role || '',
         cig_match: state.fields.cig_match || state.answers['cig-match'] || '',
         answers: details,
         fields: state.fields,
@@ -392,7 +401,8 @@
   }
   function validate() {
     if (!state.store) return 'Choose the store';
-    if (!state.cashier.trim()) return 'Type your name';
+    if (!state.signedIn) return 'Sign in with your Employee Portal account';
+    if (!state.cashier.trim()) return 'Sign in again so your name is filled in';
     if (!state.shift) return 'Choose Day or Night';
     var missing = visibleItems().filter(function (it) { return !answered(it); });
     if (missing.length) return 'Finish every visible item. First open: ' + missing[0].title;
@@ -462,19 +472,10 @@
       if (input) { state.fields[input] = ev.target.value; saveDraft(); updateProgressOnly(); }
       var reason = ev.target.getAttribute('data-reason');
       if (reason) { state.reasons[reason] = ev.target.value; saveDraft(); updateProgressOnly(); }
-      if (ev.target.id === 'cashierName') {
-        state.cashier = ev.target.value;
-        saveDraft();
-      }
     });
     document.body.addEventListener('change', function (ev) {
       if (ev.target.id === 'dailyClose') { state.dailyClose = ev.target.checked; render(); }
       if (ev.target.getAttribute('data-input') === 'cooler_temp') render();
-    });
-    $('#cashierName').addEventListener('blur', function () {
-      state.cashier = $('#cashierName').value;
-      loadDraft();
-      render();
     });
     document.body.addEventListener('toggle', function (ev) {
       if (ev.target.matches('details.phase')) state.open[ev.target.getAttribute('data-phase')] = ev.target.open;
@@ -482,29 +483,99 @@
     $('#submitBtn').addEventListener('click', submit);
     var host = $('#attachHost');
     if (host) host.addEventListener('submit', function (ev) { ev.preventDefault(); submit(); });
+    $('#loginForm').addEventListener('submit', onLoginSubmit);
+    $('#loginBack').addEventListener('click', function () {
+      state.login.step = 'email';
+      state.login.error = '';
+      renderLogin();
+    });
+    $('#signOutBtn').addEventListener('click', signOut);
   }
-  function updateProgressOnly() {
-    var p = progress();
-    $('#progressCount').textContent = p.done + ' / ' + p.total + ' completed';
-    $('#progressFill').style.width = (p.total ? Math.round(p.done / p.total * 100) : 0) + '%';
+  function showApp(on) {
+    $('#loginCard').hidden = !!on;
+    $('#appShell').hidden = !on;
+    $('#submitDock').hidden = !on;
+    $('#authStatus').hidden = true;
   }
-  function boot() {
-    state.cashier = localStorage.getItem('vc_cashier') || '';
-    state.store = localStorage.getItem('vc_store') || '';
-    if (state.store !== 'Thomasville Chevron' && state.store !== 'Thomasville OutRun') state.store = '';
-    var hour = parseInt(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false }).format(new Date()), 10);
-    state.shift = hour >= 18 || hour < 5 ? 'Night' : 'Day';
-    try {
-      var last = JSON.parse(localStorage.getItem('vc_shift_last') || 'null');
-      if (last && last.store && last.cashier && last.shift) {
-        state.store = last.store;
-        state.cashier = last.cashier;
-        state.shift = last.shift;
-      }
-    } catch (e) {}
+  function renderLogin() {
+    var step = state.login.step;
+    $('#loginEmail').value = state.login.email;
+    $('#loginEmail').readOnly = step !== 'email';
+    $('#loginPasswordBlock').hidden = step === 'email';
+    $('#loginConfirmBlock').hidden = step !== 'register';
+    $('#loginPasswordLabel').textContent = step === 'register' ? 'New password' : 'Password';
+    $('#loginPassword').setAttribute('autocomplete', step === 'register' ? 'new-password' : 'current-password');
+    $('#loginWelcome').textContent = step === 'register'
+      ? 'First time for ' + state.login.name + '. Create a password you will remember.'
+      : (step === 'password' ? 'Welcome back, ' + state.login.name + '.' : '');
+    $('#loginSubmit').textContent = step === 'email' ? 'Continue' : (step === 'register' ? 'Create password and sign in' : 'Sign in');
+    $('#loginBack').hidden = step === 'email';
+    var err = $('#loginError');
+    err.hidden = !state.login.error;
+    err.textContent = state.login.error || '';
+  }
+  function applyUser(user) {
+    state.signedIn = true;
+    state.cashier = (user && user.name) || '';
+    state.email = (user && user.email) || '';
+    state.role = (user && user.role) || '';
+    $('#signedAs').textContent = 'Signed in as ' + (state.cashier || 'team');
+    $('#signedEmail').textContent = state.email;
+    localStorage.setItem('vc_cashier', state.cashier);
+    showApp(true);
     loadDraft();
-    bind();
     render();
+    openEndIfNeeded();
+  }
+  function signOut() {
+    VARSA_PORTAL_AUTH.clearSession();
+    state.signedIn = false;
+    state.cashier = '';
+    state.email = '';
+    state.role = '';
+    state.answers = {};
+    state.fields = {};
+    state.reasons = {};
+    state.login = { email: '', step: 'email', name: '', error: '' };
+    showApp(false);
+    renderLogin();
+  }
+  function onLoginSubmit(ev) {
+    ev.preventDefault();
+    var email = ($('#loginEmail').value || '').trim();
+    state.login.email = email;
+    if (!email) { state.login.error = 'Enter your work email.'; renderLogin(); return; }
+    if (state.login.step === 'email') {
+      VARSA_PORTAL_AUTH.lookup(email).then(function (res) {
+        if (!res || !res.ok) { state.login.error = (res && res.error) || 'Could not check that email.'; renderLogin(); return; }
+        if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; renderLogin(); return; }
+        state.login.name = res.name || '';
+        state.login.step = res.hasPassword ? 'password' : 'register';
+        state.login.error = '';
+        renderLogin();
+        $('#loginPassword').focus();
+      });
+      return;
+    }
+    var password = $('#loginPassword').value || '';
+    var password2 = $('#loginPassword2').value || '';
+    if (state.login.step === 'register') {
+      if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; renderLogin(); return; }
+      if (password !== password2) { state.login.error = 'Those passwords do not match.'; renderLogin(); return; }
+      VARSA_PORTAL_AUTH.register(email, password).then(finishLogin);
+      return;
+    }
+    VARSA_PORTAL_AUTH.login(email, password).then(finishLogin);
+  }
+  function finishLogin(res) {
+    if (!res || !res.ok || !res.user) {
+      state.login.error = (res && res.error) || 'Sign in failed. Try again.';
+      renderLogin();
+      return;
+    }
+    applyUser(res.user);
+  }
+  function openEndIfNeeded() {
     var hash = (location.hash || '').replace('#', '');
     var kindEnd = /(?:\?|&)kind=end(?:&|$)/.test(location.search) || hash === 'end-of-shift';
     if (kindEnd) {
@@ -513,13 +584,41 @@
       if (el) { el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     }
   }
+  function updateProgressOnly() {
+    var p = progress();
+    $('#progressCount').textContent = p.done + ' / ' + p.total + ' completed';
+    $('#progressFill').style.width = (p.total ? Math.round(p.done / p.total * 100) : 0) + '%';
+  }
+  function boot() {
+    state.store = localStorage.getItem('vc_store') || '';
+    if (state.store !== 'Thomasville Chevron' && state.store !== 'Thomasville OutRun') state.store = '';
+    var hour = parseInt(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', hour12: false }).format(new Date()), 10);
+    state.shift = hour >= 18 || hour < 5 ? 'Night' : 'Day';
+    try {
+      var last = JSON.parse(localStorage.getItem('vc_shift_last') || 'null');
+      if (last && last.store && last.shift) {
+        state.store = last.store;
+        state.shift = last.shift;
+      }
+    } catch (e) {}
+    bind();
+    renderLogin();
+    VARSA_PORTAL_AUTH.verifySession().then(function (session) {
+      if (session && session.user) applyUser(session.user);
+      else {
+        showApp(false);
+        renderLogin();
+      }
+    });
+  }
 
   window.VARSA_SHIFT_CHECKLIST = {
     ITEMS: ITEMS,
     WEEKDAY_TASKS: WEEKDAY_TASKS,
     collectPayload: collectPayload,
     visibleItems: visibleItems,
-    state: state
+    state: state,
+    refresh: function () { saveDraft(); render(); }
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
