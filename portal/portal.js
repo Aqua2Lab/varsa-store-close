@@ -664,7 +664,7 @@
       { empId: 'EMP-1002', name: 'Felicity Moore', email: 'lissimone700@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1003', name: 'Porshia Robinson', email: 'porshia_robinson10@yahoo.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1004', name: 'Sabrina Williams', email: 'sabrinawilliams849@gmail.com', title: 'Cashier', department: 'Customer Service' },
-      { empId: 'EMP-1005', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier', department: 'Customer Service' },
+      { empId: 'EMP-1005', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier', department: 'Customer Service', store: 'Thomasville Chevron' },
       { empId: 'EMP-1006', name: 'Allison Watkins', email: 'allisonwatkins2394@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1007', name: 'Natilie Chapman', email: 'mrscrowellnatalie@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1008', name: 'Nicole McCall', email: 'mccalln8@gmail.com', title: 'Cashier', department: 'Customer Service' },
@@ -1005,7 +1005,7 @@
     return 'pick';
   }
   function signIn(person) {
-    state.user = { email: person.email, name: person.name, empId: person.empId, role: person.role, title: person.title };
+    state.user = { email: person.email, name: person.name, empId: person.empId, role: person.role, title: person.title, store: person.store || '' };
     state.token = state.demo ? 'demo:' + person.email : state.token;
     state.login.error = '';
     state.view = defaultView(person.role);

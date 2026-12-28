@@ -65,7 +65,7 @@ async function main() {
   await page.waitForSelector('[data-tool="support-checklist"]');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Calvin Rich');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Store Support & Stocking');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
   assert.strictEqual(await page.locator('[data-tool="cashier-tools"]').count(), 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Cashier Tools') === -1);
   await page.screenshot({ path: path.join(shots, 'support-dashboard-mobile.png'), fullPage: true });

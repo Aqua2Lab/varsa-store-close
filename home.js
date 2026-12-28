@@ -73,12 +73,12 @@
   }
   function demoPeople() {
     return [
-      { empId: 'EMP-1001', name: 'Jonathan Cowan', email: 'danellj22@gmail.com', title: 'Store Manager' },
-      { empId: 'EMP-1002', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier' },
-      { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader' },
-      { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager' },
-      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier' },
-      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking' }
+      { empId: 'EMP-1001', name: 'Jonathan Cowan', email: 'danellj22@gmail.com', title: 'Store Manager', store: 'Thomasville Chevron' },
+      { empId: 'EMP-1002', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier', store: 'Thomasville Chevron' },
+      { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader', store: '' },
+      { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager', store: '' },
+      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier', store: 'Thomasville Outrun' },
+      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking', store: 'Thomasville Chevron' }
     ].map(function (p) {
       p.role = portalRole(p);
       return p;
@@ -184,7 +184,8 @@
       name: user.name,
       empId: user.empId || '',
       role: user.role || portalRole(user),
-      title: user.title || ''
+      title: user.title || '',
+      store: user.store || ''
     };
     state.token = token || '';
     state.login.error = '';
@@ -238,6 +239,7 @@
     if (href.indexOf('my-schedule/') === 0) return 'my-schedule/?demo=1';
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
+    if (href.indexOf('expenses/') === 0) return href.indexOf('?') >= 0 ? href + '&demo=1' : href + '?demo=1';
     if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
