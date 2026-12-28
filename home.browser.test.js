@@ -54,8 +54,6 @@ function watch(page, errors) {
 async function signIn(page, email) {
   await page.waitForSelector('#login-email');
   await page.fill('#login-email', email);
-  await page.click('#login-continue');
-  await page.waitForSelector('#login-password');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
   await page.waitForSelector('.user-name');
@@ -87,6 +85,18 @@ async function main() {
   await page.reload();
   await page.waitForSelector('#login-email');
   assert.ok(await page.locator('h1').textContent() === 'Sign in');
+  assert.ok(await page.locator('#login-password').count() === 1);
+  assert.ok(await page.locator('#toggle-password').textContent() === 'Show');
+  assert.ok(await page.locator('#goto-create').count() === 1);
+  assert.ok(await page.locator('#goto-forgot').count() === 1);
+  assert.ok(await page.locator('#pin-form').count() === 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Staff PIN') === -1);
+  assert.ok((await page.locator('.brand-title').textContent()) === 'Varsa Portal');
+  assert.ok((await page.locator('.foot').textContent()).indexOf('Thomasville, Alabama') >= 0);
+  await page.click('#toggle-password');
+  assert.strictEqual(await page.locator('#login-password').getAttribute('type'), 'text');
+  assert.ok(await page.locator('#toggle-password').textContent() === 'Hide');
+  await page.click('#toggle-password');
   await page.screenshot({ path: path.join(shots, 'portal-login-mobile.png'), fullPage: true });
 
   await signIn(page, 'miraclemcrae001@gmail.com');
@@ -239,6 +249,8 @@ async function main() {
   await desk.evaluate(function () { localStorage.clear(); });
   await desk.reload();
   await desk.waitForSelector('#login-email');
+  assert.ok(await desk.locator('#login-password').count() === 1);
+  assert.ok(await desk.locator('#pin-form').count() === 0);
   await desk.screenshot({ path: path.join(shots, 'portal-login-desktop.png'), fullPage: true });
   await signIn(desk, 'sancharighosh1980@gmail.com');
   assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Owner');
@@ -260,10 +272,47 @@ async function main() {
   await desk.reload();
   await desk.waitForSelector('#login-email');
   await desk.fill('#login-email', 'not-on-roster@example.com');
-  await desk.click('#login-continue');
+  await desk.fill('#login-password', 'portal-demo');
+  await desk.click('#login-submit');
   await desk.waitForSelector('.flash');
   var liveMsg = await desk.locator('.flash').textContent();
   assert.ok(/roster|server|reach/i.test(liveMsg), liveMsg);
+
+  await desk.goto(origin + '/?demo=1');
+  await desk.evaluate(function () { localStorage.clear(); });
+  await desk.reload();
+  await desk.waitForSelector('#goto-create');
+  await desk.click('#goto-create');
+  await desk.waitForSelector('#login-password2');
+  await desk.fill('#login-email', 'myaevans23@icloud.com');
+  await desk.fill('#login-password', 'portal-demo');
+  await desk.fill('#login-password2', 'portal-demo');
+  await desk.click('#login-submit');
+  await desk.waitForSelector('.user-name');
+  assert.strictEqual(await desk.locator('.user-name').textContent(), 'Letavia Evans');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Cashier');
+  await desk.screenshot({ path: path.join(shots, 'portal-create-account-cashier.png'), fullPage: true });
+  await desk.click('#logout');
+  await desk.waitForSelector('#goto-forgot');
+  await desk.click('#goto-forgot');
+  await desk.fill('#login-email', 'myaevans23@icloud.com');
+  await desk.click('#login-submit');
+  await desk.waitForSelector('#login-code');
+  await desk.fill('#login-code', '246800');
+  await desk.fill('#login-password', 'portal-demo');
+  await desk.fill('#login-password2', 'portal-demo');
+  await desk.click('#login-submit');
+  await desk.waitForSelector('.user-name');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Cashier');
+  await desk.screenshot({ path: path.join(shots, 'portal-forgot-password-reset.png'), fullPage: true });
+
+  await desk.goto(origin + '/?demo=1');
+  await desk.evaluate(function () { localStorage.removeItem('varsa.portal.session.v1'); });
+  await desk.reload();
+  await signIn(desk, 'rich.x0423@gmail.com');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Store Support & Stocking');
+  assert.deepStrictEqual(await toolNames(desk), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents']);
+  await desk.screenshot({ path: path.join(shots, 'portal-support-desktop.png'), fullPage: true });
   await desktop.close();
 
   await browser.close();

@@ -73,8 +73,6 @@ async function main() {
   await page.reload();
   await page.waitForSelector('#login-email');
   await page.fill('#login-email', 'miraclemcrae001@gmail.com');
-  await page.click('#login-continue');
-  await page.waitForSelector('#login-password');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
   await page.waitForSelector('.user-name');
