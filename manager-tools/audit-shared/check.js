@@ -424,12 +424,14 @@
       '<div class="label">Reason</div><div style="display:flex;flex-wrap:wrap;gap:8px">' + chips + '</div>' +
       '<div class="field-lbl"><span>Details</span></div><div class="note"><textarea id="details">' + Fmt.esc(decision.details || '') + '</textarea></div>' +
       '<div class="field-lbl"><span>Photo (optional)</span></div>' +
-      '<div class="photo-row"><button class="cam-btn" type="button" data-act="pick">' + icon('camera') + 'Add photo</button>' +
+      '<div class="photo-row"><button class="cam-btn" type="button" data-act="pick">' + icon('camera') + 'Take photo</button>' +
+      '<button class="cam-btn" type="button" data-act="library">' + icon('photo') + 'Choose from library</button>' +
       (src ? '<div class="thumb"><img alt="Manager photo" src="' + Fmt.esc(src) + '"></div>' : '') + '</div>' +
       '<p class="pin-msg" id="sheetMsg"></p>' +
       '<div class="stack-bottom gap"><button class="btn navy" type="button" data-act="save-no">Save and next item</button>' +
       '<button class="btn outline" type="button" data-act="cancel-sheet">Cancel</button></div>' +
-      '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
+      '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment">' +
+      '<input id="lib" class="hidden-file" type="file" accept="image/*"></div>';
   }
 
   function summaryHtml() {
@@ -757,6 +759,7 @@
     if (action === 'zoom') { state.zoom = act.getAttribute('data-src'); paint(); return; }
     if (action === 'close-zoom') { state.zoom = ''; paint(); return; }
     if (action === 'pick') { var cam = $('cam'); if (cam) cam.click(); return; }
+    if (action === 'library') { var lib = $('lib'); if (lib) lib.click(); return; }
     if (action === 'share') {
       var text = shareText();
       if (navigator.share) navigator.share({ text: text }).catch(function () { window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); });
@@ -832,7 +835,7 @@
         if (event.target.id === 'details') decisionFor().details = event.target.value;
       });
       $('screen').addEventListener('change', function (event) {
-        if (event.target.id === 'cam' && event.target.files && event.target.files[0]) onFile(event.target.files[0]);
+        if ((event.target.id === 'cam' || event.target.id === 'lib') && event.target.files && event.target.files[0]) onFile(event.target.files[0]);
       });
       var savedReviewer = '';
       try { savedReviewer = sessionStorage.getItem(reviewerKey) || ''; } catch (err) { savedReviewer = ''; }

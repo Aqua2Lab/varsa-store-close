@@ -400,6 +400,11 @@ assert.ok(iceBox.detail.indexOf('ice merchandiser') !== -1);
 assert.strictEqual(fmt.defaultResponsible(iceBox), 'prev');
 assert.ok(chevron.some(function (item) { return item.id === 'cooler-ice'; }));
 assert.ok(outrun.some(function (item) { return item.id === 'cooler-ice'; }));
+var emptySpot = fmt.itemById(checklist, 'cooler-empty');
+assert.strictEqual(emptySpot.prompt, 'No empty cooler spot while that item is in the cooler room');
+assert.ok(!emptySpot.locator);
+assert.strictEqual(fmt.itemById(checklist, 'cooler-stocked').locator, 'door');
+assert.strictEqual(fmt.itemById(checklist, 'cooler-rack').locator, 'door');
 var bothList = fmt.taggedItems({
   sections: [{ items: [
     { id: 'floor-clean', cashier: 'both', prompt: 'Floor' },
@@ -573,6 +578,19 @@ assert.deepStrictEqual(scoreNamed_('Felicity Moore', { cashier: 'Allison Watkins
   'pumps-working': { result: 'fixed', responsible: 'support' },
   'outside-litter': { result: 'ok', responsible: 'prev' }
 }, {}).ids, []);
+var walkSrc = fs.readFileSync(path.join(__dirname, 'walk.js'), 'utf8');
+var checkSrc = fs.readFileSync(path.join(__dirname, 'check.js'), 'utf8');
+assert.ok(walkSrc.indexOf('id="lib" class="hidden-file" type="file" accept="image/*"') !== -1);
+assert.ok(walkSrc.indexOf('Choose from library') !== -1);
+assert.ok(walkSrc.indexOf('Add a photo of the reading to continue.') !== -1);
+assert.ok(walkSrc.indexOf('Take a photo of the reading to continue.') === -1);
+assert.ok(checkSrc.indexOf('id="lib" class="hidden-file" type="file" accept="image/*"') !== -1);
+assert.ok(checkSrc.indexOf('Choose from library') !== -1);
+assert.ok(checklist.sections.some(function (section) {
+  return (section.items || []).some(function (item) {
+    return item.id === 'coffee-level' && item.detail.indexOf('Add a photo of the gauge.') !== -1;
+  });
+}));
 assert.strictEqual(fmt.isConfiguredUrl(''), false);
 assert.strictEqual(fmt.isConfiguredUrl('https://script.google.com/macros/s/ABC_def-123/exec'), true);
 assert.strictEqual(fmt.isConfiguredUrl('https://example.com/exec'), false);

@@ -119,6 +119,9 @@ async function main() {
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
     await iceBoxTour(browser, origin, errors);
+    await photoLibraryTour(browser, origin, errors);
+    await nextGateTour(browser, origin, errors);
+    await coolerEmptyTour(browser, origin, errors);
     await responsibleTour(browser, origin, errors);
     await pinReachTour(browser, origin, errors);
     await hubTour(browser, origin, errors);
@@ -363,9 +366,15 @@ async function testTour(browser, origin, errors) {
     if (now.prompt && now.prompt.indexOf('Photo of any empty shelf') === 0 && now.screen === 'question') {
       await page.click('[data-result="not_ok"]');
       await page.waitForSelector('[data-screen="follow"]');
-      await page.fill('#note', 'Aisle 3 empty spot');
       assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
-      await addPhoto(page);
+      assert.ok((await page.locator('#nextHint').innerText()).indexOf('Add a short note or photo to continue.') !== -1);
+      await page.fill('#note', 'Aisle 3 empty spot');
+      await page.waitForFunction(function () {
+        var button = document.querySelector('#nextBtn');
+        return button && !button.disabled;
+      });
+      await page.setInputFiles('#lib', photo);
+      await page.waitForSelector('.thumb img');
       var shelf = (await current(page)).item;
       await page.click('#nextBtn');
       await waitItemChange(page, shelf, 'follow');
@@ -971,6 +980,124 @@ async function responsibleTour(browser, origin, errors) {
   await context.close();
 }
 
+async function photoLibraryTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'cooler-temp') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="temp"]');
+  await page.fill('#temp', '36');
+  var cam = page.locator('#cam');
+  var lib = page.locator('#lib');
+  assert.strictEqual(await cam.getAttribute('accept'), 'image/*');
+  assert.strictEqual(await cam.getAttribute('capture'), 'environment');
+  assert.strictEqual(await lib.getAttribute('accept'), 'image/*');
+  assert.strictEqual(await lib.getAttribute('capture'), null);
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('Take photo') !== -1);
+  assert.ok(text.indexOf('Choose from library') !== -1);
+  assert.ok(text.indexOf('Add a photo of the reading to continue.') !== -1);
+  assert.ok(text.indexOf('Take a photo of the reading to continue.') === -1);
+  assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  await shot(page, 'cooler-temp-photo-library');
+  await page.setInputFiles('#lib', photo);
+  await page.waitForFunction(function () {
+    var button = document.querySelector('#nextBtn');
+    return button && !button.disabled;
+  });
+  assert.ok((await page.locator('.thumb img').count()) >= 1);
+  await shot(page, 'cooler-temp-library-photo-saved');
+  await context.close();
+}
+
+async function jumpToItem(page, itemId) {
+  var jumped = await page.evaluate(async function (id) {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === id) index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  }, itemId);
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="' + itemId + '"]');
+}
+
+async function nextGateTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  await jumpToItem(page, 'cooler-oos');
+  assert.strictEqual((await current(page)).prompt, 'Items out of stock listed for order');
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  assert.ok((await page.locator('#nextHint').innerText()).indexOf('Add a short note or photo to continue.') !== -1);
+  await shot(page, 'next-disabled-needs-note-or-photo');
+  await page.setInputFiles('#lib', photo);
+  await page.waitForFunction(function () {
+    var button = document.querySelector('#nextBtn');
+    return button && !button.disabled;
+  });
+  assert.strictEqual(await page.locator('#note').inputValue(), '');
+  assert.strictEqual(await page.locator('#nextHint').isVisible(), false);
+  await shot(page, 'next-enabled-photo-no-note');
+  await context.close();
+}
+
+async function coolerEmptyTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  await jumpToItem(page, 'cooler-empty');
+  assert.strictEqual((await current(page)).prompt, 'No empty cooler spot while that item is in the cooler room');
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('No empty cooler spot while that item is in the cooler room') !== -1);
+  assert.strictEqual(text.indexOf('Door #'), -1);
+  assert.strictEqual(await page.locator('.doors').count(), 0);
+  await shot(page, 'cooler-empty-no-door-picker');
+  await context.close();
+}
+
 async function iceBoxTour(browser, origin, errors) {
   var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   var page = await context.newPage();
@@ -1039,6 +1166,7 @@ async function priceTagTour(browser, origin, errors) {
   await page.click('[data-result="not_ok"]');
   await page.waitForSelector('[data-screen="follow"]');
   assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  assert.ok((await page.locator('#nextHint').innerText()).indexOf('Add a short note or photo to continue.') !== -1);
   await shot(page, 'price-tags-follow');
   await context.close();
 }
