@@ -128,11 +128,14 @@ async function main() {
   assert.strictEqual(await page.locator('#hours-bar').getAttribute('data-hours'), '16.0');
   assert.ok((await page.locator('#hours-bar').innerText()).indexOf('Selected: 16h / 40h max') >= 0);
 
-  var managerOnly = page.locator('[data-date="2026-12-07"][data-slot-name="5 PM-7 PM"]');
-  var mgrGuard = await managerOnly.locator('.guard').innerText();
-  assert.ok(mgrGuard.indexOf("Cashiers can't pick this shift") >= 0, mgrGuard);
-  assert.ok((await managerOnly.locator('.guard').getAttribute('data-guard-codes')).indexOf('manager_only') >= 0);
-  assert.strictEqual(await managerOnly.locator('button:disabled').count(), 1);
+  assert.strictEqual(await page.locator('[data-slot-name="5 PM-7 PM"]').count(), 0);
+  assert.strictEqual(await page.locator('[data-slot-name="12 PM-5 PM"]').count(), 0);
+  assert.strictEqual(await page.locator('[data-slot-name="7 PM-12 AM"]').count(), 0);
+  var extraMorning = page.locator('[data-date="2026-12-12"][data-slot-name="9 AM-1 PM"][data-store="Thomasville OutRun"]');
+  assert.strictEqual(await extraMorning.locator('.guard').count(), 0);
+  assert.strictEqual(await extraMorning.locator('button:disabled').count(), 0);
+  assert.strictEqual(await page.locator('[data-date="2026-12-12"][data-slot-name="5 PM-10 PM"][data-store="Thomasville Chevron"]').count(), 1);
+  assert.strictEqual(await page.locator('[data-date="2026-12-12"][data-slot-name="1 PM-9 PM"][data-store="Thomasville OutRun"]').count(), 1);
 
   var early = page.locator('[data-date="2026-12-09"][data-slot-name="6 AM-2 PM"][data-store="Thomasville Chevron"]');
   var restGuard = await early.locator('.guard').innerText();
@@ -153,9 +156,9 @@ async function main() {
   assert.ok((await page.locator('#hours-bar').innerText()).indexOf('Selected: 24h / 40h max') >= 0);
   assert.ok((await page.locator('[data-date="2026-12-09"][data-slot-name="2 PM-10 PM"]').innerText()).indexOf('You Picked (Pending)') >= 0);
 
-  await page.locator('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"] [data-join-waitlist]').click();
+  await page.locator('[data-date="2026-12-12"][data-slot-name="1 PM-9 PM"] [data-join-waitlist]').click();
   await page.waitForFunction(function () {
-    var card = document.querySelector('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"]');
+    var card = document.querySelector('[data-date="2026-12-12"][data-slot-name="1 PM-9 PM"]');
     return card && card.innerText.indexOf('Backup #1 Latrice Boykin') >= 0 && card.innerText.indexOf('Backup #3') >= 0;
   });
 

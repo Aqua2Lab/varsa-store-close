@@ -5,7 +5,7 @@
 
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var DOWS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  var DEMO_KEY = 'vm_sched_demo_v5';
+  var DEMO_KEY = 'vm_sched_demo_v6';
 
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function parseISO(s) {
@@ -73,14 +73,23 @@
     for (i = 0; i < list.length; i++) {
       if (list[i].name === name && list[i].role === 'manager') return true;
     }
+    // 5 PM-7 PM is no longer a template. Saved rows stay salary so past weeks keep those hours out of the cashier budget.
+    if (String(store || '').indexOf('OutRun') >= 0) {
+      var leg = legacyOutRunInfo(name);
+      if (leg && leg.role === 'manager') return true;
+    }
     return false;
   }
-  // Older OutRun rows. Mid still matches 12 PM-5 PM. 4 PM-12 AM, Evening, and
-  // 1 PM-12 AM keep their saved hours instead of being shortened onto a current shift.
+  // Older OutRun names stay on their own rows. Mid still shows as 12 PM-5 PM.
+  // 12 PM-5 PM, 5 PM-7 PM, 7 PM-12 AM, 4 PM-12 AM, Evening, and 1 PM-12 AM
+  // keep the hours that were saved. 5 PM-7 PM stays a manager (salary) shift.
   function legacyOutRunInfo(name) {
     var tight = String(name == null ? '' : name).toLowerCase().replace(/[\u2013\u2014\u2212]/g, '-').replace(/\s+/g, '');
     if (!tight) return null;
     if (tight === 'mid' || tight === 'midday') return { mapsTo: '12 PM-5 PM', start: '12:00', end: '17:00' };
+    if (tight === '12pm-5pm') return { start: '12:00', end: '17:00' };
+    if (tight === '5pm-7pm') return { start: '17:00', end: '19:00', role: 'manager' };
+    if (tight === '7pm-12am' || tight === '7pm-midnight') return { start: '19:00', end: '00:00' };
     if (tight === 'evening') return { start: '16:00', end: '00:00' };
     if (tight === '4pm-12am') return { start: '16:00', end: '00:00' };
     if (tight === '1pm-12am' || tight === '1pm-midnight') return { start: '13:00', end: '00:00' };
@@ -100,12 +109,13 @@
     if (String(store || '').indexOf('OutRun') >= 0) {
       var leg = legacyOutRunInfo(rawName);
       if (leg && leg.mapsTo) {
-        var tStart = leg.start, tEnd = leg.end, tName = leg.mapsTo;
+        var tStart = leg.start, tEnd = leg.end, tName = leg.mapsTo, onTemplate = false;
         for (i = 0; i < list.length; i++) {
-          if (list[i].name === leg.mapsTo) { tStart = list[i].start; tEnd = list[i].end; tName = list[i].name; }
+          if (list[i].name === leg.mapsTo) { tStart = list[i].start; tEnd = list[i].end; tName = list[i].name; onTemplate = true; }
         }
         if ((!start && !end) || (start === tStart && end === tEnd)) {
-          return { shift_name: tName, start: tStart, end: tEnd, legacy: false, oncall: false, mapped: true, mappedFrom: rawName };
+          // A name that is no longer a current template still displays, on its own saved row.
+          return { shift_name: tName, start: tStart, end: tEnd, legacy: !onTemplate, oncall: false, mapped: true, mappedFrom: rawName };
         }
         return { shift_name: rawName, start: start, end: end, legacy: true, oncall: false, mapped: false };
       }
@@ -156,7 +166,7 @@
   }
   function hoursPerDayOf(map, store) {
     if (map && typeof map[store] === 'number') return map[store];
-    return String(store).indexOf('OutRun') >= 0 ? 19 : 24;
+    return String(store).indexOf('OutRun') >= 0 ? 16 : 24;
   }
   function summarize(opts) {
     var dates = opts.dates || [], shifts = opts.shifts || [], manager = opts.manager || [];
@@ -287,7 +297,7 @@
   function storeHoursPerDay(store) {
     var cfg = (typeof STORE_HOURS !== 'undefined') ? STORE_HOURS[store] : null;
     if (cfg && typeof cfg.hoursPerDay === 'number' && cfg.hoursPerDay > 0) return cfg.hoursPerDay;
-    return store.indexOf('OutRun') >= 0 ? 19 : 24;
+    return store.indexOf('OutRun') >= 0 ? 16 : 24;
   }
   function storeLabel(store) {
     var cfg = (typeof STORE_HOURS !== 'undefined') ? STORE_HOURS[store] : null;
@@ -361,8 +371,6 @@
         putShift(dt, 'Thomasville Chevron', tC[2].name, tC[2].start, tC[2].end, 'Morgan Ellis');
         putShift(dt, 'Thomasville OutRun', tO[0].name, tO[0].start, tO[0].end, 'Jordan Hale');
         putShift(dt, 'Thomasville OutRun', tO[1].name, tO[1].start, tO[1].end, 'Casey Patel');
-        putShift(dt, 'Thomasville OutRun', tO[2].name, tO[2].start, tO[2].end, 'Jonathan Cowan');
-        putShift(dt, 'Thomasville OutRun', tO[3].name, tO[3].start, tO[3].end, 'Drew Singh');
         var dow = parseISO(dt).getDay();
         if (dow >= 1 && dow <= 5) {
           if (!cache.manager[dt]) cache.manager[dt] = [];
@@ -582,6 +590,7 @@
       if (s.legacy && !s.employee) return;
       if (s.oncall && !s.employee && !s.start && !s.end && !s.notes) return;
       var start = s.start, endT = s.end, t = !s.oncall ? templateOf(s.store, s.shift_name) : null;
+      if (t && t.optional && !s.employee && !String(s.notes || '').trim()) return;
       if (t) { start = t.start; endT = t.end; }
       shifts.push({ date: s.date, store: s.store, shift_name: s.shift_name, start: start || '', end: endT || '', employee: s.employee || '', notes: s.notes || '' });
     });
@@ -650,6 +659,7 @@
       var tpls = (SHIFT_TEMPLATES && SHIFT_TEMPLATES[store]) || [];
       days.forEach(function (dt) {
         tpls.forEach(function (t) {
+          if (t.optional) return;
           var s = state.draft.slots[slotKey(store, dt, t.name)];
           if (!s || !s.employee) flags.push((t.role === 'manager' ? 'Open manager shift: ' : 'Open shift: ') + shortStore(store) + ' · ' + pretty(dt) + ' · ' + t.name + '.');
         });
@@ -748,7 +758,7 @@
     if (!body) return;
     var rate = state.rate || 10;
     var chev = storeHoursPerDay('Thomasville Chevron'), out = storeHoursPerDay('Thomasville OutRun');
-    if (rule) rule.textContent = 'Budget is one person covering every open hour. Chevron ' + chev + ' hours a day, ' + (chev * 7) + ' hours a week (' + fmtMoney(chev * 7 * rate) + '). OutRun is open ' + out + ' hours a day, ' + (out * 7) + ' hours a week (' + fmtMoney(out * 7 * rate) + '). OutRun cashier shifts are 8, 5, and 5 hours (18). They overlap for one hour (12–1). The 5 PM–7 PM shift is 2 hours of manager salary and stays out of this hourly budget. Cashier shifts and on-call lines use the base rate. Open hours are set in config.js.';
+    if (rule) rule.textContent = 'Budget is one person covering every open hour. Chevron ' + chev + ' hours a day, ' + (chev * 7) + ' hours a week (' + fmtMoney(chev * 7 * rate) + '). OutRun is open ' + out + ' hours a day, ' + (out * 7) + ' hours a week (' + fmtMoney(out * 7 * rate) + '). OutRun closes at 9 PM, so its cashier shifts are 5 AM–1 PM and 1 PM–9 PM (8 + 8 = 16 hours, no overlap). Optional extras (Chevron 5 PM–10 PM, OutRun 9 AM–1 PM) count toward scheduled hours when used. Cashier shifts and on-call lines use the base rate. Open hours are set in config.js.';
     var pack = rowsForPeriod();
     if (!pack) { body.innerHTML = '<span class="muted">Loading the saved schedule…</span>'; return; }
     var sum = summarize({ dates: pack.dates, shifts: pack.shifts, manager: pack.manager, rate: rate, mode: pack.mode, stores: stores(), hoursPerDay: hoursMap() });
@@ -781,7 +791,7 @@
     return html + '</div>';
   }
   function managerBudgetHtml(sum, pack) {
-    var html = '<div class="store-bud"><h3>Manager hours</h3><p class="rule">Salary. This includes the manager From / To rows and the OutRun 5 PM–7 PM shift. These hours stay out of the cashier budget and are not multiplied by the base pay rate.</p>';
+    var html = '<div class="store-bud"><h3>Manager hours</h3><p class="rule">Salary. This includes the manager From / To rows. A saved OutRun 5 PM–7 PM shift is salary too. These hours stay out of the cashier budget and are not multiplied by the base pay rate.</p>';
     html += sum.managerMin > 0 ? '<p><b>' + fmtH(sum.managerMin / 60) + ' hours</b></p>' : '<p class="muted">No manager times in this period.</p>';
     if (pack.mode === 'plan') {
       html += '<div class="daystrip">';
@@ -884,7 +894,7 @@
       el.textContent = show ? fmtH(show / 60) + ' hours' : '';
       var td = el.closest ? el.closest('td') : null;
       if (td) {
-        td.classList.toggle('open', !s.oncall && !s.employee);
+        td.classList.toggle('open', !s.oncall && !slotOptional(s) && !s.employee);
         td.classList.toggle('inactive', !!(s.employee && !roleOf(s.employee) && !isManagerShiftName(s.store, s.shift_name) && !s.oncall));
       }
     });
@@ -892,8 +902,13 @@
       var s = state.draft.slots[el.getAttribute('data-pv')];
       if (!s) return;
       if (s.oncall && !s.employee && !s.start && !s.end) { el.textContent = ''; return; }
+      if (slotOptional(s) && !s.employee) { el.textContent = s.notes ? '(' + s.notes + ')' : ''; return; }
       el.textContent = (s.employee || (s.oncall ? s.shift_name : 'Open')) + ((s.start && s.end) ? ' ' + fmtTime(s.start) + '–' + fmtTime(s.end) : '') + (s.notes ? ' (' + s.notes + ')' : '');
     });
+  }
+  function slotOptional(s) {
+    var t = s && templateOf(s.store, s.shift_name);
+    return !!(t && t.optional);
   }
   function refreshSide() { renderBudget(); renderFlags(); renderPeople(); updateMirrors(); }
 
@@ -905,7 +920,7 @@
     html.push('<div class="row-btns"><button type="button" class="btn" data-act="save" style="width:auto">Save this week</button><button type="button" class="btn secondary" data-act="copy-last">Copy last week onto this screen</button></div>');
     html.push('<p id="statusLine" class="rule">' + (state.dirty ? 'This week has unsaved changes.' : 'Month, Year, and Scheduled list show saved weeks.') + '</p>');
     stores().forEach(function (store) { html.push(storeTable(store, days)); });
-    html.push('<section class="card" id="weekHoursCard" data-week="' + h(week) + '"><h2><span class="dot"></span>Weekly hours by employee</h2><p class="rule">Live totals for this week across Thomasville Chevron and Thomasville OutRun. Cashier shifts and on-call From / To times update as you change them, before you save. Manager From / To time and the OutRun 5 PM–7 PM shift are salary, in their own column. They stay out of the 40-hour highlight and the store’s hourly budget. Gray is 35 to 40 hours on shifts and on-call. Amber is over 40.</p><div id="weekHours"></div></section>');
+    html.push('<section class="card" id="weekHoursCard" data-week="' + h(week) + '"><h2><span class="dot"></span>Weekly hours by employee</h2><p class="rule">Live totals for this week across Thomasville Chevron and Thomasville OutRun. Cashier shifts, optional extras, and on-call From / To times update as you change them, before you save. Manager From / To time is salary, in its own column. It stays out of the 40-hour highlight and the store’s hourly budget. A saved OutRun 5 PM–7 PM row is salary too. Gray is 35 to 40 hours on shifts and on-call. Amber is over 40.</p><div id="weekHours"></div></section>');
     html.push(managerCard(days));
     html.push(bulkCard());
     html.push(linkCard());
@@ -930,15 +945,18 @@
     var tpls = (SHIFT_TEMPLATES && SHIFT_TEMPLATES[store]) || [];
     var lines = tpls.map(function (t) {
       var manager = t.role === 'manager';
-      return { name: t.name, oncall: false, legacy: false, manager: manager, hint: (manager ? 'Salary · ' : '') + fmtTime(t.start) + '–' + fmtTime(t.end) };
+      var optional = !!t.optional;
+      var hint = (optional ? 'Optional extra · ' : (manager ? 'Salary · ' : '')) + fmtTime(t.start) + '–' + fmtTime(t.end);
+      return { name: t.name, oncall: false, legacy: false, manager: manager, optional: optional, hint: hint };
     });
     legacyShiftNames(store, days).forEach(function (s) {
-      var hint = (s.start && s.end) ? ('Saved shift · ' + fmtTime(s.start) + '–' + fmtTime(s.end)) : 'Saved shift';
-      lines.push({ name: s.shift_name, oncall: false, legacy: true, hint: hint });
+      var manager = isManagerShiftName(store, s.shift_name);
+      var hint = (s.start && s.end) ? ((manager ? 'Saved manager shift · ' : 'Saved shift · ') + fmtTime(s.start) + '–' + fmtTime(s.end)) : (manager ? 'Saved manager shift' : 'Saved shift');
+      lines.push({ name: s.shift_name, oncall: false, legacy: true, manager: manager, optional: false, hint: hint });
     });
     var n = onCallCount(store);
     for (var i = 1; i <= n; i++) lines.push({ name: 'On-call ' + i, oncall: true, legacy: false, hint: 'Extra coverage' });
-    var html = '<section class="card" id="' + storeDomId(store) + '"><h2><span class="dot"></span>' + h(store) + '</h2><p class="muted">' + h(storeLabel(store)) + ' · cashier shifts use the cashier list. A Manager shift uses the manager list only and counts as salary. On-call lines are optional.</p><div class="tblwrap"><table class="gridweek"><thead><tr><th class="shiftname">Shift</th>';
+    var html = '<section class="card" id="' + storeDomId(store) + '"><h2><span class="dot"></span>' + h(store) + '</h2><p class="muted">' + h(storeLabel(store)) + ' · cashier shifts use the cashier list. Optional extras can stay blank and are not marked open. A manager shift uses the manager list only and counts as salary. On-call lines are optional.</p><div class="tblwrap"><table class="gridweek"><thead><tr><th class="shiftname">Shift</th>';
     days.forEach(function (dt) { html += '<th>' + h(dayHead(dt)) + '</th>'; });
     html += '</tr></thead><tbody>';
     lines.forEach(function (line) {
@@ -947,11 +965,11 @@
         var key = slotKey(store, dt, line.name);
         var s = state.draft.slots[key] || { employee: '', notes: '', start: '', end: '', oncall: line.oncall };
         var unknown = s.employee && !roleOf(s.employee) && !line.manager && !line.oncall;
-        var cls = !line.oncall && !s.employee ? 'open' : (unknown ? 'inactive' : '');
+        var cls = (!line.oncall && !line.optional && !s.employee) ? 'open' : (unknown ? 'inactive' : '');
         html += '<td class="' + cls + '"><div class="slot">';
         html += '<div class="pv" data-pv="' + h(key) + '"></div>';
         var list = line.oncall ? everyone() : (line.manager ? managers() : cashiers());
-        var placeholder = line.oncall ? 'No on-call' : (line.manager ? 'Open manager shift' : 'Open shift');
+        var placeholder = line.oncall ? 'No on-call' : (line.optional ? 'Optional' : (line.manager ? 'Open manager shift' : 'Open shift'));
         var attrs = 'data-k="' + h(key) + '" data-f="employee"' + (line.manager ? ' data-shift-role="manager"' : '');
         html += selectHtml(list, s.employee, placeholder, attrs, line.oncall || line.manager);
         if (line.oncall) {
@@ -1059,6 +1077,10 @@
           if (!hit || (!hit.employee && s.employee) || (s.shift_name === t.name && s.employee)) hit = s;
         });
         if (hit) chosen.push(hit);
+        if (t.optional) {
+          if (hit && hit.employee) html += '<span class="nm">' + h(hit.employee) + ' · ' + h(t.name) + '</span>';
+          return;
+        }
         if (!hit || !hit.employee) { open++; html += '<span class="nm gap">Open · ' + h(t.name) + '</span>'; }
         else html += '<span class="nm">' + h(hit.employee) + ' · ' + h(t.name) + '</span>';
       });
@@ -1097,8 +1119,9 @@
           if (dt < from || dt > to) return;
           stores().forEach(function (store) {
             var tpls = (SHIFT_TEMPLATES && SHIFT_TEMPLATES[store]) || [];
-            total += tpls.length;
             tpls.forEach(function (t) {
+              if (t.optional) return;
+              total += 1;
               var hit = null;
               shiftsOn(dt).forEach(function (s) { if (s.store === store && s.employee && rowIsTemplate(store, s, t.name)) hit = s; });
               if (hit) filled++;
@@ -1695,7 +1718,7 @@
       root.innerHTML = html + '</section>';
       return;
     }
-    var sub = document.getElementById('viewSub'); if (sub) sub.textContent = name + ' · read only. Older OutRun names such as 4 PM-12 AM, 1 PM-12 AM, Mid, and Evening still show with the hours that were saved.';
+    var sub = document.getElementById('viewSub'); if (sub) sub.textContent = name + ' · read only. Older OutRun names such as 12 PM-5 PM, 5 PM-7 PM, 7 PM-12 AM, 4 PM-12 AM, 1 PM-12 AM, Mid, and Evening still show with the hours that were saved.';
     var from = state.personSpan === 'month' ? monthStart(state.cursor) : mondayOf(state.cursor);
     var to = state.personSpan === 'month' ? monthEnd(state.cursor) : addDays(from, 6);
     var label = document.getElementById('periodLabel');
