@@ -15,9 +15,9 @@
 .sync-now {
   min-height: 44px;
   border-radius: 12px;
-  border: 1px solid var(--navy);
+  border: 1px solid var(--forest);
   background: #fff;
-  color: var(--navy);
+  color: var(--forest);
   font-weight: 800;
   padding: 8px 12px;
   flex: 0 0 auto;
@@ -31,7 +31,7 @@
   background: #e7ebf0;
   overflow: hidden;
 }
-.progress-fill { height: 100%; background: var(--navy); width: 0; }
+.progress-fill { height: 100%; background: var(--forest); width: 0; }
 .store-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .store-row button {
   min-height: 44px;
@@ -41,8 +41,8 @@
   padding: 8px 12px;
   font-weight: 750;
 }
-.store-row button[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
-.current-card { border-color: var(--navy); background: #eef2f8; }
+.store-row button[aria-pressed="true"] { background: var(--forest); color: #fff; border-color: var(--forest); }
+.current-card { border-color: var(--forest); background: #eef2f8; }
 .current-card .step-label {
   margin: 0 0 8px;
   font-size: .78rem;
@@ -82,7 +82,7 @@
   min-height: 44px;
   margin-top: 8px;
   border-radius: 12px;
-  background: var(--navy);
+  background: var(--forest);
   color: #fff;
   font-weight: 800;
 }
@@ -114,7 +114,7 @@ textarea {
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  border: 2px solid var(--navy);
+  border: 2px solid var(--forest);
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -75,14 +75,17 @@ async function main() {
   await page.goto(origin + '/cashier-ops/?demo=1');
   await page.waitForSelector('[data-tool="shift-start"]');
   var opsNames = await page.locator('.tool b').allTextContents();
-  assert.ok(opsNames.indexOf('Start of Shift') >= 0);
+  assert.ok(opsNames.indexOf('Daily Shift Checklist') >= 0);
   assert.ok(opsNames.indexOf('High-Value Sales ($30+)') >= 0);
   assert.ok(opsNames.indexOf('Manager View') === -1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-tools-mobile.png'), fullPage: true });
 
   await page.click('[data-tool="shift-start"]');
-  await page.waitForSelector('[data-item="pump-paper"]');
-  assert.ok((await page.locator('body').textContent()).indexOf('Pump Receipt Paper Loaded') >= 0);
+  await page.waitForSelector('#signedAs');
+  await page.waitForSelector('#progressCount');
+  assert.ok((await page.locator('body').textContent()).indexOf('Daily Shift Checklist') >= 0);
+  assert.ok((await page.locator('#signedAs').textContent()).indexOf('Miracle McRae') >= 0);
+  assert.ok((await page.locator('body').textContent()).indexOf('Call management') >= 0 || (await page.locator('h1').textContent()).indexOf('Daily Shift Checklist') >= 0);
   await page.screenshot({ path: path.join(shots, 'ops-start-shift-mobile.png'), fullPage: true });
 
   await page.goto(origin + '/sales/?demo=1');

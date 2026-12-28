@@ -1166,6 +1166,88 @@ function login_(email, password) {
   writeUsers_(users);
   return publicBundle_(person, issueToken_(person.email));
 }
+function resetStoreKey_(email) {
+  return 'pwreset:' + emailKey(email);
+}
+function readReset_(email) {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(resetStoreKey_(email));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+function writeReset_(email, data) {
+  PropertiesService.getScriptProperties().setProperty(resetStoreKey_(email), JSON.stringify(data || {}));
+}
+function clearReset_(email) {
+  try { PropertiesService.getScriptProperties().deleteProperty(resetStoreKey_(email)); } catch (e) {}
+}
+function forgotPassword_(email) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  if (!userByEmail_(email)) return { ok: false, error: 'This email does not have a password yet. Use Create an account.', needsPassword: true };
+  var code = String(Math.floor(100000 + Math.random() * 900000));
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  writeReset_(email, {
+    salt: salt,
+    hash: sha256Hex_(passwordMaterial(salt, code)),
+    until: Date.now() + 30 * 60 * 1000,
+    failed: 0
+  });
+  try {
+    MailApp.sendEmail(
+      person.email,
+      'Varsa Portal password reset',
+      'Your Varsa Group password reset code is ' + code + '.\n\nIt expires in 30 minutes. If you did not ask for this, you can ignore this email.'
+    );
+  } catch (err) {
+    clearReset_(email);
+    return { ok: false, error: 'The reset email could not be sent. Ask an owner to reset your password from Employee Portal Admin.' };
+  }
+  return { ok: true, sent: true, message: 'Check your email for a 6-digit reset code.' };
+}
+function resetPasswordWithCode_(email, code, password) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  if (!password || String(password).length < 8) return { ok: false, error: 'Use at least 8 characters.' };
+  var row = readReset_(email);
+  if (!row || !row.until || Date.now() > Number(row.until)) {
+    clearReset_(email);
+    return { ok: false, error: 'That reset code has expired. Request a new one.' };
+  }
+  if ((row.failed || 0) >= 8) {
+    clearReset_(email);
+    return { ok: false, error: 'Too many tries. Request a new reset code.' };
+  }
+  if (!sameHex_(sha256Hex_(passwordMaterial(row.salt, String(code || '').trim())), row.hash)) {
+    row.failed = (row.failed || 0) + 1;
+    writeReset_(email, row);
+    return { ok: false, error: 'That reset code does not match. Try again.' };
+  }
+  var users = users_();
+  var found = false;
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  users = users.map(function (u) {
+    if (emailKey(u.email) !== emailKey(email)) return u;
+    found = true;
+    u.salt = salt;
+    u.hash = sha256Hex_(passwordMaterial(salt, password));
+    u.failed = 0;
+    u.lockedUntil = '';
+    return u;
+  });
+  if (!found) {
+    users.push({
+      email: person.email, empId: person.empId, name: person.name, salt: salt,
+      hash: sha256Hex_(passwordMaterial(salt, password)), failed: 0, lockedUntil: '', created: new Date().toISOString()
+    });
+  }
+  writeUsers_(users);
+  writeSessions_(sessions_().filter(function (s) { return emailKey(s.email) !== emailKey(email); }));
+  clearReset_(email);
+  return publicBundle_(person, issueToken_(person.email));
+}
 function requireUser_(payload) {
   var user = userFromToken_(payload && payload.token);
   if (!user) return { ok: false, error: 'Sign in again.' };
@@ -1765,6 +1847,8 @@ function handle_(action, payload) {
     if (action === 'register') return withLock_(function () { return register_(payload.email, payload.password); });
     if (action === 'login') return withLock_(function () { return login_(payload.email, payload.password); });
     if (action === 'loginPin') return withLock_(function () { return loginPin_(payload.email, payload.pin); });
+    if (action === 'forgotPassword') return withLock_(function () { return forgotPassword_(payload.email); });
+    if (action === 'resetPasswordWithCode') return withLock_(function () { return resetPasswordWithCode_(payload.email, payload.code, payload.password); });
     var user = requireUser_(payload);
     if (user && user.ok === false) return user;
     if (action === 'load') return publicBundle_(user, payload.token);

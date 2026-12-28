@@ -7,10 +7,11 @@ https://docs.google.com/spreadsheets/d/1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuL
 | Form | File | Sheet tab |
 |---|---|---|
 | Home menu | index.html | n/a |
+| BTC Catalog (price-free, searchable, scan barcodes) | btc-catalog.html | n/a |
 | Product Issue (won't scan, deal missing, wrong price, no tag) | product_issue.html | Product Issues |
 | Supply Request (bags, rubber bands, cleaning, paper) | supply_request.html | Supply Requests |
 | Low Stock (for ordering) | low_stock.html | Low Stock |
-| Start of Shift checklist | shift_checklist.html | Shift Checklist |
+| Daily Shift Checklist | shift_checklist.html | Shift Checklist |
 | Till Close (+ 11 PM store close) | till_close.html | Till Close |
 | Fuel Price Change (MPC notice) | fuel_price.html | Fuel Price Change |
 
@@ -48,6 +49,6 @@ The forms remember the cashier name and store on each computer (localStorage). C
 - Each submission adds a row with a timestamp in Central Time.
 - Product Issues, Supply Requests, and Low Stock start with **Status = Open**. Change it to **Done** when the issue is
   handled, and use **Manager Notes** for follow-up. Filters are on every tab.
-- Till Close has **ESM Verified** (Yes / No - Short / No - Over) for the morning check.
+- Till Close has **Management Verified** (Yes / No - Short / No - Over) for the morning check.
 - Fuel Price Change records the MPC notice time, the finish time, and who did it. If any step isn't done,
   the form asks for a reason and tells them to call Varun (2nd) or Sanchari (backup).
