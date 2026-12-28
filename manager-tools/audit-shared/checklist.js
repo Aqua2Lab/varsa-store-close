@@ -134,7 +134,7 @@
           { id: 'cooler-rotate', prompt: 'Back stock rotated: older product to front' },
           { id: 'cooler-rack', prompt: 'No broken rack causing drinks to fall (write door # if broken)', locator: 'door' },
           { id: 'cooler-empty', cashier: 'prev', prompt: 'No empty cooler spot while that item is in the cooler room', locator: 'door' },
-          { id: 'cooler-ice', cashier: 'prev', prompt: 'Ice bags stocked in the ice cooler' },
+          { id: 'cooler-ice', cashier: 'prev', prompt: 'Ice box stocked with ice bags', detail: 'Open the ice box / ice merchandiser and confirm ice bags are stocked. Mark Not OK if the ice box is empty or low.' },
           { id: 'cooler-oos', prompt: 'Items out of stock listed for order' }
         ]
       },

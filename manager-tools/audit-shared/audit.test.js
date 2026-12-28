@@ -32,7 +32,7 @@ var paper = [
   'Back stock rotated: older product to front',
   'No broken rack causing drinks to fall (write door # if broken)',
   'No empty cooler spot while that item is in the cooler room',
-  'Ice bags stocked in the ice cooler',
+  'Ice box stocked with ice bags',
   'Items out of stock listed for order',
   'CO2 cylinder sealed, secured, no leak',
   'Fountain tested',
@@ -394,6 +394,12 @@ var shelfIds = checklist.sections.filter(function (section) { return section.id 
 assert.strictEqual(shelfIds[shelfIds.indexOf('shelves-facing') + 1], 'price-tags');
 assert.ok(chevron.some(function (item) { return item.id === 'price-tags'; }));
 assert.ok(outrun.some(function (item) { return item.id === 'price-tags'; }));
+var iceBox = fmt.itemById(checklist, 'cooler-ice');
+assert.strictEqual(iceBox.prompt, 'Ice box stocked with ice bags');
+assert.ok(iceBox.detail.indexOf('ice merchandiser') !== -1);
+assert.strictEqual(fmt.defaultResponsible(iceBox), 'prev');
+assert.ok(chevron.some(function (item) { return item.id === 'cooler-ice'; }));
+assert.ok(outrun.some(function (item) { return item.id === 'cooler-ice'; }));
 var bothList = fmt.taggedItems({
   sections: [{ items: [
     { id: 'floor-clean', cashier: 'both', prompt: 'Floor' },

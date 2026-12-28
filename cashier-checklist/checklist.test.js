@@ -21,6 +21,7 @@ assert.deepStrictEqual(api.SECTIONS.map(function (s) { return s.title; }), [
 assert.ok(api.DEFAULTS.some(function (item) { return /\$300/.test(item.title); }));
 assert.ok(api.DEFAULTS.some(function (item) { return /pump/i.test(item.title); }));
 assert.ok(api.DEFAULTS.some(function (item) { return /cooler/i.test(item.title); }));
+assert.ok(api.DEFAULTS.some(function (item) { return item.id === 'ice-box' && item.title === 'Ice box stocked with ice bags'; }));
 assert.ok(api.DEFAULTS.some(function (item) { return /coffee|fountain/i.test(item.title); }));
 assert.ok(api.DEFAULTS.some(function (item) { return /restroom/i.test(item.title); }));
 assert.ok(api.DEFAULTS.some(function (item) { return /safe drop/i.test(item.title); }));

@@ -186,6 +186,7 @@ async function main() {
   body = await text(page);
   assert.ok(body.indexOf('NGTeco') >= 0);
   assert.ok(body.indexOf('Starting till exactly $300?') >= 0);
+  assert.ok(body.indexOf('Ice box stocked with ice bags') >= 0);
   assert.strictEqual(body.indexOf('OutRun: morning lock box'), -1);
   assert.strictEqual(body.indexOf('clock out at 11:58'), -1);
   assert.ok(/Monday:|Tuesday:|Wednesday:|Thursday:|Friday:|Saturday:|Sunday:/.test(body));

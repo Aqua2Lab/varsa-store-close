@@ -80,7 +80,7 @@
     { id: 'cooler-restock', phase: 'during', area: 'Cooler & stocking', title: 'Full daily cooler restock; face drink labels forward', help: 'Every cooler door stocked. No empty spot while that item is in the cooler room.', na: false },
     { id: 'cooler-rotate', phase: 'during', area: 'Cooler & stocking', title: 'Rotate back stock: older product to the front', help: 'First in, first out.', na: false },
     { id: 'broken-racks', phase: 'during', area: 'Cooler & stocking', title: 'Check for broken cooler racks and log door number(s)', help: 'If a rack is broken and drinks can fall, write the door number(s) and report it.', kind: 'racks', na: true },
-    { id: 'ice-bags', phase: 'during', area: 'Cooler & stocking', title: 'Stock and make ice bags', help: 'Keep the ice cooler full.', na: true },
+    { id: 'ice-bags', phase: 'during', area: 'Cooler & stocking', title: 'Ice box stocked with ice bags', help: 'Open the ice box / ice merchandiser and confirm ice bags are stocked. Restock or make bags if it is empty or low.', na: true },
     { id: 'aisles', phase: 'during', area: 'Cooler & stocking', title: 'Walk every aisle, face shelves, check expiry dates, and pull expired items', help: 'Older items in front. Pull anything expired.', na: false },
     { id: 'price-labels', phase: 'during', area: 'Cooler & stocking', title: 'Every item has a price label', help: 'Price product before it goes on the shelf, including impulse and novelty items.', na: false },
     { id: 'empty-shelf', phase: 'during', area: 'Cooler & stocking', title: 'Photo empty shelves with barcode labels and report low stock', help: 'Photo the empty shelf and its barcode label so it can be ordered.', na: true },

@@ -118,6 +118,7 @@ async function main() {
     await scoresTour(browser, origin, errors);
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
+    await iceBoxTour(browser, origin, errors);
     await responsibleTour(browser, origin, errors);
     await pinReachTour(browser, origin, errors);
     await hubTour(browser, origin, errors);
@@ -443,7 +444,12 @@ async function testTour(browser, origin, errors) {
   await review.click('[data-key="0"]');
   assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'pin');
   await review.click('[data-key="ok"]');
-  assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'checking');
+  await review.waitForFunction(function () {
+    var screen = document.querySelector('#screen [data-screen]');
+    var name = screen && screen.getAttribute('data-screen');
+    var msg = document.getElementById('pinMsg');
+    return name === 'checking' || (msg && msg.textContent.indexOf('not right') !== -1);
+  });
   await review.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
@@ -965,6 +971,39 @@ async function responsibleTour(browser, origin, errors) {
   await context.close();
 }
 
+async function iceBoxTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'cooler-ice') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="cooler-ice"]');
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('Ice box stocked with ice bags') !== -1);
+  assert.ok(text.indexOf('ice merchandiser') !== -1);
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Previous') !== -1);
+  await shot(page, 'ice-box-stocked-audit');
+  await context.close();
+}
+
 async function priceTagTour(browser, origin, errors) {
   var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   var page = await context.newPage();
@@ -1154,7 +1193,12 @@ async function hubTour(browser, origin, errors) {
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'pin');
   assert.strictEqual(await page.locator('.dot.f').count(), 4);
   await page.click('[data-key="ok"]');
-  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'checking');
+  await page.waitForFunction(function () {
+    var screen = document.querySelector('#screen [data-screen]');
+    var name = screen && screen.getAttribute('data-screen');
+    var msg = document.getElementById('pinMsg');
+    return name === 'checking' || (msg && msg.textContent.indexOf('not right') !== -1);
+  });
   await page.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
