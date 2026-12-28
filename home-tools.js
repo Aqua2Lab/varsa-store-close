@@ -29,7 +29,7 @@
     { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
     { id: 'cashier-tools', name: 'Cashier Tools', description: 'Store close, till close, audit, and other shift tools.', href: 'cashier-ops/', group: 'cashier', enabled: true },
     { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
-    { id: 'item-photo-count', name: 'Item Photo Count', description: 'Photo each item, then enter the name and quantity.', href: ITEM_PHOTO_URL, group: 'cashier', enabled: false },
+    { id: 'item-photo-count', name: 'Item Photo Count', description: 'Photo each item, then enter the name and quantity. Use 0 if completely out of stock.', href: ITEM_PHOTO_URL, group: 'cashier', enabled: false },
     { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: false },
     { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: false },
     { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier', enabled: false },
