@@ -4,7 +4,7 @@
   if (!session) return;
   var cards = [
     ['Scheduling Board', 'Weekly timeline, empty gaps, hours caps, and overlap flags.', '../board/'],
-    ['Store Support Logs', 'Review Store Support & Stocking shift checklists and before/after photos.', '../support/logs.html'],
+    ['Store Support Logs', 'Review Store Support task logs, completion %, Before/After photos, and Needs repair.', '../support/logs.html'],
     ['Cashier Daily Checklist Logs', 'Review cashier daily checklists and before/after photos.', '../cashier-checklist/logs.html'],
     ['Cashier Expense Reimbursements', 'Review cashier out-of-pocket purchases, receipt photos, and reimbursement status.', '../expenses/review.html'],
     ['Daily Deposit', 'Cashier drops, denominations, Modisoft variance, and bank deposit.', '../deposit/'],

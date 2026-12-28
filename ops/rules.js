@@ -162,6 +162,63 @@
       return sum + shiftHours(s.start, s.end);
     }, 0);
   }
+  var SUPPORT_DEFAULT_DAYS = [1, 4, 6];
+  function weekdayOf(iso) {
+    return parseISO(iso).getDay();
+  }
+  function isSupportDefaultDay(iso) {
+    return SUPPORT_DEFAULT_DAYS.indexOf(weekdayOf(iso)) >= 0;
+  }
+  function supportDayCap(iso) {
+    return weekdayOf(iso) === 4 ? 6 : 4;
+  }
+  function isSupportRole(person) {
+    var role = String((person && (person.role || person.title)) || '').toLowerCase();
+    return role === 'support' || role.indexOf('support') >= 0 || role.indexOf('stocking') >= 0 || role.indexOf('maintenance') >= 0 || role.indexOf('utility') >= 0;
+  }
+  function supportSplitPlan(iso) {
+    var thursday = weekdayOf(iso) === 4;
+    var hoursEach = thursday ? 3 : 2;
+    return {
+      date: iso,
+      hoursEach: hoursEach,
+      totalHours: hoursEach * 2,
+      outrun: { store: 'Thomasville Outrun', start: '20:30', end: thursday ? '23:30' : '22:30' },
+      chevron: { store: 'Thomasville Chevron', start: thursday ? '23:30' : '22:30', end: thursday ? '02:30' : '00:30' }
+    };
+  }
+  function supportDayHours(shifts, person, date, exceptSplitId) {
+    return (shifts || []).reduce(function (sum, s) {
+      if (!s || s.date !== date) return sum;
+      if (exceptSplitId && s.splitId === exceptSplitId) return sum;
+      if (!matchesPerson(s, person)) return sum;
+      return sum + shiftHours(s.start, s.end);
+    }, 0);
+  }
+  function supportDayCheck(shifts, person, date, extraHours, exceptSplitId) {
+    var cap = supportDayCap(date);
+    var current = supportDayHours(shifts, person, date, exceptSplitId);
+    var next = current + (Number(extraHours) || 0);
+    var warnings = [];
+    if (!isSupportDefaultDay(date)) {
+      warnings.push('Store Support default days are Monday, Thursday, and Saturday. Extra days are allowed up to ' + cap + ' hours.');
+    }
+    if (next > cap + 1e-9) {
+      return {
+        ok: false,
+        cap: cap,
+        current: current,
+        next: next,
+        error: person.name + ' is capped at ' + cap + ' Store Support hours on ' + prettyDay(date) + '. Thursday is the only day allowed up to 6 hours.',
+        warnings: warnings
+      };
+    }
+    return { ok: true, cap: cap, current: current, next: next, warnings: warnings };
+  }
+  function supportLinkedLabel(shift) {
+    if (!shift || !shift.splitId) return '';
+    return 'Linked split shift · Outrun then Chevron · one shift total';
+  }
   function storeWeekHours(shifts, store, weekStart) {
     var days = weekDates(weekStart);
     return (shifts || []).reduce(function (sum, s) {
@@ -470,6 +527,15 @@
     coverageGaps: coverageGaps,
     remainingGap: remainingGap,
     employeeWeekHours: employeeWeekHours,
+    SUPPORT_DEFAULT_DAYS: SUPPORT_DEFAULT_DAYS,
+    weekdayOf: weekdayOf,
+    isSupportDefaultDay: isSupportDefaultDay,
+    supportDayCap: supportDayCap,
+    isSupportRole: isSupportRole,
+    supportSplitPlan: supportSplitPlan,
+    supportDayHours: supportDayHours,
+    supportDayCheck: supportDayCheck,
+    supportLinkedLabel: supportLinkedLabel,
     storeWeekHours: storeWeekHours,
     storeWeekCap: storeWeekCap,
     datesBetween: datesBetween,
