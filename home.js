@@ -260,9 +260,26 @@
     if (!state.q) return true;
     return (tool.name + ' ' + tool.description).toLowerCase().indexOf(state.q) !== -1;
   }
+  function knownStore() {
+    var user = state.user || {};
+    var raw = user.store || user.homeStore || user.home_store || '';
+    if (!raw) {
+      try { raw = localStorage.getItem('vc_store') || ''; } catch (e) { raw = ''; }
+    }
+    return raw;
+  }
+  function resolvedHref(tool) {
+    if (tool.id === 'item-photo-count' && catalog.itemPhotoHref) {
+      return catalog.itemPhotoHref({
+        store: knownStore(),
+        counter: state.user && state.user.name
+      });
+    }
+    return tool.href;
+  }
   function toolHref(tool) {
-    var href = tool.href;
-    if (!state.demo || tool.external) return href;
+    var href = resolvedHref(tool);
+    if (!state.demo || tool.external || catalog.isHttpHref(href)) return href;
     if (href.indexOf('portal/') === 0) {
       return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
     }
