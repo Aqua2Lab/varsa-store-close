@@ -1,48 +1,84 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Start of Shift · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css">
-<style>:root{--a1:#ec4899;--a2:#f43f5e}</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><a class="back" href="index.html">← Home</a><span class="brand">Varsa Group LLC</span></div>
-<h1><span class="emo">✅</span>Start of Shift</h1><p>Do this in the first 5–10 minutes while the other cashier is still here.</p></header>
-<form data-form="shift_checklist" novalidate autocomplete="off">
-<section class="card"><h2><span class="dot"></span>Who &amp; where</h2>
-<div class="q">Store</div><div class="chips" id="storeBox" data-name="store" data-req></div>
-<label>Cashier name</label><input type="text" name="cashier" required placeholder="Your name">
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Daily Shift Checklist · Varsa Cashier Tools</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="docs.css">
+<style>
+:root{--a1:#ec4899;--a2:#f43f5e}
+.wrap{max-width:720px;padding-bottom:110px}
+.progress-bar{position:sticky;top:0;z-index:8;background:#fff;border-radius:18px;padding:12px 14px;margin-top:14px;box-shadow:0 10px 24px -16px #2b1d6b55}
+.progress-bar b{display:block;font-size:1.05rem}
+.progress-bar small{color:var(--muted)}
+.meter{height:10px;background:#f3e8ff;border-radius:999px;overflow:hidden;margin-top:8px}
+.meter span{display:block;height:100%;width:0;background:linear-gradient(135deg,var(--a1),var(--a2))}
+.pick{display:flex;flex-wrap:wrap;gap:10px}
+.pick button,.st{min-height:46px;padding:12px 16px;border-radius:999px;border:2px solid #ece9f7;background:#faf9ff;font:inherit;font-weight:700;cursor:pointer}
+.pick button.on,.st.on.done{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border-color:transparent}
+.pick button.on.shift,.pick button.on.store{background:linear-gradient(135deg,var(--a1),var(--a2));color:#fff;border-color:transparent}
+.st.on.not{background:#e11d48;color:#fff;border-color:transparent}
+.st.on.na{background:#64748b;color:#fff;border-color:transparent}
+.status-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.phase{padding:0;overflow:hidden}
+.phase summary{list-style:none;display:flex;justify-content:space-between;gap:10px;align-items:center;padding:18px 20px;cursor:pointer}
+.phase summary::-webkit-details-marker{display:none}
+.phase summary small{display:block;color:var(--muted);font-weight:500;margin-top:2px}
+.phase summary em{font-style:normal;font-weight:800;color:var(--a1)}
+.phase h4{margin:8px 20px 0;font-size:.92rem;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.task{margin:10px 14px 14px;padding:14px;border:2px solid #ece9f7;border-radius:16px;background:#faf9ff}
+.task.today{border-color:#f59e0b;background:#fffbeb}
+.task.is-done{border-color:#86efac;background:#f0fdf4}
+.task.is-not{border-color:#fda4af;background:#fff1f2}
+.task h3{margin:0 0 6px;font-size:1rem}
+.task p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.4}
+.task label,.task .q{margin-top:12px}
+.submit-dock{position:fixed;left:0;right:0;bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(transparent,#f6f4ff 30%);z-index:7}
+.submit-dock .btn{margin:0;max-width:720px;display:block;margin-left:auto;margin-right:auto}
+#weekdayBanner{margin-top:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero">
+  <div class="top"><a class="back" href="index.html">← Home</a><span class="brand">Varsa Group LLC</span></div>
+  <h1><span class="emo">✅</span>Daily Shift Checklist</h1>
+  <p>One list for the whole shift. Check items as you go. Your draft stays on this phone until you submit.</p>
+</header>
+
+<div class="progress-bar">
+  <b id="progressCount">0 / 0 completed</b>
+  <small id="draftStatus">Draft saves after store, name, and shift are set</small>
+  <div class="meter"><span id="progressFill"></span></div>
+</div>
+
+<section class="card">
+  <h2><span class="dot"></span>Who &amp; where</h2>
+  <div class="q">Store</div>
+  <div class="pick">
+    <button type="button" class="store" data-store-btn="Thomasville Chevron">Thomasville Chevron</button>
+    <button type="button" class="store" data-store-btn="Thomasville OutRun">Thomasville OutRun</button>
+  </div>
+  <label for="cashierName">Cashier name</label>
+  <input type="text" id="cashierName" placeholder="Your name" autocomplete="name">
+  <div class="q">Shift</div>
+  <div class="pick">
+    <button type="button" class="shift" data-shift-btn="Day">Day</button>
+    <button type="button" class="shift" data-shift-btn="Night">Night</button>
+  </div>
+  <label class="check"><input type="checkbox" id="dailyClose"> I am the assigned Daily Close cashier</label>
+  <div class="note info" id="weekdayBanner"></div>
 </section>
 
-<section class="card"><h2><span class="dot"></span>Shift</h2>
-<div class="chips" data-name="shift" data-req data-options="Day|Night"></div>
-<div class="note info" data-if="shift=Night">🌙 Night shift: a <b>full, proper washroom cleaning</b> is required tonight.</div>
-</section>
-<section class="card"><h2><span class="dot"></span>Till</h2>
-<div class="q">Did you start with exactly $300?</div><div class="chips" data-name="started_300" data-req data-options="Yes|No"></div>
-<div class="follow" data-if="started_300=No"><label>How much was in the till?</label><input type="number" name="start_actual" step="0.01" min="0" inputmode="decimal" required placeholder="0.00">
-<div class="note bad">💵 Tell the ESM right away. Every till must start at $300.</div></div>
-</section>
-<section class="card"><h2><span class="dot"></span>Trash</h2>
-<div class="q">Inside trash done?</div><div class="chips" data-name="inside_trash" data-req data-options="Yes|No"></div>
-<div class="note warn" data-if="inside_trash=No">🗑️ Every cashier does the inside trash every shift. Please do it now.</div>
-<div class="q">Outside trash checked?</div><div class="chips" data-name="outside_trash" data-req data-options="Yes|No"></div>
-<div class="follow" data-if="outside_trash=Yes"><div class="q">Was it full?</div><div class="chips" data-name="outside_result" data-req data-options="Full – I emptied it|Not full – skipped"></div></div>
-<div class="note warn" data-if="outside_trash=No">Please go check the outside cans. Empty them if they're full.</div>
-</section>
-<section class="card"><h2><span class="dot"></span>Washroom</h2>
-<div class="q">Washroom condition</div><div class="chips" data-name="washroom_condition" data-req data-options="Clean &amp; stocked|Needed light cleaning|Very dirty"></div>
-<div class="follow" data-if="washroom_condition=Needed light cleaning|Very dirty"><div class="q">Did you clean it?</div><div class="chips" data-name="washroom_cleaned" data-req data-options="Yes|No"></div>
-<div class="note warn" data-if="washroom_cleaned=No">🧽 Please clean it now.</div></div>
-<div class="q">Washroom photo posted to the group?</div><div class="chips" data-name="washroom_photo" data-req data-options="Yes|No"></div>
-<div class="note warn" data-if="washroom_photo=No">📸 Take a washroom photo and post it in the group now.</div>
-</section>
-<section class="card"><h2><span class="dot"></span>Previous shift</h2>
-<div class="q">Did the last shift leave trash, a mess, or other problems?</div><div class="chips" data-name="prev_issues" data-req data-options="Yes|No"></div>
-<div class="follow" data-if="prev_issues=Yes"><label>What did you find?</label><textarea name="prev_details" required placeholder="e.g. trash full, floor dirty, empty shelves"></textarea>
-<div class="q">Photo posted to the group?</div><div class="chips" data-name="prev_photo" data-req data-options="Yes|No"></div>
-<div class="note warn" data-if="prev_photo=No">📸 Take a photo and post it in the group.</div></div>
-</section>
-<section class="card"><h2><span class="dot"></span>Today's extra tasks</h2>
-<label>Ask the ESM: "What are my additional tasks today?"</label><textarea name="esm_tasks" required placeholder="e.g. restock cooler, clean shelves in aisle 2"></textarea>
-<div class="q">Posted your tasks in the group?</div><div class="chips" data-name="tasks_posted" data-req data-options="Yes|No"></div>
-<div class="note warn" data-if="tasks_posted=No">Please post today's tasks in the group.</div>
-</section><button class="btn" type="submit">Submit Checklist</button></form>
-<p class="foot">Varsa GROUP LLC · answers go to the Varsa Cashier Tracker sheet</p></div>
+<form data-form="shift_checklist" id="attachHost" novalidate><button type="submit" hidden>Submit</button></form>
+<div id="checklistRoot"></div>
+<p class="foot">Varsa GROUP LLC · answers go to the Varsa Cashier Tracker sheet · call management for till, cash, or safety problems</p>
+</div>
+<div class="submit-dock"><button class="btn" type="button" id="submitBtn">Submit Daily Shift Checklist</button></div>
 <div class="toast" id="toast"></div>
-<script src="config.js"></script><script src="attach.js"></script><script src="app.js"></script></body></html>
+<script src="config.js"></script>
+<script src="attach.js"></script>
+<script src="shift_checklist.js"></script>
+</body>
+</html>

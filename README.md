@@ -6,6 +6,7 @@ Varsa Group portal for Thomasville Chevron and Thomasville Outrun.
 - Nightly Store Close: https://portal.varsagroupllc.com/store-close/
 - Hours and Schedule: https://portal.varsagroupllc.com/portal/
 - Cashier Audit: https://portal.varsagroupllc.com/manager-tools/audit/home.html
+- Daily Shift Checklist: https://portal.varsagroupllc.com/cashier-tools/shift_checklist.html
 - Older PIN directory (still works): https://portal.varsagroupllc.com/hub.html
 - Manager Tools: https://portal.varsagroupllc.com/manager-tools/
 
@@ -88,6 +89,8 @@ This keeps the existing web app URL (`manager-tools/config.js` `WEB_APP_URL`).
 4. Pencil **Edit** on the deployment that matches the `/exec` URL in `config.js`.
 5. **Version > New version**, then **Deploy**. Do not create a second web app.
 6. Reload the `/exec` URL. The JSON includes `"schedule": true` when this version is live.
+
+The Daily Shift Checklist writes extra columns on the Shift Checklist tab starting at column S (`completion_summary` through `checklist_details_json`). Columns A–R stay in the same order. After this deploy, the first checklist submit adds those headers if they are missing.
 
 The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, and `Schedule_Settings`. A person shows in the dropdowns only when Status is Active and Role is cashier or manager. Optional script property `MANAGER_PIN` gates the full schedule the same way it gates Store Close and Cashier Activity. The employee phone link does not use the PIN.
 
