@@ -256,6 +256,168 @@
     var d = parseISO(target), n = Math.floor((d.getDate() - 1) / 7) + 1, wd = d.getDay();
     return index.map[n + '-' + wd] || index.last[wd] || '';
   }
+  function shortStoreName(s) { return String(s || '').replace(/^Thomasville\s+/i, '') || 'Store'; }
+  function shortDay(iso) {
+    var d = parseISO(iso);
+    return DOWS[d.getDay()] + ' ' + (d.getMonth() + 1) + '/' + d.getDate();
+  }
+  function clockLabel(t) {
+    var m = toMin(t);
+    if (m == null) return '';
+    var hh = Math.floor(m / 60), min = m % 60, ap = hh < 12 ? 'AM' : 'PM';
+    var h12 = hh % 12; if (h12 === 0) h12 = 12;
+    if (min === 0) return h12 + ' ' + ap;
+    return h12 + ':' + pad(min) + ' ' + ap;
+  }
+  function rangeLabel(start, end) {
+    if (toMin(start) == null || toMin(end) == null) return '';
+    return clockLabel(start) + '–' + clockLabel(end);
+  }
+  function durLabel(ms) {
+    var mins = Math.round(Math.abs(Number(ms) || 0) / 60000);
+    if (mins % 60 === 0) return (mins / 60) + 'h';
+    if (mins < 60) return mins + 'm';
+    return Math.floor(mins / 60) + 'h ' + (mins % 60) + 'm';
+  }
+  function blockInterval(b) {
+    if (!b || !b.start || !b.end) return null;
+    if (minutesBetween(b.start, b.end) <= 0) return null;
+    return intervalMs(b.date, b.start, b.end);
+  }
+  function assignmentInWeek(b) { return !b || b.inWeek !== false; }
+  function placeLabel(b) {
+    if (!b) return '';
+    if (b.kind === 'manager') {
+      var mgr = rangeLabel(b.start, b.end);
+      return mgr ? 'Manager ' + mgr : 'Manager';
+    }
+    if (b.kind === 'manager-oncall') {
+      var mgrCall = rangeLabel(b.start, b.end);
+      return mgrCall ? 'Manager on-call ' + mgrCall : 'Manager on-call';
+    }
+    var store = shortStoreName(b.store);
+    if (b.oncall || b.kind === 'oncall') {
+      var times = rangeLabel(b.start, b.end);
+      return store + ' On-Call' + (times ? ' ' + times : '');
+    }
+    if (b.shiftName) return store + ' ' + b.shiftName;
+    var span = rangeLabel(b.start, b.end);
+    return store + (span ? ' ' + span : '');
+  }
+  function daySpanLabel(a, b) {
+    if (!a || !b || a.date === b.date) return shortDay((a || b).date);
+    var first = a.date <= b.date ? a : b;
+    var second = first === a ? b : a;
+    return shortDay(first.date) + '–' + shortDay(second.date);
+  }
+  /* Live schedule check. Critical: overlapping assignments and on-call rows with a
+     person but no valid times. Warnings: under 8h rest, more than 8h scheduled on
+     one day, and more than 40 hourly hours in the week (salary excluded). */
+  function inspectSchedule(assignments, openShifts, roles) {
+    var list = assignments || [];
+    var critical = [], warnings = [], timed = [];
+    list.forEach(function (b) {
+      if (!b || !b.employee) return;
+      var storeOnCall = (b.oncall || b.kind === 'oncall') && b.kind !== 'manager-oncall';
+      if (storeOnCall && assignmentInWeek(b) && !blockInterval(b)) {
+        critical.push({
+          severity: 'critical', kind: 'invalid-oncall', employee: b.employee, cellIds: [b.id],
+          text: b.employee + ' · ' + shortDay(b.date) + ' — On-call needs a valid From and To: ' + placeLabel(b)
+        });
+        return;
+      }
+      var iv = blockInterval(b);
+      if (!iv) return;
+      timed.push({ block: b, startMs: iv[0], endMs: iv[1] });
+    });
+    var byPerson = {};
+    timed.forEach(function (it) {
+      if (!byPerson[it.block.employee]) byPerson[it.block.employee] = [];
+      byPerson[it.block.employee].push(it);
+    });
+    Object.keys(byPerson).sort().forEach(function (name) {
+      var items = byPerson[name].slice().sort(function (a, b) {
+        if (a.startMs !== b.startMs) return a.startMs - b.startMs;
+        if (a.endMs !== b.endMs) return a.endMs - b.endMs;
+        var aid = String(a.block.id || ''), bid = String(b.block.id || '');
+        return aid < bid ? -1 : aid > bid ? 1 : 0;
+      });
+      var i, j;
+      for (i = 0; i < items.length; i++) {
+        for (j = i + 1; j < items.length; j++) {
+          if (items[j].startMs >= items[i].endMs) break;
+          var overlap = Math.min(items[i].endMs, items[j].endMs) - Math.max(items[i].startMs, items[j].startMs);
+          if (overlap <= 0) continue;
+          if (!assignmentInWeek(items[i].block) && !assignmentInWeek(items[j].block)) continue;
+          var earlier = items[i].startMs <= items[j].startMs ? items[i] : items[j];
+          var later = earlier === items[i] ? items[j] : items[i];
+          critical.push({
+            severity: 'critical', kind: 'overlap', employee: name, overlapMs: overlap,
+            cellIds: [items[i].block.id, items[j].block.id],
+            text: name + ' · ' + daySpanLabel(earlier.block, later.block) + ' — Double-booked (' + durLabel(overlap) + ' overlap): ' + placeLabel(earlier.block) + ' & ' + placeLabel(later.block)
+          });
+        }
+      }
+      for (i = 0; i < items.length; i++) {
+        var next = null;
+        for (j = i + 1; j < items.length; j++) {
+          if (items[j].startMs >= items[i].endMs) { next = items[j]; break; }
+        }
+        if (!next) continue;
+        var gap = next.startMs - items[i].endMs;
+        if (gap < 0 || gap >= 8 * 3600000) continue;
+        if (!assignmentInWeek(items[i].block) && !assignmentInWeek(next.block)) continue;
+        warnings.push({
+          severity: 'warning', kind: 'rest', employee: name, gapMs: gap,
+          cellIds: [items[i].block.id, next.block.id],
+          text: name + ' · ' + daySpanLabel(items[i].block, next.block) + ' — Tight turnaround (' + durLabel(gap) + ' rest): ' + placeLabel(items[i].block) + ' then ' + placeLabel(next.block)
+        });
+      }
+      var byDay = {};
+      items.forEach(function (it) {
+        if (!assignmentInWeek(it.block)) return;
+        if (!byDay[it.block.date]) byDay[it.block.date] = [];
+        byDay[it.block.date].push(it);
+      });
+      Object.keys(byDay).sort().forEach(function (d) {
+        var dayItems = byDay[d], total = 0;
+        dayItems.forEach(function (it) { total += it.endMs - it.startMs; });
+        if (total <= 8 * 3600000) return;
+        warnings.push({
+          severity: 'warning', kind: 'long-day', employee: name, dayMs: total, date: d,
+          cellIds: dayItems.map(function (it) { return it.block.id; }),
+          text: name + ' · ' + shortDay(d) + ' — ' + durLabel(total) + ' scheduled this day (over 8h): ' + dayItems.map(function (it) { return placeLabel(it.block); }).join(' & ')
+        });
+      });
+      var hourly = items.filter(function (it) { return assignmentInWeek(it.block) && !it.block.manager; });
+      var sum = 0;
+      hourly.forEach(function (it) { sum += it.endMs - it.startMs; });
+      if (sum > 40 * 3600000) {
+        var running = 0, overIds = [];
+        hourly.forEach(function (it) {
+          running += it.endMs - it.startMs;
+          if (running > 40 * 3600000) overIds.push(it.block.id);
+        });
+        var note = (roles && roles[name] === 'cashier') ? ' Cashiers are aimed at 35 to 40 hours.' : '';
+        warnings.push({
+          severity: 'warning', kind: 'overtime', employee: name, weekMs: sum, cellIds: overIds,
+          text: name + ' — ' + durLabel(sum) + ' this week (' + durLabel(sum - 40 * 3600000) + ' over 40).' + note
+        });
+      }
+    });
+    function byText(a, b) { return a.text < b.text ? -1 : a.text > b.text ? 1 : 0; }
+    critical.sort(byText);
+    warnings.sort(byText);
+    var open = (openShifts || []).slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+      if ((a.store || '') !== (b.store || '')) return (a.store || '') < (b.store || '') ? -1 : 1;
+      var an = String(a.shiftName || ''), bn = String(b.shiftName || '');
+      return an < bn ? -1 : an > bn ? 1 : 0;
+    }).map(function (s) {
+      return { id: s.id, store: s.store, date: s.date, shiftName: s.shiftName, text: shortStoreName(s.store) + ' · ' + shortDay(s.date) + ' · ' + (s.shiftName || '') };
+    });
+    return { critical: critical, warnings: warnings, openShifts: open, ok: critical.length === 0 && warnings.length === 0 };
+  }
 
   root.VARSA_SCHED = {
     minutesBetween: minutesBetween, shiftHours: shiftHours, mondayOf: mondayOf, addDays: addDays,
@@ -263,7 +425,8 @@
     findConflicts: findConflicts, weeksTouching: weeksTouching, monthIndex: monthIndex, sourceDateFor: sourceDateFor,
     isOnCallName: isOnCallName, fmtH: fmtH, fmtMoney: fmtMoney, intervalMs: intervalMs,
     normalizeShift: normalizeShift, displayShiftName: displayShiftName, templateList: templateList,
-    isManagerShiftName: isManagerShiftName, canonicalRole: canonicalRole
+    isManagerShiftName: isManagerShiftName, canonicalRole: canonicalRole,
+    inspectSchedule: inspectSchedule, durLabel: durLabel, clockLabel: clockLabel
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.VARSA_SCHED;
 
@@ -628,13 +791,16 @@
     return '';
   }
   function selectHtml(list, selected, placeholder, attrs, withRole) {
+    var compact = String(attrs || '').indexOf('data-k') >= 0 || String(attrs || '').indexOf('data-mgr') >= 0;
     var html = '<select ' + attrs + '><option value="">' + h(placeholder) + '</option>';
     var seen = false;
     list.forEach(function (e) {
       if (e.name === selected) seen = true;
       var role = canonicalRole(e.role);
-      var label = e.name + ' · ' + (withRole ? (role === 'manager' ? 'Manager · ' : 'Cashier · ') : '') + shortStore(e.home_store);
-      html += '<option value="' + h(e.name) + '"' + (e.name === selected ? ' selected' : '') + '>' + h(label) + '</option>';
+      var full = e.name + (role ? ' · ' + (role === 'manager' ? 'Manager' : 'Cashier') : '') + (e.home_store ? ' · ' + shortStore(e.home_store) : '');
+      var label = full;
+      if (compact) label = (withRole && role === 'manager') ? (e.name + ' · Manager') : e.name;
+      html += '<option value="' + h(e.name) + '" title="' + h(full) + '"' + (e.name === selected ? ' selected' : '') + '>' + h(label) + '</option>';
     });
     if (selected && !seen) html += '<option value="' + h(selected) + '" selected>' + h(selected) + '</option>';
     return html + '</select>';
@@ -821,6 +987,178 @@
     }
     return html;
   }
+  function scheduleReport() {
+    if (!state.draft) return inspectSchedule([], [], {});
+    var week = state.draft.week, end = addDays(week, 6), assignments = [], open = [];
+    Object.keys(state.draft.slots).forEach(function (k) {
+      var s = state.draft.slots[k];
+      if (!s || s.date < week || s.date > end) return;
+      var managerShift = !s.oncall && isManagerShiftName(s.store, s.shift_name);
+      if (!s.oncall && !s.employee && templateOf(s.store, s.shift_name)) open.push({ id: k, store: s.store, date: s.date, shiftName: s.shift_name });
+      if (!s.employee) return;
+      assignments.push({
+        id: k, employee: s.employee, date: s.date, start: s.start || '', end: s.end || '',
+        store: s.store, shiftName: s.shift_name, oncall: !!s.oncall, manager: managerShift,
+        kind: s.oncall ? 'oncall' : 'shift', inWeek: true
+      });
+    });
+    function pushMgr(bucket, kind) {
+      Object.keys(bucket).forEach(function (dt) {
+        var m = bucket[dt];
+        if (!m || dt < week || dt > end || !m.employee) return;
+        if (m.auto && !m.start && !m.end && !m.notes) return;
+        assignments.push({
+          id: 'mgr|' + dt + '|' + kind, employee: m.employee, date: dt, start: m.start || '', end: m.end || '',
+          store: '', shiftName: kind === 'oncall' ? 'Manager on-call' : 'Manager', oncall: false, manager: true,
+          kind: kind === 'oncall' ? 'manager-oncall' : 'manager', inWeek: true
+        });
+      });
+    }
+    pushMgr(state.draft.manager, 'shift');
+    pushMgr(state.draft.mgrOncall, 'oncall');
+    [addDays(week, -1), addDays(week, 7)].forEach(function (dt) {
+      shiftsOn(dt).forEach(function (s) {
+        if (!s || !s.employee) return;
+        var norm = normalizeShift(s.store, s);
+        var name = norm.shift_name || s.shift_name || '';
+        var oncall = !!norm.oncall;
+        assignments.push({
+          id: slotKey(s.store, dt, name || 'Saved shift'), employee: s.employee, date: dt,
+          start: oncall ? (s.start || '') : (norm.start || s.start || ''),
+          end: oncall ? (s.end || '') : (norm.end || s.end || ''),
+          store: s.store, shiftName: name, oncall: oncall,
+          manager: !oncall && isManagerShiftName(s.store, name),
+          kind: oncall ? 'oncall' : 'shift', inWeek: false
+        });
+      });
+      mgrOn(dt).forEach(function (m) {
+        if (!m || !m.employee) return;
+        var oncall = (m.kind || '') === 'oncall';
+        assignments.push({
+          id: 'mgr|' + dt + '|' + (oncall ? 'oncall' : 'shift'), employee: m.employee, date: dt,
+          start: m.start || '', end: m.end || '', store: '', shiftName: oncall ? 'Manager on-call' : 'Manager',
+          oncall: false, manager: true, kind: oncall ? 'manager-oncall' : 'manager', inWeek: false
+        });
+      });
+    });
+    var roles = {};
+    (state.employees || []).forEach(function (e) { roles[e.name] = canonicalRole(e.role); });
+    return inspectSchedule(assignments, open, roles);
+  }
+  function conflictBadge(item) {
+    if (item.kind === 'overlap') return { critical: true, label: 'Conflict' };
+    if (item.kind === 'invalid-oncall') return { critical: true, label: 'On-call' };
+    if (item.kind === 'long-day') return { critical: false, label: durLabel(item.dayMs) + ' day' };
+    if (item.kind === 'overtime') return { critical: false, label: durLabel(item.weekMs) + ' wk' };
+    if (item.kind === 'rest') return { critical: false, label: durLabel(item.gapMs) + ' rest' };
+    return null;
+  }
+  function slotSelector(id) {
+    var esc = (window.CSS && CSS.escape) ? CSS.escape(id) : String(id).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return 'td[data-slot="' + esc + '"]';
+  }
+  function applyConflictMarks(report) {
+    document.querySelectorAll('td[data-slot]').forEach(function (td) {
+      td.classList.remove('conflict-critical', 'conflict-warn', 'conflict-flash');
+      td.removeAttribute('title');
+      var old = td.querySelector('.cell-flags');
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+    });
+    var map = {};
+    function add(item, sev) {
+      (item.cellIds || []).forEach(function (id) {
+        if (!id) return;
+        if (!map[id]) map[id] = { critical: false, tips: [], badges: [] };
+        if (sev === 'critical') map[id].critical = true;
+        if (map[id].tips.indexOf(item.text) < 0) map[id].tips.push(item.text);
+        var badge = conflictBadge(item);
+        if (!badge) return;
+        var seen = false;
+        map[id].badges.forEach(function (b) { if (b.label === badge.label) seen = true; });
+        if (!seen) map[id].badges.push(badge);
+      });
+    }
+    (report.critical || []).forEach(function (item) { add(item, 'critical'); });
+    (report.warnings || []).forEach(function (item) { add(item, 'warning'); });
+    Object.keys(map).forEach(function (id) {
+      var td = document.querySelector(slotSelector(id));
+      if (!td) return;
+      var info = map[id];
+      info.badges.sort(function (a, b) {
+        function rank(label) {
+          if (label === 'Conflict' || label === 'On-call') return 0;
+          if (label.indexOf('day') >= 0) return 1;
+          if (label.indexOf('wk') >= 0) return 2;
+          return 3;
+        }
+        return rank(a.label) - rank(b.label);
+      });
+      td.classList.add(info.critical ? 'conflict-critical' : 'conflict-warn');
+      td.setAttribute('title', info.tips.join(' '));
+      var host = td.querySelector('.slot, .mgrgrid') || td;
+      var wrap = document.createElement('div');
+      wrap.className = 'cell-flags';
+      info.badges.forEach(function (b) {
+        var span = document.createElement('span');
+        span.className = 'cell-flag ' + (b.critical ? 'critical' : 'warn');
+        span.textContent = b.label;
+        wrap.appendChild(span);
+      });
+      host.appendChild(wrap);
+    });
+  }
+  function conflictItemsHtml(items) {
+    return items.map(function (item) {
+      return '<li><button type="button" class="conflict-item" data-act="focus-conflict" data-cells="' + h((item.cellIds || []).join('||')) + '">' + h(item.text) + '</button></li>';
+    }).join('');
+  }
+  function coverageHtml(open) {
+    if (!open || !open.length) return '<p class="conflict-coverage">All regular shifts are filled.</p>';
+    var shown = open.slice(0, 8);
+    var extra = open.length - shown.length;
+    return '<p class="conflict-coverage"><b>' + open.length + ' open shift' + (open.length === 1 ? '' : 's') + '.</b> ' + h(shown.map(function (s) { return s.text; }).join('; ')) + (extra ? '; and ' + extra + ' more.' : '') + '</p>';
+  }
+  function conflictPanelHtml(report) {
+    var html = '<h2><span class="dot"></span>Schedule conflicts</h2>';
+    html += '<p class="rule">Updates as you change a name or a time, before you save. Red is the same person in two places at once. Amber is over 8 hours in one day, over 40 hourly hours in the week, or under 8 hours of rest.</p>';
+    if (report.ok) html += '<p class="conflict-ok"><span class="conflict-pill">No schedule conflicts</span></p>';
+    else {
+      if (report.critical.length) {
+        html += '<div class="conflict-group critical"><h3>Impossible / Conflicts <span class="conflict-count">' + report.critical.length + '</span></h3><ul class="conflict-list">' + conflictItemsHtml(report.critical) + '</ul></div>';
+      }
+      if (report.warnings.length) {
+        html += '<div class="conflict-group warn"><h3>Concerns / Warnings <span class="conflict-count">' + report.warnings.length + '</span></h3><ul class="conflict-list">' + conflictItemsHtml(report.warnings) + '</ul></div>';
+      }
+    }
+    return html + coverageHtml(report.openShifts);
+  }
+  function renderConflicts() {
+    var box = document.getElementById('conflictsCard');
+    if (!box || state.view !== 'week' || !state.draft) return;
+    var report = scheduleReport();
+    state.conflictReport = report;
+    box.innerHTML = conflictPanelHtml(report);
+    applyConflictMarks(report);
+  }
+  function focusConflict(act) {
+    var ids = String(act.getAttribute('data-cells') || '').split('||');
+    var first = null;
+    ids.forEach(function (id) {
+      if (!id) return;
+      var td = document.querySelector(slotSelector(id));
+      if (!td) return;
+      if (!first) first = td;
+      td.classList.add('conflict-flash');
+      setTimeout(function () { td.classList.remove('conflict-flash'); }, 2000);
+    });
+    if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+  }
+  function weekCols(n) {
+    var html = '<colgroup><col class="col-shift">';
+    for (var i = 0; i < n; i++) html += '<col class="col-day">';
+    return html + '</colgroup>';
+  }
+
   function renderFlags() {
     var box = document.getElementById('flagsCard');
     if (!box) return;
@@ -895,7 +1233,7 @@
       el.textContent = (s.employee || (s.oncall ? s.shift_name : 'Open')) + ((s.start && s.end) ? ' ' + fmtTime(s.start) + '–' + fmtTime(s.end) : '') + (s.notes ? ' (' + s.notes + ')' : '');
     });
   }
-  function refreshSide() { renderBudget(); renderFlags(); renderPeople(); updateMirrors(); }
+  function refreshSide() { renderBudget(); renderFlags(); renderPeople(); updateMirrors(); renderConflicts(); }
 
   function paintWeek() {
     var week = state.draft.week, days = rangeDays(week, addDays(week, 6)), html = [];
@@ -904,6 +1242,7 @@
     }
     html.push('<div class="row-btns"><button type="button" class="btn" data-act="save" style="width:auto">Save this week</button><button type="button" class="btn secondary" data-act="copy-last">Copy last week onto this screen</button></div>');
     html.push('<p id="statusLine" class="rule">' + (state.dirty ? 'This week has unsaved changes.' : 'Month, Year, and Scheduled list show saved weeks.') + '</p>');
+    html.push('<section class="card conflicts-card" id="conflictsCard"></section>');
     stores().forEach(function (store) { html.push(storeTable(store, days)); });
     html.push('<section class="card" id="weekHoursCard" data-week="' + h(week) + '"><h2><span class="dot"></span>Weekly hours by employee</h2><p class="rule">Live totals for this week across Thomasville Chevron and Thomasville OutRun. Cashier shifts and on-call From / To times update as you change them, before you save. Manager From / To time and the OutRun 5 PM–7 PM shift are salary, in their own column. They stay out of the 40-hour highlight and the store’s hourly budget. Gray is 35 to 40 hours on shifts and on-call. Amber is over 40.</p><div id="weekHours"></div></section>');
     html.push(managerCard(days));
@@ -938,17 +1277,17 @@
     });
     var n = onCallCount(store);
     for (var i = 1; i <= n; i++) lines.push({ name: 'On-call ' + i, oncall: true, legacy: false, hint: 'Extra coverage' });
-    var html = '<section class="card" id="' + storeDomId(store) + '"><h2><span class="dot"></span>' + h(store) + '</h2><p class="muted">' + h(storeLabel(store)) + ' · cashier shifts use the cashier list. A Manager shift uses the manager list only and counts as salary. On-call lines are optional.</p><div class="tblwrap"><table class="gridweek"><thead><tr><th class="shiftname">Shift</th>';
+    var html = '<section class="card" id="' + storeDomId(store) + '"><h2><span class="dot"></span>' + h(store) + '</h2><p class="muted">' + h(storeLabel(store)) + ' · cashier shifts use the cashier list. A Manager shift uses the manager list only and counts as salary. On-call lines are optional.</p><div class="tblwrap"><table class="gridweek">' + weekCols(days.length) + '<thead><tr><th class="shiftname">Shift</th>';
     days.forEach(function (dt) { html += '<th>' + h(dayHead(dt)) + '</th>'; });
     html += '</tr></thead><tbody>';
     lines.forEach(function (line) {
-      html += '<tr class="' + (line.manager ? 'mgr-shift' : '') + '"><th class="shiftname">' + h(line.name) + (line.manager ? '<div class="mgr-badge">Manager shift</div>' : '') + '<div class="muted">' + h(line.hint) + '</div></th>';
+      html += '<tr class="' + (line.manager ? 'mgr-shift' : '') + '"><th class="shiftname"><span class="shift-title">' + h(line.name) + '</span>' + (line.manager ? '<div class="mgr-badge">Manager shift</div>' : '') + '<div class="muted">' + h(line.hint) + '</div></th>';
       days.forEach(function (dt) {
         var key = slotKey(store, dt, line.name);
         var s = state.draft.slots[key] || { employee: '', notes: '', start: '', end: '', oncall: line.oncall };
         var unknown = s.employee && !roleOf(s.employee) && !line.manager && !line.oncall;
         var cls = !line.oncall && !s.employee ? 'open' : (unknown ? 'inactive' : '');
-        html += '<td class="' + cls + '"><div class="slot">';
+        html += '<td class="' + cls + '" data-slot="' + h(key) + '"><div class="slot">';
         html += '<div class="pv" data-pv="' + h(key) + '"></div>';
         var list = line.oncall ? everyone() : (line.manager ? managers() : cashiers());
         var placeholder = line.oncall ? 'No on-call' : (line.manager ? 'Open manager shift' : 'Open shift');
@@ -970,20 +1309,20 @@
     return html;
   }
   function managerCard(days) {
-    var html = '<section class="card"><h2><span class="dot"></span>Manager schedule</h2><p class="rule">Jonathan Cowan, store manager. This is not a cashier shift. Set From and To for each day he works. A name with no times is not saved. Manager on-call is optional and stays out of the hourly budget.</p><div class="tblwrap"><table class="gridweek"><thead><tr><th class="shiftname"></th>';
+    var html = '<section class="card" id="managerSchedule"><h2><span class="dot"></span>Manager schedule</h2><p class="rule">Jonathan Cowan, store manager. This is not a cashier shift. Set From and To for each day he works. A name with no times is not saved. Manager on-call is optional and stays out of the hourly budget.</p><div class="tblwrap"><table class="gridweek">' + weekCols(days.length) + '<thead><tr><th class="shiftname"></th>';
     days.forEach(function (dt) { html += '<th>' + h(dayHead(dt)) + '</th>'; });
-    html += '</tr></thead><tbody><tr><th class="shiftname">Manager</th>';
+    html += '</tr></thead><tbody><tr><th class="shiftname"><span class="shift-title">Manager</span></th>';
     days.forEach(function (dt) {
       var row = state.draft.manager[dt];
       var selected = row ? row.employee : defaultManagerName();
-      html += '<td><div class="mgrgrid">' + selectHtml(managers(), selected, 'Choose manager', 'data-mgr="' + dt + '" data-kind="shift" data-f="employee"', false);
+      html += '<td data-slot="mgr|' + dt + '|shift"><div class="mgrgrid">' + selectHtml(managers(), selected, 'Choose manager', 'data-mgr="' + dt + '" data-kind="shift" data-f="employee"', false);
       html += '<div class="times"><input type="time" aria-label="Manager from" data-mgr="' + dt + '" data-kind="shift" data-f="start" value="' + h(row ? row.start : '') + '"><input type="time" aria-label="Manager to" data-mgr="' + dt + '" data-kind="shift" data-f="end" value="' + h(row ? row.end : '') + '"></div>';
       html += '<input type="text" placeholder="Note" data-mgr="' + dt + '" data-kind="shift" data-f="notes" value="' + h(row ? row.notes : '') + '"></div></td>';
     });
-    html += '</tr><tr><th class="shiftname">Manager on-call</th>';
+    html += '</tr><tr><th class="shiftname"><span class="shift-title">Manager on-call</span></th>';
     days.forEach(function (dt) {
       var row = state.draft.mgrOncall[dt] || { employee: '', start: '', end: '', notes: '' };
-      html += '<td><div class="mgrgrid">' + selectHtml(managers(), row.employee, 'No on-call', 'data-mgr="' + dt + '" data-kind="oncall" data-f="employee"', false);
+      html += '<td data-slot="mgr|' + dt + '|oncall"><div class="mgrgrid">' + selectHtml(managers(), row.employee, 'No on-call', 'data-mgr="' + dt + '" data-kind="oncall" data-f="employee"', false);
       html += '<div class="times"><input type="time" aria-label="On-call from" data-mgr="' + dt + '" data-kind="oncall" data-f="start" value="' + h(row.start) + '"><input type="time" aria-label="On-call to" data-mgr="' + dt + '" data-kind="oncall" data-f="end" value="' + h(row.end) + '"></div>';
       html += '<input type="text" placeholder="Note" data-mgr="' + dt + '" data-kind="oncall" data-f="notes" value="' + h(row.notes) + '"></div></td>';
     });
@@ -1377,6 +1716,12 @@
     var built = rowsFromDraft(state.draft.week);
     var bad = badNames(built.shifts, built.manager, true);
     if (bad.length) { say('These people are not active for that spot: ' + bad.join(', '), true); return; }
+    var report = scheduleReport();
+    var n = report.critical.length;
+    if (n) {
+      var noun = n === 1 ? '1 impossible conflict' : (n + ' impossible conflicts');
+      if (!confirm('This week has ' + noun + '. Someone is booked in two places at the same time, or an on-call row has no valid times. Save this schedule anyway?')) return;
+    }
     var dates = rangeDays(state.draft.week, addDays(state.draft.week, 6));
     say('Saving…');
     savePayloads(dates, built.shifts, built.manager).then(function () {
@@ -1499,6 +1844,7 @@
       if (act) {
         var name = act.getAttribute('data-act');
         if (name === 'save') saveWeek();
+        else if (name === 'focus-conflict') focusConflict(act);
         else if (name === 'copy-last') copyLast();
         else if (name === 'apply') applyPattern();
         else if (name === 'copy-month') copyMonth();
