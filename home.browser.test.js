@@ -139,9 +139,18 @@ async function main() {
     return (document.getElementById('progress-count') || {}).textContent.indexOf('1 of') >= 0;
   });
   assert.ok(await page.locator('#done-list .task-row.done').count() >= 1);
-  var savedChecklist = await page.evaluate(function () { return JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}'); });
-  var progressKeys = Object.keys(savedChecklist.progress || {});
-  assert.ok(progressKeys.some(function (key) { return key.indexOf('|cashier|') >= 0; }));
+  var savedChecklist = await page.evaluate(function () {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open('varsa.cashier.checklist.v1');
+      req.onerror = function () { reject(req.error); };
+      req.onsuccess = function () {
+        var db = req.result;
+        var tx = db.transaction('drafts', 'readonly');
+        tx.objectStore('drafts').getAll().onsuccess = function (ev) { resolve(ev.target.result || []); };
+      };
+    });
+  });
+  assert.ok(savedChecklist.some(function (row) { return row.items && row.items['till-300'] && row.items['till-300'].done; }));
   await page.reload();
   await page.waitForSelector('#progress-count');
   assert.ok((await page.locator('#progress-count').textContent()).indexOf('1 of') >= 0);

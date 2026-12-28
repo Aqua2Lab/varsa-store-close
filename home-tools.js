@@ -36,7 +36,8 @@
   ];
 
   var MANAGER_TOOLS = [
-    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, Daily Deposit, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
+    { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, Cashier Daily Checklist Logs, Daily Deposit, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
+    { id: 'cashier-checklist-logs', name: 'Cashier Daily Checklist Logs', description: 'Review cashier daily checklists and before/after photos.', href: 'cashier-checklist/logs.html', group: 'manager' },
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },
     { id: 'btc-catalog', name: 'BTC Catalog', description: 'Interactive wholesale e-book with barcodes, search, and printable PDF.', href: 'manager-tools/btc-catalog.html', group: 'manager' },
     { id: 'manager-documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'manager' },

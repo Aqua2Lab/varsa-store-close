@@ -239,7 +239,7 @@
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
     if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
-    if (href.indexOf('cashier-checklist/') === 0) return 'cashier-checklist/?demo=1';
+    if (href.indexOf('cashier-checklist/') === 0) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
     return href;

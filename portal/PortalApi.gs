@@ -12,8 +12,9 @@
  *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
- *     Week_Slots, Shift_Requests, Support_Checklists, and approved shifts synced immediately into Schedule_Shifts
+ *     Week_Slots, Shift_Requests, Support_Checklists, Cashier_Checklists, and approved shifts synced immediately into Schedule_Shifts
  *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
+ *   Drive folder for cashier daily checklist photos (created on first upload unless CASHIER_PHOTOS_FOLDER_ID is set)
  *
  * A password is stored as the hex SHA-256 of salt + ":" + password.
  * The five hard rules below match portal/portal.js and run again on every
@@ -26,6 +27,7 @@ var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
+var CASHIER_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Updated At'];
 var MAX_SHEET_CELL = 45000;
 var MAX_DAY_HOURS = 8;
 var MAX_WEEK_HOURS = 40;
@@ -1595,6 +1597,149 @@ function supportSubmit_(user, report) {
   writeSupportReports_(rows);
   return { ok: true, report: row };
 }
+function cashierFolder_() {
+  var id = scriptProp_('CASHIER_PHOTOS_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  var folders = DriveApp.getFoldersByName('Varsa Group Cashier Checklist Photos');
+  if (folders.hasNext()) return folders.next();
+  return DriveApp.createFolder('Varsa Group Cashier Checklist Photos');
+}
+function cashierPhotoName_(clientPhotoId) {
+  return String(clientPhotoId || 'photo').replace(/[^\w.\-]+/g, '_') + '.jpg';
+}
+function cashierPhoto_(user, payload) {
+  if (!(user.role === 'cashier' || canOpenManager_(user))) return { ok: false, error: 'Only cashiers can upload daily checklist photos.' };
+  var match = String((payload && payload.dataUrl) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!match) return { ok: false, error: 'Upload a compressed JPEG photo.' };
+  var bytes = Utilities.base64Decode(match[1]);
+  if (bytes.length > 450000) return { ok: false, error: 'That photo is too large. Take it again.' };
+  var folder = cashierFolder_();
+  var name = cashierPhotoName_(payload.clientPhotoId || [payload.date, payload.taskId, payload.side, user.email].join('_'));
+  var existing = folder.getFilesByName(name);
+  if (existing.hasNext()) {
+    var found = existing.next();
+    return { ok: true, id: found.getId(), name: found.getName(), reused: true };
+  }
+  var file = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  file.setDescription(emailKey(user.email));
+  return { ok: true, id: file.getId(), name: file.getName() };
+}
+function cashierReports_() {
+  return readObjects_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS).map(function (r) {
+    var tasks = [];
+    try { tasks = JSON.parse(untext_(r['Tasks JSON']) || '[]'); } catch (e) { tasks = []; }
+    return {
+      id: untext_(r.Id),
+      store: untext_(r.Store),
+      date: cellDate_(r['Shift Date']) || untext_(r['Shift Date']),
+      email: untext_(r.Email),
+      name: untext_(r.Name),
+      done: Number(r.Done) || 0,
+      total: Number(r.Total) || 0,
+      notes: untext_(r.Notes),
+      tasks: tasks,
+      updatedAt: untext_(r['Updated At'])
+    };
+  });
+}
+function writeCashierReports_(rows) {
+  writeObjects_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS, rows.map(function (r) {
+    return [
+      text_(r.id), text_(r.store), text_(r.date), text_(r.email), text_(r.name),
+      r.done || 0, r.total || 0, cellSafe_(r.notes || '', 'Checklist notes'),
+      cellSafe_(JSON.stringify(r.tasks || []), 'Checklist tasks'),
+      text_(r.updatedAt)
+    ];
+  }));
+}
+function cashierPhotoGet_(user, fileId) {
+  var id = String(fileId || '');
+  if (!id) return { ok: false, error: 'Photo not found.' };
+  var allowed = canOpenManager_(user);
+  var reports = cashierReports_();
+  var i, j, tasks, photos;
+  if (!allowed) {
+    for (i = 0; i < reports.length; i++) {
+      if (emailKey(reports[i].email) !== emailKey(user.email)) continue;
+      tasks = reports[i].tasks || [];
+      for (j = 0; j < tasks.length; j++) {
+        photos = tasks[j].photos || {};
+        if ((photos.before && String(photos.before.id) === id) || (photos.after && String(photos.after.id) === id)) allowed = true;
+      }
+    }
+  }
+  var file;
+  try { file = DriveApp.getFileById(id); } catch (e) {
+    return { ok: false, error: 'Photo not found.' };
+  }
+  if (!allowed && emailKey(file.getDescription() || '') === emailKey(user.email)) allowed = true;
+  if (!allowed) return { ok: false, unauthorized: true, code: 403, error: 'That photo is not available for this sign-in.' };
+  var blob = file.getBlob();
+  return {
+    ok: true,
+    fileId: file.getId(),
+    mimeType: file.getMimeType() || 'image/jpeg',
+    base64: Utilities.base64Encode(blob.getBytes())
+  };
+}
+function cashierSync_(user, report) {
+  if (!(user.role === 'cashier' || canOpenManager_(user))) return { ok: false, error: 'Only cashiers can sync a daily checklist.' };
+  report = report || {};
+  var store = supportStoreName_(report.store);
+  var date = String(report.date || '').slice(0, 10);
+  if (!store) return { ok: false, error: 'Choose Thomasville Chevron or Thomasville Outrun.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'Choose the shift date.' };
+  var tasks = (report.tasks || []).map(function (t) {
+    var photos = t.photos || {};
+    var packed = JSON.stringify(photos);
+    if (/data:image\//i.test(packed)) photos = {};
+    return {
+      id: t.id,
+      title: t.title,
+      section: t.section,
+      done: !!t.done,
+      notes: String(t.notes || '').slice(0, 500),
+      photos: {
+        before: photos.before && photos.before.id ? { id: photos.before.id } : null,
+        after: photos.after && photos.after.id ? { id: photos.after.id } : null
+      }
+    };
+  });
+  if ((report.tasks || []).some(function (t) { return /data:image\//i.test(JSON.stringify((t && t.photos) || {})); })) {
+    return { ok: false, error: 'Photo files must be saved to Drive, not inside the checklist.' };
+  }
+  var row = {
+    id: report.id || [emailKey(user.email), date, store].join('|'),
+    store: store,
+    date: date,
+    email: user.email,
+    name: user.name,
+    done: tasks.filter(function (t) { return t.done; }).length,
+    total: tasks.length,
+    notes: String(report.notes || '').slice(0, 2000),
+    tasks: tasks,
+    updatedAt: nowLocal_()
+  };
+  var rows = cashierReports_().filter(function (r) {
+    return !(emailKey(r.email) === emailKey(user.email) && r.date === date && r.store === store);
+  });
+  rows.push(row);
+  writeCashierReports_(rows);
+  return { ok: true, report: row };
+}
+function cashierList_(user, payload) {
+  payload = payload || {};
+  var store = supportStoreName_(payload.store);
+  var date = String(payload.date || '').slice(0, 10);
+  var rows = cashierReports_().filter(function (r) {
+    if (!canOpenManager_(user) && emailKey(r.email) !== emailKey(user.email)) return false;
+    if (store && r.store !== store) return false;
+    if (date && r.date !== date) return false;
+    return true;
+  });
+  rows.sort(function (a, b) { return String(b.updatedAt || '') < String(a.updatedAt || '') ? -1 : 1; });
+  return { ok: true, reports: rows };
+}
 function supportList_(user, payload) {
   payload = payload || {};
   var store = supportStoreName_(payload.store);
@@ -1633,6 +1778,10 @@ function handle_(action, payload) {
     if (action === 'supportPhotoGet') return supportPhotoGet_(user, payload.fileId);
     if (action === 'supportSubmit') return withLock_(function () { return supportSubmit_(user, payload.report || payload); });
     if (action === 'supportList') return supportList_(user, payload);
+    if (action === 'cashierPhoto') return withLock_(function () { return cashierPhoto_(user, payload); });
+    if (action === 'cashierPhotoGet') return cashierPhotoGet_(user, payload.fileId);
+    if (action === 'cashierSync') return withLock_(function () { return cashierSync_(user, payload.report || payload); });
+    if (action === 'cashierList') return cashierList_(user, payload);
     if (action === 'syncBtcCatalog') return withLock_(function () { return syncBtcCatalog_(user); });
     if (action === 'btcCatalogStatus') return btcCatalogStatus_(user);
     if (action === 'hours') {
@@ -1821,4 +1970,5 @@ function setupPortal() {
   ensureTab_('Shift_Requests', REQ_HEADERS);
   ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
   ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
+  ensureTab_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS);
 }
