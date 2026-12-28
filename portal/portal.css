@@ -133,6 +133,9 @@ input:focus, select:focus, textarea:focus {
 .btn:disabled { opacity: .45; cursor: not-allowed; }
 .btn:focus-visible, .logout:focus-visible, .nav button:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .row, .decision { display: flex; flex-wrap: wrap; gap: 8px; }
+#login-form .row { flex-wrap: nowrap; align-items: stretch; }
+#login-form .row input { flex: 1 1 auto; width: auto; }
+#login-form .row .btn { flex: 0 0 auto; width: auto; margin: 0; }
 .decision { margin-top: 10px; }
 .decision .btn { flex: 1 1 140px; }
 .banner {

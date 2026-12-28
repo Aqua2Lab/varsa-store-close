@@ -12,8 +12,9 @@
  *   EMPLOYEE DataBase (Employee Roster) — active people, emails, titles
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
- *     Week_Slots, Shift_Requests, Support_Checklists, Cashier_Expenses, and approved shifts synced immediately into Schedule_Shifts
+ *     Week_Slots, Shift_Requests, Support_Checklists, Cashier_Checklists, Cashier_Expenses, and approved shifts synced immediately into Schedule_Shifts
  *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
+ *   Drive folder for cashier daily checklist photos (created on first upload unless CASHIER_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier expense receipts (created on first upload unless CASHIER_EXPENSE_RECEIPTS_FOLDER_ID is set)
  *
  * A password is stored as the hex SHA-256 of salt + ":" + password.
@@ -27,6 +28,7 @@ var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
+var CASHIER_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Updated At'];
 var CASHIER_EXPENSE_HEADERS = ['Id', 'Store', 'Purchase Date', 'Amount', 'Vendor', 'Details', 'Email', 'Name', 'Role', 'Receipt File Id', 'Receipt File Name', 'Status', 'Manager Note', 'Submitted At', 'Updated At', 'Updated By'];
 var CASHIER_EXPENSE_STATUSES = ['Pending', 'Approved', 'Reimbursed'];
 var MAX_SHEET_CELL = 45000;
@@ -1167,6 +1169,88 @@ function login_(email, password) {
   writeUsers_(users);
   return publicBundle_(person, issueToken_(person.email));
 }
+function resetStoreKey_(email) {
+  return 'pwreset:' + emailKey(email);
+}
+function readReset_(email) {
+  try {
+    var raw = PropertiesService.getScriptProperties().getProperty(resetStoreKey_(email));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) {
+    return null;
+  }
+}
+function writeReset_(email, data) {
+  PropertiesService.getScriptProperties().setProperty(resetStoreKey_(email), JSON.stringify(data || {}));
+}
+function clearReset_(email) {
+  try { PropertiesService.getScriptProperties().deleteProperty(resetStoreKey_(email)); } catch (e) {}
+}
+function forgotPassword_(email) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  if (!userByEmail_(email)) return { ok: false, error: 'This email does not have a password yet. Use Create an account.', needsPassword: true };
+  var code = String(Math.floor(100000 + Math.random() * 900000));
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  writeReset_(email, {
+    salt: salt,
+    hash: sha256Hex_(passwordMaterial(salt, code)),
+    until: Date.now() + 30 * 60 * 1000,
+    failed: 0
+  });
+  try {
+    MailApp.sendEmail(
+      person.email,
+      'Varsa Portal password reset',
+      'Your Varsa Group password reset code is ' + code + '.\n\nIt expires in 30 minutes. If you did not ask for this, you can ignore this email.'
+    );
+  } catch (err) {
+    clearReset_(email);
+    return { ok: false, error: 'The reset email could not be sent. Ask an owner to reset your password from Employee Portal Admin.' };
+  }
+  return { ok: true, sent: true, message: 'Check your email for a 6-digit reset code.' };
+}
+function resetPasswordWithCode_(email, code, password) {
+  var person = personByEmail_(email);
+  if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  if (!password || String(password).length < 8) return { ok: false, error: 'Use at least 8 characters.' };
+  var row = readReset_(email);
+  if (!row || !row.until || Date.now() > Number(row.until)) {
+    clearReset_(email);
+    return { ok: false, error: 'That reset code has expired. Request a new one.' };
+  }
+  if ((row.failed || 0) >= 8) {
+    clearReset_(email);
+    return { ok: false, error: 'Too many tries. Request a new reset code.' };
+  }
+  if (!sameHex_(sha256Hex_(passwordMaterial(row.salt, String(code || '').trim())), row.hash)) {
+    row.failed = (row.failed || 0) + 1;
+    writeReset_(email, row);
+    return { ok: false, error: 'That reset code does not match. Try again.' };
+  }
+  var users = users_();
+  var found = false;
+  var salt = Utilities.getUuid().replace(/-/g, '');
+  users = users.map(function (u) {
+    if (emailKey(u.email) !== emailKey(email)) return u;
+    found = true;
+    u.salt = salt;
+    u.hash = sha256Hex_(passwordMaterial(salt, password));
+    u.failed = 0;
+    u.lockedUntil = '';
+    return u;
+  });
+  if (!found) {
+    users.push({
+      email: person.email, empId: person.empId, name: person.name, salt: salt,
+      hash: sha256Hex_(passwordMaterial(salt, password)), failed: 0, lockedUntil: '', created: new Date().toISOString()
+    });
+  }
+  writeUsers_(users);
+  writeSessions_(sessions_().filter(function (s) { return emailKey(s.email) !== emailKey(email); }));
+  clearReset_(email);
+  return publicBundle_(person, issueToken_(person.email));
+}
 function requireUser_(payload) {
   var user = userFromToken_(payload && payload.token);
   if (!user) return { ok: false, error: 'Sign in again.' };
@@ -1754,6 +1838,149 @@ function expenseUpdate_(user, payload) {
   writeExpenseRows_(rows);
   return { ok: true, expense: found };
 }
+function cashierFolder_() {
+  var id = scriptProp_('CASHIER_PHOTOS_FOLDER_ID');
+  if (id) return DriveApp.getFolderById(id);
+  var folders = DriveApp.getFoldersByName('Varsa Group Cashier Checklist Photos');
+  if (folders.hasNext()) return folders.next();
+  return DriveApp.createFolder('Varsa Group Cashier Checklist Photos');
+}
+function cashierPhotoName_(clientPhotoId) {
+  return String(clientPhotoId || 'photo').replace(/[^\w.\-]+/g, '_') + '.jpg';
+}
+function cashierPhoto_(user, payload) {
+  if (!(user.role === 'cashier' || canOpenManager_(user))) return { ok: false, error: 'Only cashiers can upload daily checklist photos.' };
+  var match = String((payload && payload.dataUrl) || '').match(/^data:image\/jpeg;base64,([A-Za-z0-9+\/=]+)$/);
+  if (!match) return { ok: false, error: 'Upload a compressed JPEG photo.' };
+  var bytes = Utilities.base64Decode(match[1]);
+  if (bytes.length > 450000) return { ok: false, error: 'That photo is too large. Take it again.' };
+  var folder = cashierFolder_();
+  var name = cashierPhotoName_(payload.clientPhotoId || [payload.date, payload.taskId, payload.side, user.email].join('_'));
+  var existing = folder.getFilesByName(name);
+  if (existing.hasNext()) {
+    var found = existing.next();
+    return { ok: true, id: found.getId(), name: found.getName(), reused: true };
+  }
+  var file = folder.createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+  file.setDescription(emailKey(user.email));
+  return { ok: true, id: file.getId(), name: file.getName() };
+}
+function cashierReports_() {
+  return readObjects_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS).map(function (r) {
+    var tasks = [];
+    try { tasks = JSON.parse(untext_(r['Tasks JSON']) || '[]'); } catch (e) { tasks = []; }
+    return {
+      id: untext_(r.Id),
+      store: untext_(r.Store),
+      date: cellDate_(r['Shift Date']) || untext_(r['Shift Date']),
+      email: untext_(r.Email),
+      name: untext_(r.Name),
+      done: Number(r.Done) || 0,
+      total: Number(r.Total) || 0,
+      notes: untext_(r.Notes),
+      tasks: tasks,
+      updatedAt: untext_(r['Updated At'])
+    };
+  });
+}
+function writeCashierReports_(rows) {
+  writeObjects_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS, rows.map(function (r) {
+    return [
+      text_(r.id), text_(r.store), text_(r.date), text_(r.email), text_(r.name),
+      r.done || 0, r.total || 0, cellSafe_(r.notes || '', 'Checklist notes'),
+      cellSafe_(JSON.stringify(r.tasks || []), 'Checklist tasks'),
+      text_(r.updatedAt)
+    ];
+  }));
+}
+function cashierPhotoGet_(user, fileId) {
+  var id = String(fileId || '');
+  if (!id) return { ok: false, error: 'Photo not found.' };
+  var allowed = canOpenManager_(user);
+  var reports = cashierReports_();
+  var i, j, tasks, photos;
+  if (!allowed) {
+    for (i = 0; i < reports.length; i++) {
+      if (emailKey(reports[i].email) !== emailKey(user.email)) continue;
+      tasks = reports[i].tasks || [];
+      for (j = 0; j < tasks.length; j++) {
+        photos = tasks[j].photos || {};
+        if ((photos.before && String(photos.before.id) === id) || (photos.after && String(photos.after.id) === id)) allowed = true;
+      }
+    }
+  }
+  var file;
+  try { file = DriveApp.getFileById(id); } catch (e) {
+    return { ok: false, error: 'Photo not found.' };
+  }
+  if (!allowed && emailKey(file.getDescription() || '') === emailKey(user.email)) allowed = true;
+  if (!allowed) return { ok: false, unauthorized: true, code: 403, error: 'That photo is not available for this sign-in.' };
+  var blob = file.getBlob();
+  return {
+    ok: true,
+    fileId: file.getId(),
+    mimeType: file.getMimeType() || 'image/jpeg',
+    base64: Utilities.base64Encode(blob.getBytes())
+  };
+}
+function cashierSync_(user, report) {
+  if (!(user.role === 'cashier' || canOpenManager_(user))) return { ok: false, error: 'Only cashiers can sync a daily checklist.' };
+  report = report || {};
+  var store = supportStoreName_(report.store);
+  var date = String(report.date || '').slice(0, 10);
+  if (!store) return { ok: false, error: 'Choose Thomasville Chevron or Thomasville Outrun.' };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'Choose the shift date.' };
+  var tasks = (report.tasks || []).map(function (t) {
+    var photos = t.photos || {};
+    var packed = JSON.stringify(photos);
+    if (/data:image\//i.test(packed)) photos = {};
+    return {
+      id: t.id,
+      title: t.title,
+      section: t.section,
+      done: !!t.done,
+      notes: String(t.notes || '').slice(0, 500),
+      photos: {
+        before: photos.before && photos.before.id ? { id: photos.before.id } : null,
+        after: photos.after && photos.after.id ? { id: photos.after.id } : null
+      }
+    };
+  });
+  if ((report.tasks || []).some(function (t) { return /data:image\//i.test(JSON.stringify((t && t.photos) || {})); })) {
+    return { ok: false, error: 'Photo files must be saved to Drive, not inside the checklist.' };
+  }
+  var row = {
+    id: report.id || [emailKey(user.email), date, store].join('|'),
+    store: store,
+    date: date,
+    email: user.email,
+    name: user.name,
+    done: tasks.filter(function (t) { return t.done; }).length,
+    total: tasks.length,
+    notes: String(report.notes || '').slice(0, 2000),
+    tasks: tasks,
+    updatedAt: nowLocal_()
+  };
+  var rows = cashierReports_().filter(function (r) {
+    return !(emailKey(r.email) === emailKey(user.email) && r.date === date && r.store === store);
+  });
+  rows.push(row);
+  writeCashierReports_(rows);
+  return { ok: true, report: row };
+}
+function cashierList_(user, payload) {
+  payload = payload || {};
+  var store = supportStoreName_(payload.store);
+  var date = String(payload.date || '').slice(0, 10);
+  var rows = cashierReports_().filter(function (r) {
+    if (!canOpenManager_(user) && emailKey(r.email) !== emailKey(user.email)) return false;
+    if (store && r.store !== store) return false;
+    if (date && r.date !== date) return false;
+    return true;
+  });
+  rows.sort(function (a, b) { return String(b.updatedAt || '') < String(a.updatedAt || '') ? -1 : 1; });
+  return { ok: true, reports: rows };
+}
 function supportList_(user, payload) {
   payload = payload || {};
   var store = supportStoreName_(payload.store);
@@ -1779,6 +2006,8 @@ function handle_(action, payload) {
     if (action === 'register') return withLock_(function () { return register_(payload.email, payload.password); });
     if (action === 'login') return withLock_(function () { return login_(payload.email, payload.password); });
     if (action === 'loginPin') return withLock_(function () { return loginPin_(payload.email, payload.pin); });
+    if (action === 'forgotPassword') return withLock_(function () { return forgotPassword_(payload.email); });
+    if (action === 'resetPasswordWithCode') return withLock_(function () { return resetPasswordWithCode_(payload.email, payload.code, payload.password); });
     var user = requireUser_(payload);
     if (user && user.ok === false) return user;
     if (action === 'load') return publicBundle_(user, payload.token);
@@ -1792,6 +2021,10 @@ function handle_(action, payload) {
     if (action === 'supportPhotoGet') return supportPhotoGet_(user, payload.fileId);
     if (action === 'supportSubmit') return withLock_(function () { return supportSubmit_(user, payload.report || payload); });
     if (action === 'supportList') return supportList_(user, payload);
+    if (action === 'cashierPhoto') return withLock_(function () { return cashierPhoto_(user, payload); });
+    if (action === 'cashierPhotoGet') return cashierPhotoGet_(user, payload.fileId);
+    if (action === 'cashierSync') return withLock_(function () { return cashierSync_(user, payload.report || payload); });
+    if (action === 'cashierList') return cashierList_(user, payload);
     if (action === 'expensePhoto') return withLock_(function () { return expensePhoto_(user, payload); });
     if (action === 'expensePhotoGet') return expensePhotoGet_(user, payload.fileId);
     if (action === 'expenseSubmit') return withLock_(function () { return expenseSubmit_(user, payload); });
@@ -1985,5 +2218,6 @@ function setupPortal() {
   ensureTab_('Shift_Requests', REQ_HEADERS);
   ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
   ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
+  ensureTab_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS);
   ensureTab_('Cashier_Expenses', CASHIER_EXPENSE_HEADERS);
 }

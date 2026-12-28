@@ -54,8 +54,6 @@ function watch(page, errors) {
 async function signIn(page, email) {
   await page.waitForSelector('#login-email');
   await page.fill('#login-email', email);
-  await page.click('#login-continue');
-  await page.waitForSelector('#login-password');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
   await page.waitForSelector('.user-name');
@@ -87,13 +85,26 @@ async function main() {
   await page.reload();
   await page.waitForSelector('#login-email');
   assert.ok(await page.locator('h1').textContent() === 'Sign in');
+  assert.ok(await page.locator('#login-password').count() === 1);
+  assert.ok(await page.locator('#toggle-password').textContent() === 'Show');
+  assert.ok(await page.locator('#goto-create').count() === 1);
+  assert.ok(await page.locator('#goto-forgot').count() === 1);
+  assert.ok(await page.locator('#pin-form').count() === 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Staff PIN') === -1);
+  assert.ok((await page.locator('.brand-title').textContent()) === 'Varsa Portal');
+  assert.ok((await page.locator('.foot').textContent()).indexOf('Thomasville, Alabama') >= 0);
+  await page.click('#toggle-password');
+  assert.strictEqual(await page.locator('#login-password').getAttribute('type'), 'text');
+  assert.ok(await page.locator('#toggle-password').textContent() === 'Hide');
+  await page.click('#toggle-password');
   await page.screenshot({ path: path.join(shots, 'portal-login-mobile.png'), fullPage: true });
 
   await signIn(page, 'miraclemcrae001@gmail.com');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(cashierTools, ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.ok((await page.locator('[data-tool="cashier-checklist"] small').textContent()).indexOf('Step-by-step shift guide') >= 0);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
   assert.ok(cashierTools.indexOf('Cashier Employee Handbook') === -1);
@@ -113,6 +124,67 @@ async function main() {
   assert.ok((await page.locator('body').innerText()).indexOf('Search tools') === -1);
   await page.screenshot({ path: path.join(shots, 'portal-cashier-mobile.png'), fullPage: true });
 
+  await page.evaluate(function () {
+    localStorage.setItem('varsa.ops.v1', JSON.stringify({
+      checklists: { start: [], end: [] },
+      progress: {},
+      shiftsLive: [],
+      shiftsDraft: [],
+      sales: [],
+      orders: [],
+      prices: [],
+      tickets: [],
+      onboarding: [],
+      deposits: []
+    }));
+  });
+  await page.click('[data-tool="cashier-checklist"]');
+  await page.waitForSelector('#current-task');
+  assert.strictEqual(await page.locator('h1').textContent(), 'Complete the Daily Checklist');
+  assert.ok((await page.locator('#current-task').innerText()).indexOf('$300') >= 0);
+  assert.ok((await page.locator('#progress-count').textContent()).indexOf('0 of') >= 0);
+  await page.screenshot({ path: path.join(shots, 'portal-cashier-checklist-mobile.png'), fullPage: true });
+  await page.click('#mark-done');
+  await page.waitForFunction(function () {
+    return (document.getElementById('progress-count') || {}).textContent.indexOf('1 of') >= 0;
+  });
+  assert.ok(await page.locator('#done-list .task-row.done').count() >= 1);
+  var savedChecklist = await page.evaluate(function () {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open('varsa.cashier.checklist.v1');
+      req.onerror = function () { reject(req.error); };
+      req.onsuccess = function () {
+        var db = req.result;
+        var tx = db.transaction('drafts', 'readonly');
+        tx.objectStore('drafts').getAll().onsuccess = function (ev) { resolve(ev.target.result || []); };
+      };
+    });
+  });
+  assert.ok(savedChecklist.some(function (row) { return row.items && row.items['till-300'] && row.items['till-300'].done; }));
+  await page.reload();
+  await page.waitForSelector('#progress-count');
+  assert.ok((await page.locator('#progress-count').textContent()).indexOf('1 of') >= 0);
+  await page.click('#back');
+  await page.waitForSelector('[data-tool="cashier-checklist"]');
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+
+  await page.evaluate(function () {
+    var data = JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}');
+    data.checklists = {
+      start: [{ id: 'custom-door', title: 'Unlock the front door', enabled: true }],
+      end: [{ id: 'custom-alarm', title: 'Set the alarm', enabled: true }]
+    };
+    data.progress = {};
+    localStorage.setItem('varsa.ops.v1', JSON.stringify(data));
+  });
+  await page.click('[data-tool="cashier-checklist"]');
+  await page.waitForSelector('#current-task');
+  assert.ok((await page.locator('#current-task').innerText()).indexOf('Unlock the front door') >= 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Set the alarm') >= 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('$300 register till') === -1);
+  await page.click('#back');
+  await page.waitForSelector('[data-tool="cashier-checklist"]');
+
   await page.click('[data-tool="my-schedule"]');
   await page.waitForSelector('.sched-title');
   assert.strictEqual(await page.locator('.sched-title').textContent(), 'My Schedule');
@@ -128,7 +200,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="training"]');
   await page.waitForSelector('[data-store="chevron"]');
@@ -149,7 +221,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-training-outrun-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="training"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="documents"]');
   await page.waitForSelector('.docs-title');
@@ -168,7 +240,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-documents-setup-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="documents"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="cashier-tools"]');
   await page.waitForSelector('.page-title');
@@ -179,6 +251,11 @@ async function main() {
   assert.ok(opsTools.indexOf('Nightly Store Close') >= 0);
   assert.ok(opsTools.indexOf('Till Close') >= 0);
   assert.ok(opsTools.indexOf('Cashier Audit') >= 0);
+  assert.ok(opsTools.indexOf('Item Photo Count') >= 0);
+  var photoHref = await page.locator('[data-tool="item-photo-count"]').getAttribute('href');
+  assert.ok(photoHref.indexOf('https://aqua2lab.github.io/barcode-scanner/item-photo.html') === 0);
+  assert.ok(photoHref.indexOf('counter=Miracle%20McRae') >= 0);
+  assert.strictEqual(await page.locator('[data-tool="item-photo-count"]').getAttribute('target'), null);
   assert.ok(opsTools.indexOf('Staff Schedule') === -1);
   assert.ok(opsTools.indexOf('Invoice Upload') === -1);
   assert.ok(opsTools.indexOf('Store Audit Management') === -1);
@@ -191,12 +268,14 @@ async function main() {
   await page.waitForSelector('[data-tool="store-close"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.ok(await page.locator('#login-email').count() === 0);
+  assert.deepStrictEqual(await page.locator('nav.nav button').allInnerTexts(), ['My Hours', 'My Schedule']);
+  assert.ok((await page.locator('body').innerText()).indexOf('Pick Shift') === -1);
   await page.screenshot({ path: path.join(shots, 'portal-hours-shared-session.png'), fullPage: true });
 
   await page.goto(origin + '/?demo=1');
@@ -220,6 +299,7 @@ async function main() {
   var managerCashier = await toolNames(page);
   assert.ok(managerCashier.indexOf('Nightly Store Close') >= 0);
   assert.ok(managerCashier.indexOf('Cashier Audit') >= 0);
+  assert.ok(managerCashier.indexOf('Item Photo Count') >= 0);
   assert.ok(managerCashier.indexOf('Training') >= 0);
   await page.screenshot({ path: path.join(shots, 'portal-manager-mobile.png'), fullPage: true });
 
@@ -239,6 +319,8 @@ async function main() {
   await desk.evaluate(function () { localStorage.clear(); });
   await desk.reload();
   await desk.waitForSelector('#login-email');
+  assert.ok(await desk.locator('#login-password').count() === 1);
+  assert.ok(await desk.locator('#pin-form').count() === 0);
   await desk.screenshot({ path: path.join(shots, 'portal-login-desktop.png'), fullPage: true });
   await signIn(desk, 'sancharighosh1980@gmail.com');
   assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Owner');
@@ -260,10 +342,47 @@ async function main() {
   await desk.reload();
   await desk.waitForSelector('#login-email');
   await desk.fill('#login-email', 'not-on-roster@example.com');
-  await desk.click('#login-continue');
+  await desk.fill('#login-password', 'portal-demo');
+  await desk.click('#login-submit');
   await desk.waitForSelector('.flash');
   var liveMsg = await desk.locator('.flash').textContent();
   assert.ok(/roster|server|reach/i.test(liveMsg), liveMsg);
+
+  await desk.goto(origin + '/?demo=1');
+  await desk.evaluate(function () { localStorage.clear(); });
+  await desk.reload();
+  await desk.waitForSelector('#goto-create');
+  await desk.click('#goto-create');
+  await desk.waitForSelector('#login-password2');
+  await desk.fill('#login-email', 'myaevans23@icloud.com');
+  await desk.fill('#login-password', 'portal-demo');
+  await desk.fill('#login-password2', 'portal-demo');
+  await desk.click('#login-submit');
+  await desk.waitForSelector('.user-name');
+  assert.strictEqual(await desk.locator('.user-name').textContent(), 'Letavia Evans');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Cashier');
+  await desk.screenshot({ path: path.join(shots, 'portal-create-account-cashier.png'), fullPage: true });
+  await desk.click('#logout');
+  await desk.waitForSelector('#goto-forgot');
+  await desk.click('#goto-forgot');
+  await desk.fill('#login-email', 'myaevans23@icloud.com');
+  await desk.click('#login-submit');
+  await desk.waitForSelector('#login-code');
+  await desk.fill('#login-code', '246800');
+  await desk.fill('#login-password', 'portal-demo');
+  await desk.fill('#login-password2', 'portal-demo');
+  await desk.click('#login-submit');
+  await desk.waitForSelector('.user-name');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Cashier');
+  await desk.screenshot({ path: path.join(shots, 'portal-forgot-password-reset.png'), fullPage: true });
+
+  await desk.goto(origin + '/?demo=1');
+  await desk.evaluate(function () { localStorage.removeItem('varsa.portal.session.v1'); });
+  await desk.reload();
+  await signIn(desk, 'rich.x0423@gmail.com');
+  assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Store Support & Stocking');
+  assert.deepStrictEqual(await toolNames(desk), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
+  await desk.screenshot({ path: path.join(shots, 'portal-support-desktop.png'), fullPage: true });
   await desktop.close();
 
   await browser.close();

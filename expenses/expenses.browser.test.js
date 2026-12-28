@@ -45,6 +45,13 @@ function watch(page, errors) {
     errors.push(msg.text() + ' ' + loc);
   });
 }
+async function signIn(page, email) {
+  await page.waitForSelector('#login-email');
+  await page.fill('#login-email', email);
+  await page.fill('#login-password', 'portal-demo');
+  await page.click('#login-submit');
+  await page.waitForSelector('.user-name');
+}
 
 async function writeReceiptPng(page, file) {
   var buf = await page.evaluate(async function () {
@@ -84,10 +91,10 @@ async function main() {
   await page.goto(origin + '/?demo=1');
   await page.evaluate(function () { localStorage.clear(); });
   await page.reload();
-  await page.waitForSelector('[data-demo="cashier"]');
-  await page.click('[data-demo="cashier"]');
+  await signIn(page, 'miraclemcrae001@gmail.com');
   await page.waitForSelector('[data-tool="personal-expense"]');
   var cashierTools = await page.locator('.tool b').allTextContents();
+  assert.ok(cashierTools.indexOf('Complete the Daily Checklist') >= 0);
   assert.ok(cashierTools.indexOf('Personal Expense Reimbursement') >= 0);
   await page.screenshot({ path: path.join(shots, 'expense-cashier-menu-mobile.png'), fullPage: true });
 
@@ -117,13 +124,13 @@ async function main() {
 
   await page.goto(origin + '/?demo=1');
   await page.click('#logout');
-  await page.click('[data-demo="support"]');
+  await signIn(page, 'rich.x0423@gmail.com');
   await page.waitForSelector('[data-tool="personal-expense"]');
   assert.ok((await page.locator('.tool b').allTextContents()).indexOf('Personal Expense Reimbursement') >= 0);
 
   await page.goto(origin + '/?demo=1');
   await page.click('#logout');
-  await page.click('[data-demo="manager"]');
+  await signIn(page, 'danellj22@gmail.com');
   await page.waitForSelector('[data-tool="manager-view"]');
   await page.click('[data-tool="manager-view"]');
   await page.waitForSelector('[data-manager-tool="Cashier Expense Reimbursements"]');
@@ -149,8 +156,7 @@ async function main() {
   await desk.goto(origin + '/?demo=1');
   await desk.evaluate(function () { localStorage.clear(); });
   await desk.reload();
-  await desk.waitForSelector('[data-demo="cashier"]');
-  await desk.click('[data-demo="cashier"]');
+  await signIn(desk, 'miraclemcrae001@gmail.com');
   await desk.waitForSelector('[data-tool="personal-expense"]');
   await desk.screenshot({ path: path.join(shots, 'expense-cashier-menu-desktop.png'), fullPage: true });
   await desk.click('[data-tool="personal-expense"]');
@@ -166,7 +172,7 @@ async function main() {
 
   await desk.goto(origin + '/?demo=1');
   await desk.click('#logout');
-  await desk.click('[data-demo="admin"]');
+  await signIn(desk, 'varun.shah@gmail.com');
   await desk.waitForSelector('[data-tool="manager-view"]');
   await desk.goto(origin + '/expenses/review.html?demo=1');
   await desk.waitForSelector('[data-expense="exp-demo-3"]');
