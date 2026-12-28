@@ -6,29 +6,62 @@ Varsa Group portal for Thomasville Chevron and Thomasville Outrun.
 - Nightly Store Close: https://portal.varsagroupllc.com/store-close/
 - Hours and Schedule: https://portal.varsagroupllc.com/portal/
 - Cashier Audit: https://portal.varsagroupllc.com/manager-tools/audit/home.html
+- Daily Shift Checklist: https://portal.varsagroupllc.com/cashier-tools/shift_checklist.html
+- Cashier BTC Catalog: https://portal.varsagroupllc.com/cashier-tools/btc-catalog.html
 - Older PIN directory (still works): https://portal.varsagroupllc.com/hub.html
 - Manager Tools: https://portal.varsagroupllc.com/manager-tools/
 
 ## One link for everyone
 
-Open https://portal.varsagroupllc.com. You land on the same Employee Portal sign-in used for Hours and Schedule: work email, then password, or first-time password setup. After sign-in you see a phone-first dashboard for your role. Sign out clears the shared session.
+Open https://portal.varsagroupllc.com. You land on one Sign in screen: email and password, with Show / Hide, Create an account, and Forgot password. Every active roster role uses that same screen. After sign-in you see a phone-first dashboard for your role. Sign out clears the shared session.
 
 The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v1` on this origin. Signing in on either page means the other page does not ask again. Sign out on either page clears that session.
 
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
-- **Cashier:** My Hours, My Schedule, Training, Pay Stubs & Documents, and Cashier Tools, with the header and Sign out. Cashier Tools opens `/cashier-ops/` with Nightly Store Close, Till Close, Cashier Audit, and the other cashier store tools. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The individual store tools stay off the cashier home screen (`enabled: false`) and are listed on the Cashier Tools page. Manager-only tools are not shown.
-- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos with required Before and After photos, Needs repair, My Hours, My Schedule, and Pay Stubs & Documents. No cashier register, POS, or deposit tools. These employees can sign in with a password or a manager-set PIN. Roster titles such as Store Closer stay on the cashier / Store Closer path.
-- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, Pay Stubs & Documents, and Store Support Logs in Manager View, plus a Store / Cashier Tools tab with every store tool.
+- **Cashier:** Complete the Daily Checklist, My Hours, My Schedule, Training, Pay Stubs & Documents, Personal Expense Reimbursement, and Cashier Tools, with the header and Sign out. Complete the Daily Checklist is the first card and opens `/cashier-checklist/`, a step-by-step shift guide in eight sections for Thomasville Chevron and Thomasville Outrun. If live `Portal_Ops` has empty `checklists.start` and `checklists.end` arrays, the page uses the built-in Varsa Group cashier tasks. Manager-saved checklist items replace those defaults. Visual tasks need Before and After photos from the phone camera. Checklist state and compressed photos stay in IndexedDB so the page keeps working offline, then sync automatically when the phone is back online. Cashier Tools opens `/cashier-ops/` with Nightly Store Close, Till Close, Daily Shift Checklist, Cashier Audit, Item Photo Count, and the other cashier store tools. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The individual store tools stay off the cashier home screen (`enabled: false`) and are listed on the Cashier Tools page. Manager-only tools are not shown. Cashiers no longer see a Pick Shifts tab; `/portal/` opens My Hours and My Schedule.
+- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos with required Before and After photos, Needs repair, My Hours, My Schedule, Pay Stubs & Documents, and Personal Expense Reimbursement. No cashier register, POS, or deposit tools. These employees sign in with email and password. Roster titles such as Store Closer stay on the cashier / Store Closer path.
+- **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, Pay Stubs & Documents, Cashier Expense Reimbursements, Cashier Daily Checklist Logs, and Store Support Logs in Manager View, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 
-Pay Stubs & Documents and Store Support & Stocking need a new `PortalApi.gs` deployment after the owner approves and merges. Until Version 7 is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work. Checklist photos are saved to Drive and report metadata is stored on `Support_Checklists`, not in the `Portal_Ops` cell. Needs repair items go on `Support_Repairs`. Pump counts go on `Support_Settings`.
+Pay Stubs & Documents, Store Support & Stocking, the cashier Daily Checklist photo sync, and Personal Expense Reimbursement need a new `PortalApi.gs` deployment after merge. Until that version is live, `/documents/` shows “Documents are being set up — check back shortly.” Existing deep links such as `/portal/` and `/manager-tools/audit/home.html` still work. Store Support photos stay on `Support_Checklists`. Needs repair items go on `Support_Repairs`. Pump counts go on `Support_Settings`. Cashier Daily Checklist photos go to Drive folder `Varsa Group Cashier Checklist Photos`, and report metadata is stored on `Cashier_Checklists`, not in the `Portal_Ops` cell. Managers open Cashier Daily Checklist Logs from Manager View. Optional Script Property: `CASHIER_PHOTOS_FOLDER_ID`. Expense receipts are saved to Drive folder `Varsa Group Cashier Expense Receipts` and rows are stored on `Cashier_Expenses`.
 
 This is a static GitHub Pages site. The dashboard hides tools by role. A person who already knows a page address can still open that file. Tool pages that already ask for their own PIN still do.
 
 Add `?demo=1` to try cashier, Store Support & Stocking (Calvin Rich), store manager, and owner screens without the live sheet. Demo password: `portal-demo`. Demo PIN: `2468`.
 
-Checks: `node home.test.js`, `node home.browser.test.js`, `node support/support.test.js`, and `node support/support.browser.test.js`.
+Checks: `node home.test.js`, `node home.browser.test.js`, `node cashier-checklist/checklist.test.js`, `node cashier-checklist/checklist.browser.test.js`, `node support/support.test.js`, `node support/support.browser.test.js`, `node expenses/expenses.test.js`, and `node expenses/expenses.browser.test.js`.
+
+## BTC Catalog
+
+Managers open **BTC Catalog** from Manager Tools or the portal dashboard. The page is an interactive e-book of the ZiiZii BTC Wholesale catalog: department and category banners, product photos, cost, SRP, PROMO badges on promotional cigarette SKUs, and scannable barcodes.
+
+The bundled catalog has **5,565 items** (5,054 active + 511 discontinued) and **5,091 photos**. The printable A4 PDF is **200 pages**.
+
+- Live: https://portal.varsagroupllc.com/manager-tools/btc-catalog.html
+- Printable A4 PDF: `manager-tools/BTC_ZiiZii_Full_Catalog_A4.pdf`
+- Compact catalog JSON: `manager-tools/btc-catalog.json`
+- Rebuild the JSON after a fresh ZiiZii export: `python3 scripts/build-btc-catalog.py --catalog path/to/ziizii.json --index path/to/catalog_index.json --out manager-tools/btc-catalog.json`
+
+When the input rows already include `department`, `image_url`, `is_promo`, `barcode_kind`, and `barcode_value`, the build script uses those fields directly and keeps the source catalog order.
+
+**Sync from ZiiZii** calls `PortalApi.gs` action `syncBtcCatalog`. After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. Then add Script Properties:
+
+- `BTC_SYNC_WEBHOOK_URL` — Grok Bot / Cursor automation webhook that pulls ZiiZii and rebuilds the catalog (`https://api2.cursor.sh/automations/webhook/...`)
+- `BTC_SYNC_WEBHOOK_SECRET` — shared secret sent as `Authorization: Bearer <secret>` and `X-Hub-Signature-256: sha256=<hex HMAC-SHA256 of the JSON body>`
+- `BTC_CATALOG_JSON_URL` — optional live JSON URL the e-book reloads after a finished sync
+
+Until those properties are set, the Sync button explains what to add and does not crash. Managers can also use **Import ZiiZii JSON** to load a fresh export on that device.
+
+Checks: `node manager-tools/btc-catalog.test.js`.
+
+Cashiers open a separate **price-free** BTC Catalog from Cashier Tools. It has no wholesale cost, SRP, or deal prices. Search is instant and typo-tolerant, items are grouped by department and brand, photos stay high resolution, and every card has a vector barcode plus a Scan Barcode view for the BTC Order App.
+
+- Live: https://portal.varsagroupllc.com/cashier-tools/btc-catalog.html
+- Price-free catalog JSON: `cashier-tools/btc-catalog.json`
+- Rebuild after the manager catalog changes: `python3 scripts/build-cashier-btc-catalog.py`
+
+Checks: `node cashier-tools/btc-catalog.test.js` and `node cashier-tools/btc-catalog.browser.test.js`.
 
 ## Nightly Store Close
 
@@ -66,7 +99,9 @@ This keeps the existing web app URL (`manager-tools/config.js` `WEB_APP_URL`).
 5. **Version > New version**, then **Deploy**. Do not create a second web app.
 6. Reload the `/exec` URL. The JSON includes `"schedule": true` when this version is live.
 
-The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, and `Schedule_Settings`. A person shows in the dropdowns only when Status is Active and Role is cashier, store closer, support, or manager. Optional script property `MANAGER_PIN` gates the full schedule the same way it gates Store Close and Cashier Activity. The employee phone link does not use the PIN. After a Store Support role change, paste `manager-tools/Code.gs` and deploy a new version of that same Cashier Tools web app. Do not merge or redeploy until the owner approves.
+The Daily Shift Checklist writes extra columns on the Shift Checklist tab starting at column S (`completion_summary` through `checklist_details_json`). Columns A–R stay in the same order. After this deploy, the first checklist submit adds those headers if they are missing.
+
+The first load creates tabs `Employees`, `Schedule_Shifts`, `Schedule_Manager`, and `Schedule_Settings`. A person shows in the dropdowns only when Status is Active and Role is cashier, store closer, support, or manager. Optional script property `MANAGER_PIN` gates the full schedule the same way it gates Store Close and Cashier Activity. The employee phone link does not use the PIN. After a Store Support role change, paste `manager-tools/Code.gs` and deploy a new version of that same Cashier Tools web app.
 
 Open hours and shift times are edited in `manager-tools/config.js`. The base pay rate starts at $10.00 and is saved on `Schedule_Settings`. More detail is in `manager-tools/README.md`. Check the date math with `node manager-tools/schedule.test.js`.
 
@@ -101,9 +136,9 @@ The cashier list uses `PortalApi.gs` action `opsEmployees`, which reads active p
 
 ## Employee portal
 
-Hours, self-scheduling, and approvals stay in `portal/`. The landing page at `/` uses that same login. Add `?demo=1` to try every role without the live sheet.
+Hours, assigned schedules, and remaining pick approvals stay in `portal/`. Cashiers see My Hours and My Schedule there. The landing page at `/` uses that same email and password login. Add `?demo=1` to try every role without the live sheet.
 
-Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. After the owner approves and merges Store Support task logs, paste the updated `portal/PortalApi.gs` (Version 7) into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access so checklist photos can be saved. New tabs: `Support_Repairs` and `Support_Settings`. New actions: `supportRepairList`, `supportRepairSave`, `supportSettings`, `supportSettingsSave`. `supportSubmit` now requires Before and After photos on every task. Do not redeploy until the owner approves. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
+Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it over `manager-tools/Code.gs`. Put the new `/exec` URL in `portal/config.js`. After merging sign-in, Store Support task logs, the cashier Daily Checklist, or Personal Expense Reimbursement, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. Forgot password emails a 6-digit reset code, so the script needs permission to send mail. Until that version is live, Sign in and Create an account still work with the current login and register actions, and Forgot password asks the employee to have an owner reset the password. The script needs Drive access so checklist photos and cashier expense receipts can be saved. Store Support Version 7 adds tabs `Support_Repairs` and `Support_Settings` and actions `supportRepairList`, `supportRepairSave`, `supportSettings`, and `supportSettingsSave`. `supportSubmit` requires Before and After photos on every task. Checks: `node portal/portal.test.js` and `node portal/portal.browser.test.js`.
 
 ## Pay Stubs & Documents
 
@@ -116,3 +151,11 @@ Optional Script Properties:
 Optional `EMPLOYEE DataBase` columns: `DocsFolderId`, `Documents Folder`, or `Documents Folder ID`.
 
 After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access to the Pay Stubs folder. Checks: `node documents/documents.test.js`.
+
+## Personal Expense Reimbursement
+
+Cashiers, Store Support & Stocking, store managers, and owners open **Personal Expense Reimbursement** from the portal home screen. The form records the store, purchase date, amount, vendor, what was bought, and a receipt photo. Phone photos are compressed to about 1200px JPEG before upload. Each person sees **My Submitted Expenses** with Pending, Approved, and Reimbursed.
+
+Store managers and owners open **Cashier Expense Reimbursements** from Manager View. They can filter by store and status, open the receipt photo, add an optional note, and move a submission from Pending to Approved to Reimbursed.
+
+Live rows go on the `Cashier_Expenses` tab. Receipt images go in Drive folder `Varsa Group Cashier Expense Receipts`, or in the folder id in Script Property `CASHIER_EXPENSE_RECEIPTS_FOLDER_ID`. After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. Add `?demo=1` to preview the cashier form and the manager review screen with sample expenses. Checks: `node expenses/expenses.test.js` and `node expenses/expenses.browser.test.js`.

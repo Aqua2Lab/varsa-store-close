@@ -73,12 +73,12 @@
   }
   function demoPeople() {
     return [
-      { empId: 'EMP-1001', name: 'Jonathan Cowan', email: 'danellj22@gmail.com', title: 'Store Manager' },
-      { empId: 'EMP-1002', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier' },
-      { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader' },
-      { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager' },
-      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier' },
-      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking' }
+      { empId: 'EMP-1001', name: 'Jonathan Cowan', email: 'danellj22@gmail.com', title: 'Store Manager', store: 'Thomasville Chevron' },
+      { empId: 'EMP-1002', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier', store: 'Thomasville Chevron' },
+      { empId: 'EMP-1020', name: 'Varun Shah', email: 'varun.shah@gmail.com', title: 'Service Delivery Leader', store: '' },
+      { empId: 'EMP-1021', name: 'Sanchari Shah', email: 'sancharighosh1980@gmail.com', title: 'Sr Manager', store: '' },
+      { empId: 'EMP-1019', name: 'Letavia Evans', email: 'myaevans23@icloud.com', title: 'Cashier', store: 'Thomasville Outrun' },
+      { empId: 'EMP-1022', name: 'Calvin Rich', email: 'rich.x0423@gmail.com', title: 'Store Support & Stocking', store: 'Thomasville Chevron' }
     ].map(function (p) {
       p.role = portalRole(p);
       return p;
@@ -103,7 +103,7 @@
     loading: true,
     tab: 'manager',
     q: '',
-    login: { email: '', step: 'email', error: '', name: '' },
+    login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
     demoUsers: []
   };
 
@@ -184,12 +184,19 @@
       name: user.name,
       empId: user.empId || '',
       role: user.role || portalRole(user),
-      title: user.title || ''
+      title: user.title || '',
+      store: user.store || ''
     };
     state.token = token || '';
     state.login.error = '';
+    state.login.notice = '';
     state.tab = catalog.isLeader(state.user.role) ? 'manager' : 'cashier';
     saveSession();
+  }
+  function brandHeader(extra) {
+    return '<header class="topbar"><div class="brand-lockup"><span class="mark" aria-hidden="true">V</span>' +
+      '<div class="brand-copy"><p class="brand-title">Varsa Portal</p><p class="brand-sub">Thomasville</p></div></div>' +
+      (extra || '') + '</header>';
   }
   function demoBar() {
     if (!state.demo) return '';
@@ -201,44 +208,88 @@
       '<button type="button" class="btn secondary" data-demo="admin">Owner</button>' +
       '</div></div>';
   }
+  function passwordField(id, label, autocomplete) {
+    var type = state.login.showPassword ? 'text' : 'password';
+    return '<label for="' + id + '">' + label + '</label><div class="password-row">' +
+      '<input id="' + id + '" type="' + type + '" autocomplete="' + autocomplete + '">' +
+      '<button type="button" class="toggle-pass" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>';
+  }
+  function authBanner() {
+    if (state.login.error) return '<div class="flash" role="alert">' + h(state.login.error) + '</div>';
+    if (state.login.notice) return '<div class="flash ok" role="status">' + h(state.login.notice) + '</div>';
+    return '';
+  }
   function renderLogin() {
-    var step = state.login.step;
-    var fields = '<label for="login-email">Work email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '" placeholder="name@email.com"' + (step === 'email' ? '' : ' readonly') + '>';
-    if (step === 'password') {
-      fields += '<p>Welcome back, ' + h(state.login.name) + '.</p><label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password">';
+    var view = state.login.view || 'signin';
+    var title = 'Sign in';
+    var lead = 'Chevron and Outrun. Sign in to open your menu.';
+    var fields = '<label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '">';
+    var button = '<button class="btn" id="login-submit" type="submit">Sign in</button>';
+    var links = '<div class="auth-links"><a href="#create" id="goto-create">Create an account</a><a href="#forgot" id="goto-forgot">Forgot password?</a></div>';
+    if (view === 'create') {
+      title = 'Create an account';
+      lead = 'Use the email on the Varsa Group roster, then choose a password.';
+      fields += passwordField('login-password', 'Password', 'new-password') +
+        '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + (state.login.showPassword ? 'text' : 'password') + '" autocomplete="new-password">';
+      button = '<button class="btn" id="login-submit" type="submit">Create account</button>';
+      links = '<div class="auth-links"><a href="#signin" id="goto-signin">Back to sign in</a></div>';
+    } else if (view === 'forgot') {
+      title = 'Forgot password?';
+      lead = state.login.resetReady
+        ? 'Enter the 6-digit code from your email, then choose a new password.'
+        : 'Enter your roster email. We will send a reset code if that account already has a password.';
+      if (state.login.resetReady) {
+        fields += '<label for="login-code">Reset code</label><input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code">' +
+          passwordField('login-password', 'New password', 'new-password') +
+          '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + (state.login.showPassword ? 'text' : 'password') + '" autocomplete="new-password">';
+        button = '<button class="btn" id="login-submit" type="submit">Save new password</button>';
+      } else {
+        button = '<button class="btn" id="login-submit" type="submit">Send reset code</button>';
+      }
+      links = '<div class="auth-links"><a href="#signin" id="goto-signin">Back to sign in</a><a href="#create" id="goto-create">Create an account</a></div>';
+    } else {
+      fields += passwordField('login-password', 'Password', 'current-password');
     }
-    if (step === 'register') {
-      fields += '<p>First time for ' + h(state.login.name) + '. Create a password you will remember.</p>' +
-        '<label for="login-password">New password</label><input id="login-password" type="password" autocomplete="new-password">' +
-        '<label for="login-password2">Confirm password</label><input id="login-password2" type="password" autocomplete="new-password">';
-    }
-    var button = step === 'email'
-      ? '<button class="btn" id="login-continue" type="submit">Continue</button>'
-      : '<button class="btn" id="login-submit" type="submit">' + (step === 'register' ? 'Create password and sign in' : 'Sign in') + '</button>';
-    if (step !== 'email') button += '<button class="btn secondary" id="login-back" type="button">Use a different email</button>';
-    var err = state.login.error ? '<div class="flash" role="alert">' + h(state.login.error) + '</div>' : '';
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Thomasville Chevron and Thomasville Outrun</p></div></header>' +
-      '<div class="wrap">' + demoBar() +
-      '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Managers and owners use a work email and password. Cashiers and Store Support & Stocking staff can also sign in with a personal PIN.</p>' +
-      fields + err + button + '</form>' +
-      '<form class="card" id="pin-form"><h2>Staff PIN</h2><label for="pin-email">Work email</label><input id="pin-email" type="email" autocomplete="username"><label for="login-pin">PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="one-time-code"><button class="btn" id="pin-submit" type="submit">Sign in with PIN</button></form>' +
-      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
+      brandHeader() +
+      '<div class="auth-wrap">' + demoBar() +
+      '<form id="login-form"><h1>' + title + '</h1><p class="auth-lead">' + lead + '</p>' +
+      authBanner() + fields + button + links + '</form>' +
+      '<p class="foot">Varsa Group · Chevron and Outrun · Thomasville, Alabama</p></div>';
   }
   function matches(tool) {
     if (!state.q) return true;
     return (tool.name + ' ' + tool.description).toLowerCase().indexOf(state.q) !== -1;
   }
+  function knownStore() {
+    var user = state.user || {};
+    var raw = user.store || user.homeStore || user.home_store || '';
+    if (!raw) {
+      try { raw = localStorage.getItem('vc_store') || ''; } catch (e) { raw = ''; }
+    }
+    return raw;
+  }
+  function resolvedHref(tool) {
+    if (tool.id === 'item-photo-count' && catalog.itemPhotoHref) {
+      return catalog.itemPhotoHref({
+        store: knownStore(),
+        counter: state.user && state.user.name
+      });
+    }
+    return tool.href;
+  }
   function toolHref(tool) {
-    var href = tool.href;
-    if (!state.demo || tool.external) return href;
+    var href = resolvedHref(tool);
+    if (!state.demo || tool.external || catalog.isHttpHref(href)) return href;
     if (href.indexOf('portal/') === 0) {
       return href.indexOf('?') >= 0 ? href.replace('?', '?demo=1&') : href.replace('portal/', 'portal/?demo=1').replace('?demo=1#', '?demo=1#');
     }
     if (href.indexOf('my-schedule/') === 0) return 'my-schedule/?demo=1';
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
+    if (href.indexOf('expenses/') === 0) return href.indexOf('?') >= 0 ? href + '&demo=1' : href + '?demo=1';
     if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
+    if (href.indexOf('cashier-checklist/') === 0) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
     return href;
@@ -249,12 +300,16 @@
   }
   function dashHeader(user) {
     var help = catalog.isLeader(user.role) ? '' : '<a class="logout" id="help" href="' + (state.demo ? 'tickets/?demo=1' : 'tickets/') + '">? Help</a>';
-    return '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>' +
-      '<div class="who">' + help + '<button type="button" class="logout" id="logout">Sign out</button></div></header>';
+    return brandHeader('<div class="who">' + help + '<button type="button" class="logout" id="logout">Sign out</button></div>') +
+      '<div class="wrap" style="padding-top:14px"><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>';
   }
   function renderCashierDash() {
     var tools = catalog.toolsFor('cashier');
-    var cards = tools.map(toolCard).join('');
+    var cards = tools.map(function (tool, i) {
+      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+      var cls = i === 0 ? 'tool primary' : 'tool';
+      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+    }).join('');
     document.getElementById('app').innerHTML =
       dashHeader(state.user) +
       '<div class="wrap cashier-home"><div class="cards">' + cards + '</div></div>';
@@ -301,7 +356,7 @@
       '<label class="visually-hidden" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search tools</label>' +
       '<input class="search" id="q" type="search" placeholder="Search tools" value="' + h(state.q) + '" autocomplete="off">' +
       body +
-      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
+      '<p class="foot">Varsa Group · Chevron and Outrun · Thomasville, Alabama</p></div>';
   }
   function render() {
     if (state.loading) {
@@ -321,12 +376,30 @@
   }
   function finishLogin(res) {
     if (!res || !res.ok) {
-      state.login.error = (res && res.error) || 'Sign in failed. Try again.';
+      var err = (res && res.error) || 'Sign in failed. Try again.';
+      if (res && res.needsPassword) err = 'This email does not have a password yet. Use Create an account.';
+      state.login.error = err;
+      state.login.notice = '';
       render();
       return;
     }
     applyUser(res.user, res.token);
     render();
+  }
+  function emptyLogin(view) {
+    return { view: view || 'signin', email: state.login.email || '', error: '', notice: '', showPassword: false, resetReady: false };
+  }
+  function saveDemoPassword(email, password) {
+    return sha256Hex(passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
+      var existing = userByEmail(email);
+      if (existing) {
+        existing.salt = 'reg-' + emailKey(email);
+        existing.hash = hex;
+      } else {
+        state.demoUsers.push({ email: email, salt: 'reg-' + emailKey(email), hash: hex });
+      }
+      saveDemoUsers();
+    });
   }
   function onSubmit(ev) {
     var form = ev.target;
@@ -335,41 +408,91 @@
     var emailEl = document.getElementById('login-email');
     var email = emailEl ? emailEl.value.trim() : state.login.email;
     state.login.email = email;
-    if (state.login.step === 'email') {
+    state.login.error = '';
+    state.login.notice = '';
+    if (!email) { state.login.error = 'Enter your email.'; render(); return; }
+    var password = (document.getElementById('login-password') || {}).value || '';
+    var password2 = (document.getElementById('login-password2') || {}).value || '';
+    var view = state.login.view || 'signin';
+
+    if (view === 'create') {
+      if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
+      if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
       lookupEmail(email).then(function (res) {
         if (!res.ok) { state.login.error = res.error; render(); return; }
         if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
-        state.login.name = res.name;
-        state.login.step = res.hasPassword ? 'password' : 'register';
-        state.login.error = '';
-        render();
-        var focus = document.getElementById('login-password');
-        if (focus) focus.focus();
+        if (res.hasPassword) { state.login.error = 'That email already has a password. Sign in, or use Forgot password.'; render(); return; }
+        if (state.demo) {
+          saveDemoPassword(email, password).then(function () {
+            var person = personByEmail(email);
+            applyUser(person, 'demo:' + person.email);
+            render();
+          });
+          return;
+        }
+        postJson('register', { email: email, password: password }).then(finishLogin);
       });
       return;
     }
-    var password = (document.getElementById('login-password') || {}).value || '';
-    var password2 = (document.getElementById('login-password2') || {}).value || '';
-    if (state.login.step === 'register') {
+
+    if (view === 'forgot') {
+      if (!state.login.resetReady) {
+        lookupEmail(email).then(function (res) {
+          if (!res.ok) { state.login.error = res.error; render(); return; }
+          if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+          if (!res.hasPassword) {
+            state.login.view = 'create';
+            state.login.notice = 'This email does not have a password yet. Create an account to get started.';
+            render();
+            return;
+          }
+          if (state.demo) {
+            state.login.resetReady = true;
+            state.login.demoCode = '246800';
+            state.login.notice = 'Demo reset code: 246800';
+            render();
+            return;
+          }
+          postJson('forgotPassword', { email: email }).then(function (forgot) {
+            if (!forgot || !forgot.ok) {
+              var msg = (forgot && forgot.error) || 'The reset email could not be sent.';
+              if (/unknown action/i.test(msg)) {
+                msg = 'Ask an owner to reset your password from Employee Portal Admin. After that, use Create an account.';
+              }
+              state.login.error = msg;
+              render();
+              return;
+            }
+            state.login.resetReady = true;
+            state.login.notice = forgot.message || 'Check your email for a 6-digit reset code.';
+            render();
+          });
+        });
+        return;
+      }
+      var code = ((document.getElementById('login-code') || {}).value || '').trim();
+      if (!/^\d{6}$/.test(code)) { state.login.error = 'Enter the 6-digit reset code.'; render(); return; }
       if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
       if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
       if (state.demo) {
-        sha256Hex(passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
-          state.demoUsers.push({ email: email, salt: 'reg-' + emailKey(email), hash: hex });
-          saveDemoUsers();
+        if (code !== state.login.demoCode) { state.login.error = 'That reset code does not match. Try again.'; render(); return; }
+        saveDemoPassword(email, password).then(function () {
           var person = personByEmail(email);
           applyUser(person, 'demo:' + person.email);
           render();
         });
         return;
       }
-      postJson('register', { email: email, password: password }).then(finishLogin);
+      postJson('resetPasswordWithCode', { email: email, code: code, password: password }).then(finishLogin);
       return;
     }
+
+    if (!password) { state.login.error = 'Enter your password.'; render(); return; }
     if (state.demo) {
       var user = userByEmail(email);
       var who = personByEmail(email);
-      if (!user || !who) { state.login.error = 'Create a password the first time you sign in.'; render(); return; }
+      if (!who) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+      if (!user) { state.login.error = 'This email does not have a password yet. Use Create an account.'; render(); return; }
       sha256Hex(passwordMaterial(user.salt, password)).then(function (hex) {
         if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
         applyUser(who, 'demo:' + who.email);
@@ -380,16 +503,39 @@
     postJson('login', { email: email, password: password }).then(finishLogin);
   }
   function onClick(ev) {
+    var link = ev.target.closest('a');
+    if (link && (link.id === 'goto-create' || link.id === 'goto-forgot' || link.id === 'goto-signin')) {
+      ev.preventDefault();
+      var emailEl = document.getElementById('login-email');
+      if (emailEl) state.login.email = emailEl.value.trim();
+      if (link.id === 'goto-create') state.login = emptyLogin('create');
+      else if (link.id === 'goto-forgot') state.login = emptyLogin('forgot');
+      else state.login = emptyLogin('signin');
+      render();
+      return;
+    }
     var t = ev.target.closest('button');
     if (!t) return;
+    if (t.id === 'toggle-password') {
+      var emailField = document.getElementById('login-email');
+      if (emailField) state.login.email = emailField.value.trim();
+      state.login.showPassword = !state.login.showPassword;
+      var pass = document.getElementById('login-password');
+      var pass2 = document.getElementById('login-password2');
+      var shown = state.login.showPassword;
+      if (pass) pass.type = shown ? 'text' : 'password';
+      if (pass2) pass2.type = shown ? 'text' : 'password';
+      t.textContent = shown ? 'Hide' : 'Show';
+      return;
+    }
     if (t.id === 'logout') {
       clearSession();
-      state.login = { email: '', step: 'email', error: '', name: '' };
+      state.login = emptyLogin('signin');
+      state.login.email = '';
       state.q = '';
       render();
       return;
     }
-    if (t.id === 'login-back') { state.login.step = 'email'; state.login.error = ''; render(); return; }
     var demoRole = t.getAttribute('data-demo');
     if (demoRole) {
       var email = demoRole === 'admin' ? 'varun.shah@gmail.com' : demoRole === 'manager' ? 'danellj22@gmail.com' : demoRole === 'support' ? 'rich.x0423@gmail.com' : 'miraclemcrae001@gmail.com';
@@ -410,33 +556,6 @@
     }
   }
 
-  function onPin(ev) {
-    var form = ev.target.closest('form');
-    if (!form || form.id !== 'pin-form') return;
-    ev.preventDefault();
-    var email = (document.getElementById('pin-email') || {}).value || '';
-    var pin = (document.getElementById('login-pin') || {}).value || '';
-    var lockKey = 'varsa.portal.pinlock.' + emailKey(email);
-    var lock = {};
-    try { lock = JSON.parse(localStorage.getItem(lockKey) || '{}'); } catch (e) { lock = {}; }
-    if (lock.until && Date.now() < lock.until) { state.login.error = 'Too many PIN attempts. Try again in a few minutes.'; render(); return; }
-    if (state.demo) {
-      var who = personByEmail(email);
-      if (!who || catalog.isLeader(who.role || portalRole(who)) || pin !== '2468') {
-        lock.failed = (lock.failed || 0) + 1;
-        if (lock.failed >= 5) lock.until = Date.now() + 15 * 60 * 1000;
-        try { localStorage.setItem(lockKey, JSON.stringify(lock)); } catch (e2) {}
-        state.login.error = 'That PIN does not match. Try again.';
-        render();
-        return;
-      }
-      try { localStorage.removeItem(lockKey); } catch (e3) {}
-      applyUser(who, 'demo:' + who.email);
-      render();
-      return;
-    }
-    postJson('loginPin', { email: email, pin: pin }).then(finishLogin);
-  }
   function touchIdle() {
     try { localStorage.setItem('varsa.portal.idle', String(Date.now())); } catch (e) {}
   }
@@ -449,7 +568,6 @@
 
   document.getElementById('app').addEventListener('click', onClick);
   document.getElementById('app').addEventListener('submit', onSubmit);
-  document.getElementById('app').addEventListener('submit', onPin);
   document.getElementById('app').addEventListener('input', onInput);
   document.addEventListener('click', touchIdle);
   document.addEventListener('keydown', touchIdle);

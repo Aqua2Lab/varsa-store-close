@@ -1,5 +1,5 @@
 /* Varsa Group employee portal.
-   Cashiers pick shifts. Admins approve or decline in one tap.
+   Cashiers review hours and their assigned schedule. Admins approve or decline remaining picks in one tap.
    An approval is written to Schedule_Shifts immediately.
    Pure rules are on VARSA_PORTAL so node tests and PortalApi.gs stay aligned.
    Overnight shifts are dated by the clock-in day. */
@@ -664,7 +664,7 @@
       { empId: 'EMP-1002', name: 'Felicity Moore', email: 'lissimone700@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1003', name: 'Porshia Robinson', email: 'porshia_robinson10@yahoo.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1004', name: 'Sabrina Williams', email: 'sabrinawilliams849@gmail.com', title: 'Cashier', department: 'Customer Service' },
-      { empId: 'EMP-1005', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier', department: 'Customer Service' },
+      { empId: 'EMP-1005', name: 'Miracle McRae', email: 'miraclemcrae001@gmail.com', title: 'Cashier', department: 'Customer Service', store: 'Thomasville Chevron' },
       { empId: 'EMP-1006', name: 'Allison Watkins', email: 'allisonwatkins2394@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1007', name: 'Natilie Chapman', email: 'mrscrowellnatalie@gmail.com', title: 'Cashier', department: 'Customer Service' },
       { empId: 'EMP-1008', name: 'Nicole McCall', email: 'mccalln8@gmail.com', title: 'Cashier', department: 'Customer Service' },
@@ -782,9 +782,9 @@
   var SESSION_KEY = 'varsa.portal.session.v1';
   var FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   var state = {
-    demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'pick',
-    weekStart: FIRST_WEEK, hoursWeek: '', storeFilter: 'all',
-    login: { email: '', step: 'email', error: '', name: '' },
+    demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'hours',
+    weekStart: FIRST_WEEK, hoursWeek: '',
+    login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
     flash: null, resetOpen: false, dialog: '', overviewOpen: true
   };
 
@@ -973,6 +973,13 @@
       var who = personByEmail(db, payload.email);
       return { ok: true, email: payload.email, name: who ? who.name : payload.email };
     }
+    if (action === 'forgotPassword') {
+      var resetPerson = personByEmail(db, payload.email);
+      if (!resetPerson) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+      if (!userByEmail(db, payload.email)) return { ok: false, error: 'This email does not have a password yet. Use Create an account.', needsPassword: true };
+      state.login.demoCode = '246800';
+      return { ok: true, sent: true, message: 'Demo reset code: 246800' };
+    }
     return { ok: false, error: 'Unknown action.' };
   }
   function absorb(res) {
@@ -1002,10 +1009,10 @@
     if (role === 'admin') return 'approve';
     if (role === 'manager') return 'team';
     if (role === 'support') return 'hours';
-    return 'pick';
+    return 'hours';
   }
   function signIn(person) {
-    state.user = { email: person.email, name: person.name, empId: person.empId, role: person.role, title: person.title };
+    state.user = { email: person.email, name: person.name, empId: person.empId, role: person.role, title: person.title, store: person.store || '' };
     state.token = state.demo ? 'demo:' + person.email : state.token;
     state.login.error = '';
     state.view = defaultView(person.role);
@@ -1025,9 +1032,8 @@
   function viewsFor(role) {
     if (role === 'cashier') {
       return [
-        { id: 'pick', label: 'Pick Shifts' },
-        { id: 'schedule', label: 'My Schedule' },
-        { id: 'hours', label: 'My Hours' }
+        { id: 'hours', label: 'My Hours' },
+        { id: 'schedule', label: 'My Schedule' }
       ];
     }
     if (role === 'support') {
@@ -1139,24 +1145,40 @@
     return '<div class="week-nav"><button type="button" class="btn secondary" id="week-prev">Previous</button><strong id="week-label">' + h(label) + '</strong><button type="button" class="btn secondary" id="week-next">Next</button></div>';
   }
   function renderLogin() {
-    var step = state.login.step;
-    var fields = '<label for="login-email">Work email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '" placeholder="name@email.com"' + (step === 'email' ? '' : ' readonly') + '>';
-    if (step === 'password') {
-      fields += '<p>Welcome back, ' + h(state.login.name) + '.</p><label for="login-password">Password</label><input id="login-password" type="password" autocomplete="current-password">';
+    var view = state.login.view || 'signin';
+    var type = state.login.showPassword ? 'text' : 'password';
+    var title = 'Sign in';
+    var lead = 'Chevron and Outrun. Sign in with your email and password.';
+    var fields = '<label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '">';
+    var button = '<button class="btn big" id="login-submit" type="submit">Sign in</button>';
+    var links = '<p class="muted" style="display:flex;justify-content:space-between;gap:12px;margin-top:14px"><a href="#create" id="goto-create">Create an account</a><a href="#forgot" id="goto-forgot">Forgot password?</a></p>';
+    if (view === 'create') {
+      title = 'Create an account';
+      lead = 'Use the email on the Varsa Group roster, then choose a password.';
+      fields += '<label for="login-password">Password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
+        '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + type + '" autocomplete="new-password">';
+      button = '<button class="btn big" id="login-submit" type="submit">Create account</button>';
+      links = '<p class="muted" style="margin-top:14px"><a href="#signin" id="goto-signin">Back to sign in</a></p>';
+    } else if (view === 'forgot') {
+      title = 'Forgot password?';
+      lead = state.login.resetReady ? 'Enter the 6-digit code from your email, then choose a new password.' : 'Enter your roster email to get a reset code.';
+      if (state.login.resetReady) {
+        fields += '<label for="login-code">Reset code</label><input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code">' +
+          '<label for="login-password">New password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
+          '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + type + '" autocomplete="new-password">';
+        button = '<button class="btn big" id="login-submit" type="submit">Save new password</button>';
+      } else {
+        button = '<button class="btn big" id="login-submit" type="submit">Send reset code</button>';
+      }
+      links = '<p class="muted" style="display:flex;justify-content:space-between;gap:12px;margin-top:14px"><a href="#signin" id="goto-signin">Back to sign in</a><a href="#create" id="goto-create">Create an account</a></p>';
+    } else {
+      fields += '<label for="login-password">Password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="current-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>';
     }
-    if (step === 'register') {
-      fields += '<p>First time for ' + h(state.login.name) + '. Create a password you will remember.</p>' +
-        '<label for="login-password">New password</label><input id="login-password" type="password" autocomplete="new-password">' +
-        '<label for="login-password2">Confirm password</label><input id="login-password2" type="password" autocomplete="new-password">';
-    }
-    var button = step === 'email'
-      ? '<button class="btn big" id="login-continue" type="submit">Continue</button>'
-      : '<button class="btn big" id="login-submit" type="submit">' + (step === 'register' ? 'Create password and sign in' : 'Sign in') + '</button>';
-    if (step !== 'email') button += '<button class="btn secondary big" id="login-back" type="button">Use a different email</button>';
     var err = state.login.error ? '<div class="flash warn" role="alert">' + h(state.login.error) + '</div>' : '';
+    var notice = !state.login.error && state.login.notice ? '<div class="flash ok" role="status">' + h(state.login.notice) + '</div>' : '';
     document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line">Employee Portal</p></div></header><div class="wrap">' +
-      demoBar() + '<form class="card" id="login-form"><h1>Sign in</h1><p class="muted">Use your work email. Cashiers, Store Support & Stocking staff, managers, and owners all sign in here. The same sign-in opens the Varsa Group home page.</p>' + fields + err + button + '</form>' +
-      '<p class="foot">Varsa Group · Thomasville Chevron · Thomasville Outrun</p></div>';
+      demoBar() + '<form class="card" id="login-form"><h1>' + title + '</h1><p class="muted">' + lead + '</p>' + err + notice + fields + button + links + '</form>' +
+      '<p class="foot">Varsa Group · Chevron and Outrun · Thomasville, Alabama</p></div>';
   }
   function renderHours() {
     var week = state.hoursWeek || P.mondayOf(String(state.now).slice(0, 10));
@@ -1176,76 +1198,6 @@
     shell('<div class="banner" id="hours-banner">' + h(P.HOURS_BANNER) + '</div>' +
       '<section class="card"><div class="week-nav"><button type="button" class="btn secondary" id="hours-prev">Previous</button><h2 id="hours-label">' + h(shortDate(week) + ' – ' + shortDate(P.addDays(week, 6))) + '</h2><button type="button" class="btn secondary" id="hours-next">Next</button></div>' +
       '<p class="muted">Monday through Sunday. An overnight shift stays on the day you clocked in.</p><p class="total" id="week-total">' + fmtH(total) + ' h</p><p class="muted">Total this week</p>' + days + '</section>');
-  }
-  function selectedHours(week) {
-    var end = P.addDays(week.weekStart, 6);
-    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email).filter(function (s) {
-      return s.date >= week.weekStart && s.date <= end;
-    });
-    return P.sumWeekHours(held, week.weekStart);
-  }
-  function picksOpen(week) { return !!(week && week.status === 'open' && P.bookingAllows(week, state.now)); }
-  function closedReason(week) {
-    if (!week || week.status !== 'open') return 'Picks are closed this week.';
-    var openDay = String(week.bookingOpen || '').slice(0, 10);
-    var closeDay = String(week.bookingClose || '').slice(0, 10);
-    if (openDay && closeDay) return 'Picks open ' + shortDate(openDay) + ' through ' + shortDate(closeDay) + '.';
-    return 'Picks are closed this week.';
-  }
-  function renderPick() {
-    var week = ensureWeek(state.weekStart);
-    var hours = selectedHours(week);
-    var pct = Math.min(100, (hours / P.MAX_WEEK_HOURS) * 100);
-    var open = picksOpen(week);
-    var held = P.heldShifts(state.db.requests, allSlots(), state.user.email);
-    var days = P.rangeDays(week.weekStart, P.addDays(week.weekStart, 6)).map(function (date) {
-      var cards = (week.slots || []).filter(function (s) {
-        if (s.date !== date) return false;
-        if (state.storeFilter === 'all') return true;
-        return storeShort(s.store) === state.storeFilter;
-      }).map(function (slot) {
-        var issues = P.validateAssignment(slot, held, state.user);
-        var primary = P.activePrimary(state.db.requests, slot.id);
-        var mine = ownActive(state.db.requests, state.user.email, slot.id);
-        var backups = P.activeBackups(state.db.requests, slot.id);
-        var badge = 'Open', badgeCls = 'blue';
-        if (mine && mine.kind === 'primary' && mine.status === 'approved') { badge = 'Approved ✓'; badgeCls = 'ok'; }
-        else if (mine && mine.kind === 'primary') { badge = 'You Picked (Pending)'; badgeCls = 'amber'; }
-        else if (mine && mine.kind === 'backup') { badge = 'Backup #' + mine.position; badgeCls = 'amber'; }
-        else if (primary) { badge = 'Taken by ' + primary.name; badgeCls = primary.status === 'approved' ? 'ok' : 'amber'; }
-        var label = 'Pick Shift', attr = '', disabled = false, reason = '', codes = '';
-        if (mine) {
-          label = 'Cancel Pick';
-          if (open) attr = ' data-cancel="' + h(slot.id) + '"';
-          else { disabled = true; reason = closedReason(week); }
-        } else if (!open) {
-          label = primary ? 'Join Backup' : 'Pick Shift';
-          disabled = true;
-          reason = closedReason(week);
-        } else if (!issues.ok) {
-          label = primary ? 'Join Backup' : 'Pick Shift';
-          disabled = true;
-          reason = issues.violations.map(function (v) { return P.friendlyReason(v.code, slot, held); }).join(' · ');
-          codes = issues.violations.map(function (v) { return v.code; }).join(' ');
-        } else if (!primary) {
-          attr = ' data-pick="' + h(slot.id) + '"';
-        } else {
-          label = 'Join Backup';
-          attr = ' data-join-waitlist="' + h(slot.id) + '"';
-        }
-        var guard = reason ? '<p class="guard"' + (codes ? ' data-guard-codes="' + h(codes) + '"' : '') + '>' + h(reason) + '</p>' : '';
-        var wait = backups.length ? '<p class="backup-line">Backup #' + backups[0].position + ' ' + h(backups[0].name) + (backups.length > 1 ? ' · +' + (backups.length - 1) + ' more' : '') + '</p>' : '';
-        return '<article class="slot" data-slot-id="' + h(slot.id) + '" data-date="' + h(slot.date) + '" data-slot-name="' + h(slot.name) + '" data-store="' + h(slot.store) + '"><div class="slot-top"><p class="shift-line">' + h(shiftLine(slot)) + '</p><span class="pill ' + badgeCls + '">' + h(badge) + '</span></div>' + wait + guard + '<button type="button" class="btn big"' + (disabled ? ' disabled' : '') + attr + '>' + h(label) + '</button></article>';
-      }).join('');
-      if (!cards) return '';
-      return '<section class="day"><h3>' + h(dayTitle(date)) + '</h3>' + cards + '</section>';
-    }).join('');
-    var filters = [['all', 'All Stores'], ['Chevron', 'Chevron'], ['OutRun', 'OutRun']].map(function (o) {
-      return '<button type="button" data-store-filter="' + o[0] + '" aria-pressed="' + (state.storeFilter === o[0] ? 'true' : 'false') + '">' + o[1] + '</button>';
-    }).join('');
-    shell(weekNav() + '<div class="nav filters" aria-label="Store">' + filters + '</div>' +
-      '<div class="hours-bar" id="hours-bar" data-hours="' + fmtH(hours) + '" data-max="40"><strong>Selected: ' + shortHours(hours) + 'h / 40h max</strong><div class="track" aria-hidden="true"><div class="fill' + (hours > 40 ? ' over' : '') + '" style="width:' + pct + '%"></div></div></div>' +
-      '<div id="pick-list">' + (days || '<p class="card">No shifts for that store this week.</p>') + '</div>');
   }
   function renderSchedule() {
     var today = String(state.now || '').slice(0, 10);
@@ -1394,8 +1346,7 @@
     if (!state.user) { renderLogin(); return; }
     if (state.view === 'admin') state.view = 'approve';
     if (!allowedView(state.view)) state.view = defaultView(state.user.role);
-    if (state.view === 'pick') renderPick();
-    else if (state.view === 'schedule') renderSchedule();
+    if (state.view === 'schedule') renderSchedule();
     else if (state.view === 'team') renderTeam();
     else if (state.view === 'review') renderReview();
     else if (state.view === 'approve') renderApprove();
@@ -1411,7 +1362,13 @@
     var t = ev.target.closest('button');
     if (!t) return;
     if (t.id === 'logout') { state.user = null; state.token = ''; state.dialog = ''; saveSession(); render(); return; }
-    if (t.id === 'login-back') { state.login.step = 'email'; state.login.error = ''; render(); return; }
+    if (t.id === 'toggle-password') {
+      var emailField = document.getElementById('login-email');
+      if (emailField) state.login.email = emailField.value.trim();
+      state.login.showPassword = !state.login.showPassword;
+      render();
+      return;
+    }
     if (t.id === 'cancel-dialog') { state.dialog = ''; render(); return; }
     var roleBtn = t.getAttribute('data-demo-role');
     if (roleBtn) {
@@ -1423,8 +1380,6 @@
     if (!state.user) return;
     var view = t.getAttribute('data-view');
     if (view) { goto(view); return; }
-    var storeFilter = t.getAttribute('data-store-filter');
-    if (storeFilter) { state.storeFilter = storeFilter; render(); return; }
     if (t.id === 'week-prev' || t.id === 'week-next') {
       state.weekStart = P.addDays(state.weekStart, t.id === 'week-next' ? 7 : -7);
       state.flash = null;
@@ -1443,26 +1398,6 @@
         return;
       }
       render();
-      return;
-    }
-    if (t.getAttribute('data-pick')) {
-      var pickId = t.getAttribute('data-pick');
-      call('submit', { weekStart: state.weekStart, picks: [{ slotId: pickId, mode: 'primary' }] }).then(function (res) {
-        done(res, 'Picked. Waiting for approval.');
-      });
-      return;
-    }
-    if (t.getAttribute('data-join-waitlist')) {
-      var joinId = t.getAttribute('data-join-waitlist');
-      call('submit', { weekStart: state.weekStart, picks: [{ slotId: joinId, mode: 'backup' }] }).then(function (res) {
-        done(res, 'You joined the backup list.');
-      });
-      return;
-    }
-    if (t.getAttribute('data-cancel')) {
-      call('cancel', { weekStart: state.weekStart, slotId: t.getAttribute('data-cancel') }).then(function (res) {
-        done(res, res && res.removedLive ? 'Pick canceled and removed from the live schedule.' : 'Pick canceled.');
-      });
       return;
     }
     if (t.id === 'export-csv') {
@@ -1569,6 +1504,23 @@
       if (person) signIn(person);
     }
   }
+  function emptyLogin(view) {
+    return { view: view || 'signin', email: state.login.email || '', error: '', notice: '', showPassword: false, resetReady: false };
+  }
+  function saveDemoPassword(email, password) {
+    return sha256Hex(P.passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
+      var existing = userByEmail(state.db, email);
+      if (existing) {
+        existing.salt = 'reg-' + emailKey(email);
+        existing.hash = hex;
+        existing.failed = 0;
+        existing.lockedUntil = '';
+      } else {
+        state.db.users.push({ email: email, salt: 'reg-' + emailKey(email), hash: hex, failed: 0, lockedUntil: '' });
+      }
+      saveDemo();
+    });
+  }
   function onSubmit(ev) {
     var form = ev.target;
     if (!form || form.id !== 'login-form') return;
@@ -1576,42 +1528,82 @@
     var emailEl = document.getElementById('login-email');
     var email = emailEl ? emailEl.value.trim() : state.login.email;
     state.login.email = email;
-    if (state.login.step === 'email') {
+    state.login.error = '';
+    state.login.notice = '';
+    if (!email) { state.login.error = 'Enter your email.'; render(); return; }
+    var password = (document.getElementById('login-password') || {}).value || '';
+    var password2 = (document.getElementById('login-password2') || {}).value || '';
+    var view = state.login.view || 'signin';
+    if (view === 'create') {
+      if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
+      if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
       call('lookup', { email: email }).then(function (res) {
         if (!res.ok) { state.login.error = res.error; render(); return; }
         if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
-        state.login.name = res.name;
-        state.login.step = res.hasPassword ? 'password' : 'register';
-        state.login.error = '';
-        render();
+        if (res.hasPassword) { state.login.error = 'That email already has a password. Sign in, or use Forgot password.'; render(); return; }
+        if (state.demo) {
+          saveDemoPassword(email, password).then(function () { signIn(personByEmail(state.db, email)); });
+          return;
+        }
+        postJson('register', { email: email, password: password }).then(function (reg) {
+          if (!reg.ok) { state.login.error = reg.error; render(); return; }
+          applyBundle(reg);
+          state.view = defaultView(state.user.role);
+          render();
+        });
       });
       return;
     }
-    var password = (document.getElementById('login-password') || {}).value || '';
-    var password2 = (document.getElementById('login-password2') || {}).value || '';
-    if (state.login.step === 'register') {
-      if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
-      if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
-      if (state.demo) {
-        sha256Hex(P.passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
-          state.db.users.push({ email: email, salt: 'reg-' + emailKey(email), hash: hex, failed: 0, lockedUntil: '' });
-          saveDemo();
-          signIn(personByEmail(state.db, email));
+    if (view === 'forgot') {
+      if (!state.login.resetReady) {
+        call('lookup', { email: email }).then(function (res) {
+          if (!res.ok) { state.login.error = res.error; render(); return; }
+          if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+          if (!res.hasPassword) {
+            state.login.view = 'create';
+            state.login.notice = 'This email does not have a password yet. Create an account to get started.';
+            render();
+            return;
+          }
+          var send = state.demo ? call('forgotPassword', { email: email }) : postJson('forgotPassword', { email: email });
+          send.then(function (forgot) {
+            if (!forgot || !forgot.ok) {
+              var msg = (forgot && forgot.error) || 'The reset email could not be sent.';
+              if (/unknown action/i.test(msg)) msg = 'Ask an owner to reset your password from Employee Portal Admin. After that, use Create an account.';
+              state.login.error = msg;
+              render();
+              return;
+            }
+            state.login.resetReady = true;
+            state.login.notice = forgot.message || 'Check your email for a 6-digit reset code.';
+            render();
+          });
         });
         return;
       }
-      postJson('register', { email: email, password: password }).then(function (res) {
-        if (!res.ok) { state.login.error = res.error; render(); return; }
-        applyBundle(res);
+      var code = ((document.getElementById('login-code') || {}).value || '').trim();
+      if (!/^\d{6}$/.test(code)) { state.login.error = 'Enter the 6-digit reset code.'; render(); return; }
+      if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
+      if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
+      if (state.demo) {
+        if (code !== (state.login.demoCode || '246800')) { state.login.error = 'That reset code does not match. Try again.'; render(); return; }
+        saveDemoPassword(email, password).then(function () { signIn(personByEmail(state.db, email)); });
+        return;
+      }
+      postJson('resetPasswordWithCode', { email: email, code: code, password: password }).then(function (reset) {
+        if (!reset.ok) { state.login.error = reset.error; render(); return; }
+        applyBundle(reset);
         state.view = defaultView(state.user.role);
         render();
       });
       return;
     }
+    if (!password) { state.login.error = 'Enter your password.'; render(); return; }
     if (state.demo) {
       var user = userByEmail(state.db, email);
       var who = personByEmail(state.db, email);
-      if (!user || !who) { state.login.error = 'Create a password the first time you sign in.'; render(); return; }
+      if (!who) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+      if (!user) { state.login.error = 'This email does not have a password yet. Use Create an account.'; render(); return; }
       sha256Hex(P.passwordMaterial(user.salt, password)).then(function (hex) {
         if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
         signIn(who);
@@ -1619,13 +1611,29 @@
       return;
     }
     postJson('login', { email: email, password: password }).then(function (res) {
-      if (!res.ok) { state.login.error = res.error; render(); return; }
+      if (!res.ok) {
+        state.login.error = res.needsPassword ? 'This email does not have a password yet. Use Create an account.' : (res.error || 'Sign in failed. Try again.');
+        render();
+        return;
+      }
       applyBundle(res);
       state.view = defaultView(state.user.role);
       render();
     });
   }
+  function onAuthLink(ev) {
+    var link = ev.target.closest('a');
+    if (!link || (link.id !== 'goto-create' && link.id !== 'goto-forgot' && link.id !== 'goto-signin')) return;
+    ev.preventDefault();
+    var emailEl = document.getElementById('login-email');
+    if (emailEl) state.login.email = emailEl.value.trim();
+    if (link.id === 'goto-create') state.login = emptyLogin('create');
+    else if (link.id === 'goto-forgot') state.login = emptyLogin('forgot');
+    else state.login = emptyLogin('signin');
+    render();
+  }
   document.getElementById('app').addEventListener('click', onClick);
+  document.getElementById('app').addEventListener('click', onAuthLink);
   document.getElementById('app').addEventListener('change', onChange);
   document.getElementById('app').addEventListener('submit', onSubmit);
   state.demo = qs('demo') === '1';

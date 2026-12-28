@@ -18,10 +18,10 @@
 <label>Cash counted in the bundle <small>(everything except the $300)</small></label><input type="number" name="cash_counted" step="0.01" min="0" inputmode="decimal" required placeholder="0.00">
 <label>Cash expected on the till report <small>(optional)</small></label><input type="number" name="expected_cash" step="0.01" min="0" inputmode="decimal" placeholder="0.00">
 <input type="hidden" name="difference"><input type="hidden" name="mismatch">
-<div class="note warn hidden" id="float">⚠️ The till must start and end with exactly <b>$300</b>. Explain below and tell the ESM.</div>
+<div class="note warn hidden" id="float">⚠️ The till must start and end with exactly <b>$300</b>. Explain below and call management.</div>
 <div class="note ok hidden" id="match"></div>
 <div class="note bad hidden" id="mis"></div>
-<div class="follow" data-if="mismatch=Yes"><label>Why doesn't it match?</label><textarea name="mismatch_reason" required placeholder="e.g. gave wrong change, paid out a lottery ticket, not sure"></textarea></div>
+<div class="follow" data-if="mismatch=Yes"><label>Why doesn't it match?</label><textarea name="mismatch_reason" required placeholder="e.g. gave wrong change, not sure"></textarea></div>
 </section>
 <section class="card"><h2><span class="dot"></span>Bundle</h2>
 <div class="q">Rubber band + slip with the amount in the bundle?</div><div class="chips" data-name="slip_in_bundle" data-req data-options="Yes|No"></div>
@@ -36,10 +36,10 @@
 <div class="q">Earlier bundles checked against their slips?</div><div class="chips" data-name="bundles_verified" data-req data-options="Yes|No|No earlier bundles"></div>
 <div class="q">Bundle + safe drop slip in the night drop safe?</div><div class="chips" data-name="night_drop" data-req data-options="Yes|No"></div>
 <div class="q">Reports stapled and left on the table?</div><div class="chips" data-name="reports_left" data-req data-options="Yes|No"></div>
-<div class="note warn" data-if="bundles_verified=No">Tell the ESM which bundle didn't match its slip.</div>
+<div class="note warn" data-if="bundles_verified=No">Call management and say which bundle didn't match its slip.</div>
 <div class="note bad" data-if="night_drop=No">Cash must go in the night drop safe before you leave.</div>
 </div></section>
-<section class="card"><label style="margin-top:0">Notes <small>(optional)</small></label><textarea name="notes" placeholder="Anything the ESM should know"></textarea></section>
+<section class="card"><label style="margin-top:0">Notes <small>(optional)</small></label><textarea name="notes" placeholder="Anything Management should know"></textarea></section>
 <button class="btn" type="submit">Submit Till Close</button></form>
 <p class="foot">Varsa GROUP LLC · answers go to the Varsa Cashier Tracker sheet</p></div>
 <div class="toast" id="toast"></div>

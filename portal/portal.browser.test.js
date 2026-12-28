@@ -73,15 +73,14 @@ async function main() {
   await page.reload();
   await page.waitForSelector('#login-email');
   await page.fill('#login-email', 'miraclemcrae001@gmail.com');
-  await page.click('#login-continue');
-  await page.waitForSelector('#login-password');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
   await page.waitForSelector('.user-name');
   assert.ok((await page.locator('.user-name').innerText()).indexOf('Miracle McRae') >= 0);
-  assert.deepStrictEqual(await page.locator('nav.nav button').allInnerTexts(), ['Pick Shifts', 'My Schedule', 'My Hours']);
-  assert.strictEqual(await page.locator('[data-view="pick"]').getAttribute('aria-pressed'), 'true');
-  await page.click('[data-view="hours"]');
+  assert.deepStrictEqual(await page.locator('nav.nav button').allInnerTexts(), ['My Hours', 'My Schedule']);
+  assert.strictEqual(await page.locator('[data-view="hours"]').getAttribute('aria-pressed'), 'true');
+  assert.strictEqual(await page.locator('[data-view="pick"]').count(), 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Pick Shift') === -1);
   await page.waitForSelector('#hours-banner');
   var banner = await page.locator('#hours-banner').innerText();
   assert.strictEqual(banner, 'Review your hours every Monday by 8:00 AM (payroll cutoff — no amendments after).');
@@ -123,45 +122,13 @@ async function main() {
   await page.waitForSelector('.user-name');
   assert.ok((await page.locator('.user-name').innerText()).indexOf('Allison Watkins') >= 0);
   assert.strictEqual(await page.locator('[data-view="approve"]').count(), 0);
-  await page.click('[data-view="pick"]');
-  await page.waitForSelector('#hours-bar');
-  assert.strictEqual(await page.locator('#hours-bar').getAttribute('data-hours'), '16.0');
-  assert.ok((await page.locator('#hours-bar').innerText()).indexOf('Selected: 16h / 40h max') >= 0);
-
-  var managerOnly = page.locator('[data-date="2026-12-07"][data-slot-name="5 PM-7 PM"]');
-  var mgrGuard = await managerOnly.locator('.guard').innerText();
-  assert.ok(mgrGuard.indexOf("Cashiers can't pick this shift") >= 0, mgrGuard);
-  assert.ok((await managerOnly.locator('.guard').getAttribute('data-guard-codes')).indexOf('manager_only') >= 0);
-  assert.strictEqual(await managerOnly.locator('button:disabled').count(), 1);
-
-  var early = page.locator('[data-date="2026-12-09"][data-slot-name="6 AM-2 PM"][data-store="Thomasville Chevron"]');
-  var restGuard = await early.locator('.guard').innerText();
-  assert.ok(restGuard.indexOf('Need 8 hours of rest between shifts') >= 0, restGuard);
-  assert.ok((await early.locator('.guard').getAttribute('data-guard-codes')).indexOf('rest_gap') >= 0);
-  var guardColor = await page.locator('.guard').first().evaluate(function (el) {
-    var s = getComputedStyle(el);
-    return s.color + '|' + s.backgroundColor;
-  });
-  assert.ok(guardColor.indexOf('rgb(255, 0, 0)') < 0, guardColor);
-  assert.ok(guardColor.indexOf('rgb(220, 38, 38)') < 0, guardColor);
-
-  await page.locator('[data-date="2026-12-09"][data-slot-name="2 PM-10 PM"] [data-pick]').click();
-  await page.waitForFunction(function () {
-    var bar = document.querySelector('#hours-bar');
-    return bar && bar.getAttribute('data-hours') === '24.0';
-  });
-  assert.ok((await page.locator('#hours-bar').innerText()).indexOf('Selected: 24h / 40h max') >= 0);
-  assert.ok((await page.locator('[data-date="2026-12-09"][data-slot-name="2 PM-10 PM"]').innerText()).indexOf('You Picked (Pending)') >= 0);
-
-  await page.locator('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"] [data-join-waitlist]').click();
-  await page.waitForFunction(function () {
-    var card = document.querySelector('[data-date="2026-12-12"][data-slot-name="12 PM-5 PM"]');
-    return card && card.innerText.indexOf('Backup #1 Latrice Boykin') >= 0 && card.innerText.indexOf('Backup #3') >= 0;
-  });
+  assert.strictEqual(await page.locator('[data-view="pick"]').count(), 0);
+  assert.deepStrictEqual(await page.locator('nav.nav button').allInnerTexts(), ['My Hours', 'My Schedule']);
+  assert.ok((await page.locator('body').innerText()).indexOf('Pick Shift') === -1);
 
   await page.click('[data-demo-role="manager"]');
   await page.click('[data-view="review"]');
-  var proposal = page.locator('[data-request-card][data-slot-name="2 PM-10 PM"]');
+  var proposal = page.locator('[data-request-card][data-slot-name="5 AM-1 PM"]');
   await proposal.locator('[data-propose-email]').selectOption('triceboykin85@gmail.com');
   await proposal.locator('[data-propose-note]').fill('Cover from Latrice');
   await proposal.locator('[data-propose]').click();
@@ -170,7 +137,7 @@ async function main() {
 
   await page.click('[data-demo-role="admin"]');
   await page.waitForSelector('#approvals');
-  var approveCard = page.locator('[data-request-card][data-slot-name="2 PM-10 PM"]');
+  var approveCard = page.locator('[data-request-card][data-slot-name="5 AM-1 PM"]');
   await approveCard.locator('[data-approve]').click();
   await page.waitForSelector('#flash');
   assert.ok((await page.locator('#flash').innerText()).indexOf('live Staff Schedule') >= 0);
@@ -180,7 +147,7 @@ async function main() {
   assert.ok(employees.indexOf('Jonathan Cowan') >= 0, employees);
   var published = await demoDb(page);
   var live = (published.published && published.published['2026-12-07']) || [];
-  assert.ok(live.some(function (s) { return s.employee === 'Latrice Boykin' && s.shift_name === '2 PM-10 PM'; }));
+  assert.ok(live.some(function (s) { return s.employee === 'Latrice Boykin' && s.shift_name === '5 AM-1 PM'; }));
 
   await page.locator('[data-promote]').click();
   await page.waitForSelector('#flash');
@@ -249,13 +216,15 @@ async function main() {
   await phone.goto(url);
   await phone.waitForSelector('[data-demo-role="cashier"]');
   await phone.click('[data-demo-role="cashier"]');
-  await phone.waitForSelector('#hours-bar');
-  assert.strictEqual(await phone.locator('[data-view="pick"]').getAttribute('aria-pressed'), 'true');
+  await phone.waitForSelector('#hours-banner');
+  assert.strictEqual(await phone.locator('[data-view="hours"]').getAttribute('aria-pressed'), 'true');
+  assert.strictEqual(await phone.locator('[data-view="pick"]').count(), 0);
+  assert.ok((await phone.locator('body').innerText()).indexOf('Pick Shift') === -1);
   var width = await phone.evaluate(function () {
     return { scroll: document.documentElement.scrollWidth, inner: window.innerWidth };
   });
   assert.ok(width.scroll <= width.inner + 1, JSON.stringify(width));
-  await phone.screenshot({ path: path.join(shots, 'cashier-pick-shifts-mobile.png') });
+  await phone.screenshot({ path: path.join(shots, 'cashier-hours-mobile.png') });
 
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual(phoneErrors, []);

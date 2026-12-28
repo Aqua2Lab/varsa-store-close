@@ -171,7 +171,14 @@ const SCHEMA = {
       "prev_photo",
       "esm_tasks",
       "tasks_posted",
-      "_mnotes"
+      "_mnotes",
+      "completion_summary",
+      "not_done_items",
+      "cooler_temp",
+      "cooler_times",
+      "down_pumps",
+      "broken_racks",
+      "checklist_details_json"
     ],
     "headers": [
       "Timestamp",
@@ -189,9 +196,16 @@ const SCHEMA = {
       "Previous-Shift Issues Found",
       "Previous-Shift Issue Details",
       "Previous-Shift Photo Posted",
-      "Additional Tasks from ESM",
+      "Additional Tasks from Management",
       "Tasks Posted to Group",
-      "Manager Notes"
+      "Manager Notes",
+      "Completion Summary",
+      "Not Done Items",
+      "Cooler Temp",
+      "Cooler Times",
+      "Down Pumps",
+      "Broken Racks",
+      "Checklist Details JSON"
     ]
   },
   "till_close": {
@@ -419,6 +433,21 @@ function out_(o, cb) {
   return json_(o);
 }
 
+function ensureHeaders_(sh, spec) {
+  const lastCol = Math.max(sh.getLastColumn(), 0);
+  if (spec.tab === 'Shift Checklist' && lastCol >= 16) {
+    const p = String(sh.getRange(1, 16).getValue() || '');
+    if (!p || p === 'Additional Tasks from ESM') {
+      sh.getRange(1, 16).setValue('Additional Tasks from Management').setFontWeight('bold');
+    }
+  }
+  if (lastCol < spec.headers.length) {
+    const start = lastCol + 1;
+    const extra = spec.headers.slice(start - 1);
+    if (extra.length) sh.getRange(1, start, 1, extra.length).setValues([extra]).setFontWeight('bold');
+  }
+}
+
 function getTab_(spec) {
   const ss = SpreadsheetApp.openById(SHEET_ID);
   let sh = ss.getSheetByName(spec.tab);
@@ -426,6 +455,8 @@ function getTab_(spec) {
     sh = ss.insertSheet(spec.tab);
     sh.getRange(1, 1, 1, spec.headers.length).setValues([spec.headers]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else {
+    ensureHeaders_(sh, spec);
   }
   return sh;
 }
