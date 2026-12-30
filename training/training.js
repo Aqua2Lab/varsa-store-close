@@ -55,7 +55,7 @@
     document.getElementById('app').innerHTML =
       header('Training') +
       '<div class="wrap cashier-home"><h1 class="train-title">Training</h1>' +
-      '<p class="train-intro"><a href="' + h(videosHref()) + '">Training Videos</a> — pump receipt paper and slushie mixing.</p>' +
+      '<p class="train-intro"><a href="' + h(videosHref()) + '">Training Videos</a> — pump receipt paper, slushie mixing, coffee canister cleaning, and fountain nozzle cleaning.</p>' +
       '<div class="cards">' + (cards || '<p class="empty">No training modules yet.</p>') + '</div></div>';
   }
   function renderModule(mod) {

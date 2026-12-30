@@ -19,6 +19,22 @@
       file: 'media/training_slushie_mixing.mp4',
       poster: 'media/training_slushie_mixing.jpg',
       note: 'Frazil bag: one bag per mixing jug. Half warm water, add the bag, shake, top up with cold water to the arrow. Slush Puppie 1-gallon base: 1 part base to 5 parts water. Do not pour a whole base jug into one mixing jug.'
+    },
+    {
+      id: 'coffee-canister-cleaning',
+      title: 'Community Coffee Canister: Dismantle & Clean Plastic Pipe',
+      description: 'How to carefully dismantle the delicate clear plastic pipe on the front of the Community Coffee canister, clean it, and snap it back into place.',
+      file: 'media/training_coffee_canister_cleaning.mp4',
+      poster: 'media/training_coffee_canister_cleaning.jpg',
+      note: 'Handle gently — the clear plastic pipe on the front of the Community Coffee canister is delicate. Locate the small black plastic piece at the top of the clear plastic pipe. Press and hold that top black plastic piece downward to release the top of the pipe. With your other hand, pinch the lower part of the plastic pipe and pull it outward to remove the pipe completely. Use the cleaning brush/tool to clean inside the plastic pipe. To put it back, insert the bottom of the pipe into its lower slot first, then angle the top back into the upper housing and push in until the black plastic piece snaps back up and locks.'
+    },
+    {
+      id: 'fountain-nozzle-cleaning',
+      title: 'Fountain Machine: Remove & Reinstall Nozzles for Cleaning',
+      description: 'How to remove the fountain drink machine black outer nozzle and white inner diffuser for cleaning, and put them back so the dispenser runs cleanly.',
+      file: 'media/training_fountain_nozzle_cleaning.mp4',
+      poster: 'media/training_fountain_nozzle_cleaning.jpg',
+      note: 'To remove: twist the black outer nozzle to the left (counter-clockwise) and pull it straight down. Reach up and pull the white inner diffuser straight down out of the spout. Wash and clean both the black nozzle and the white diffuser. To reinstall: hold the clean white diffuser with the narrower end up and the wider, ridged base facing down, then push it straight up into the spout. Push the black outer nozzle straight up over the diffuser and twist to the right (clockwise) until it locks in place.'
     }
   ];
 

@@ -197,12 +197,18 @@ assert.ok(outText.indexOf('Not $300? Report it to the manager before starting yo
 assert.strictEqual(/sunshine/i.test(chevText + outText), false);
 
 var trainingVideos = require('./training-videos/videos.js');
-assert.strictEqual(trainingVideos.VIDEOS.length, 2);
+assert.strictEqual(trainingVideos.VIDEOS.length, 4);
 assert.strictEqual(trainingVideos.VIDEOS[0].title, 'Pump Receipt Paper Reload');
 assert.strictEqual(trainingVideos.VIDEOS[1].title, 'Slushie Mixing');
+assert.strictEqual(trainingVideos.VIDEOS[2].title, 'Community Coffee Canister: Dismantle & Clean Plastic Pipe');
+assert.strictEqual(trainingVideos.VIDEOS[3].title, 'Fountain Machine: Remove & Reinstall Nozzles for Cleaning');
 assert.ok(trainingVideos.VIDEOS[1].note.indexOf('Frazil bag: one bag per mixing jug.') >= 0);
+assert.ok(trainingVideos.VIDEOS[2].note.indexOf('Handle gently') >= 0);
+assert.ok(trainingVideos.VIDEOS[3].note.indexOf('white inner diffuser') >= 0);
 assert.ok(fs.existsSync(path.join(root, 'training-videos', 'media', 'training_pump_receipt_paper.mp4')));
 assert.ok(fs.existsSync(path.join(root, 'training-videos', 'media', 'training_slushie_mixing.mp4')));
+assert.ok(fs.existsSync(path.join(root, 'training-videos', 'media', 'training_coffee_canister_cleaning.mp4')));
+assert.ok(fs.existsSync(path.join(root, 'training-videos', 'media', 'training_fountain_nozzle_cleaning.mp4')));
 assert.strictEqual(trainingVideos.playerKind({ url: 'https://drive.google.com/file/d/abc123/view' }), 'drive');
 assert.strictEqual(trainingVideos.playerSrc({ url: 'https://drive.google.com/file/d/abc123/view' }), 'https://drive.google.com/file/d/abc123/preview');
 
