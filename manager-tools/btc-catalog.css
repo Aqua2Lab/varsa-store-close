@@ -26,12 +26,13 @@ button, input, select { font: inherit; }
 .toolbar-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .toolbar h1 { margin: 0; font-size: 1.15rem; font-weight: 800; }
 .toolbar .meta { opacity: .92; font-size: .82rem; }
-.toolbar a.back, .btn {
+.toolbar a.back, .toolbar a.home, .btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: auto; margin: 0; border: 0; border-radius: 999px; cursor: pointer;
   text-decoration: none; background: #ffffff24; color: #fff;
   padding: 8px 12px; font-weight: 700; font-size: .85rem;
 }
+.toolbar a.home { background: #fff; color: var(--navy); }
 .btn.solid { background: #fff; color: var(--navy); }
 .btn.warn { background: #f4c56d; color: #3b2a05; }
 .toolbar input[type=search], .toolbar select, .navrow input[type=number] {

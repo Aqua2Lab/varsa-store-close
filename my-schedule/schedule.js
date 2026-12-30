@@ -185,16 +185,16 @@
     });
   }
   function render() {
-    var back = '<a class="back" id="back" href="' + h(homeHref()) + '">Back</a>';
+    var back = '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a>';
     if (state.loading) {
       document.getElementById('app').innerHTML =
-        '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">My Schedule</p></div>' + back + '</header>' +
+        '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">My Schedule</p></div>' + back + '</header>' +
         '<p class="loading">Loading your schedule…</p>';
       return;
     }
     if (state.error) {
       document.getElementById('app').innerHTML =
-        '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">My Schedule</p></div>' + back + '</header>' +
+        '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">My Schedule</p></div>' + back + '</header>' +
         '<div class="wrap cashier-home"><p class="flash" role="alert">' + h(state.error) + '</p></div>';
       return;
     }
@@ -208,7 +208,7 @@
         '</article>';
     }).join('');
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span></p></div>' + back + '</header>' +
+      '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span></p></div>' + back + '</header>' +
       '<div class="wrap cashier-home"><h1 class="sched-title">My Schedule</h1>' +
       (cards || '<p class="empty">No upcoming shifts on your schedule.</p>') +
       '</div>';

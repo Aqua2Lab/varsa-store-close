@@ -170,5 +170,5 @@ details.help summary { cursor: pointer; font-weight: 700; }
   .slot select, .slot input, .mgrgrid select, .mgrgrid input { display: none !important; }
   .card, .day, .store-bud, #weekHoursCard { break-inside: avoid; }
   .hero { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  a.back { display: none !important; }
+  a.back, a.home { display: none !important; }
 }

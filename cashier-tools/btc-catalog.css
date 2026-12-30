@@ -22,10 +22,11 @@ button, input, select { font: inherit; }
   padding: 10px 12px 12px;
 }
 .top-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.back {
+.back, .home {
   color: var(--navy); text-decoration: none; font-weight: 700;
   background: #e8f1fa; border-radius: 999px; padding: 8px 12px;
 }
+.home { background: #0f3d68; color: #fff; }
 h1 { margin: 0; font-size: 1.2rem; }
 .status { color: var(--muted); font-size: .85rem; }
 .search {

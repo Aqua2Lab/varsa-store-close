@@ -58,9 +58,12 @@
     return session;
   }
   function header(title, backHref) {
-    return '<header class="topbar"><div><p class="brand">Varsa Group</p><p class="user-line">' + h(title) + '</p></div>' +
+    var home = homeHref();
+    var showBack = backHref && backHref !== home;
+    return '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(home) + '">Varsa Group</a></p><p class="user-line">' + h(title) + '</p></div>' +
       '<div class="toolbar"><a class="help" href="' + h(href('../tickets/')) + '">? Help</a>' +
-      (backHref ? '<a class="back" id="back" href="' + h(backHref) + '">Back</a>' : '') +
+      (showBack ? '<a class="back" id="back" href="' + h(backHref) + '">Back</a>' : '') +
+      '<a class="home" id="home" href="' + h(home) + '">Home</a>' +
       '</div></header>';
   }
   function storeSwitcher(role) {

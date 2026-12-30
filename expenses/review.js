@@ -43,8 +43,8 @@
   };
 
   function header() {
-    return '<header class="topbar"><div><p class="brand">Varsa Group</p><p class="user-line">Cashier Expense Reimbursements</p></div>' +
-      '<a class="back" id="back" href="' + h(managerHref()) + '">Back</a></header>';
+    return '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Cashier Expense Reimbursements</p></div>' +
+      '<div class="top-actions"><a class="back" id="back" href="' + h(managerHref()) + '">Back</a><a class="home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>';
   }
   function expenseCard(row) {
     var src = state.thumbs[row.receiptId] || row.dataUrl || '';

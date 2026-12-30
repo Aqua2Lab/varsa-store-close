@@ -82,6 +82,8 @@ async function main() {
   assert.strictEqual(await page.locator('[data-view="pick"]').count(), 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Pick Shift') === -1);
   await page.waitForSelector('#hours-banner');
+  assert.strictEqual(await page.locator('#home').innerText(), 'Home');
+  assert.strictEqual(await page.locator('#home').getAttribute('href'), '../?demo=1');
   var banner = await page.locator('#hours-banner').innerText();
   assert.strictEqual(banner, 'Review your hours every Monday by 8:00 AM (payroll cutoff — no amendments after).');
   assert.ok((await page.locator('#week-total').innerText()).indexOf('23.6') >= 0);
@@ -220,11 +222,20 @@ async function main() {
   assert.strictEqual(await phone.locator('[data-view="hours"]').getAttribute('aria-pressed'), 'true');
   assert.strictEqual(await phone.locator('[data-view="pick"]').count(), 0);
   assert.ok((await phone.locator('body').innerText()).indexOf('Pick Shift') === -1);
+  assert.strictEqual(await phone.locator('#home').innerText(), 'Home');
+  assert.ok(await phone.locator('#home').isVisible());
+  assert.ok(await phone.locator('#logout').isVisible());
+  var homeBox = await phone.locator('#home').boundingBox();
+  var logoutBox = await phone.locator('#logout').boundingBox();
+  assert.ok(homeBox && logoutBox, 'Home and Log out should both be on screen');
+  assert.ok(homeBox.x + homeBox.width <= logoutBox.x + 1, 'Home should sit beside Log out');
+  assert.ok(Math.abs(homeBox.y - logoutBox.y) < 8, 'Home and Log out should share the top bar');
   var width = await phone.evaluate(function () {
     return { scroll: document.documentElement.scrollWidth, inner: window.innerWidth };
   });
   assert.ok(width.scroll <= width.inner + 1, JSON.stringify(width));
   await phone.screenshot({ path: path.join(shots, 'cashier-hours-mobile.png') });
+  await phone.screenshot({ path: path.join(shots, 'portal_hours_home_button.png') });
 
   assert.deepStrictEqual(errors, []);
   assert.deepStrictEqual(phoneErrors, []);
