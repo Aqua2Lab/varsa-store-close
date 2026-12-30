@@ -231,8 +231,9 @@ async function main() {
   assert.ok((await page.locator('body').innerText()).indexOf('Pump Receipt Paper Reload') >= 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Slushie Mixing') >= 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Community Coffee Canister: Dismantle & Clean Plastic Pipe') >= 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('Fountain Machine: Remove & Reinstall Nozzles for Cleaning') >= 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Frazil bag: one bag per mixing jug.') >= 0);
-  assert.strictEqual(await page.locator('video').count(), 3);
+  assert.strictEqual(await page.locator('video').count(), 4);
   await page.screenshot({ path: path.join(shots, 'portal-training-videos-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="training-videos"]');
