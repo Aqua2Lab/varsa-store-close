@@ -204,6 +204,19 @@ async function main() {
   assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 
   await page.click('[data-tool="training"]');
+  await page.waitForSelector('[data-guide="cash-box-handover"]');
+  assert.strictEqual(await page.locator('.train-title').textContent(), 'Training');
+  assert.ok((await page.locator('[data-guide="cash-box-handover"]').innerText()).indexOf('$300 Shift Handover Process (Cash Box)') >= 0);
+  await page.click('[data-guide="cash-box-handover"]');
+  await page.waitForSelector('.cash-box-photo img');
+  assert.ok((await page.locator('.train-title').textContent()).indexOf('$300 Shift Handover Process (Cash Box)') >= 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('4 × $20') >= 0);
+  assert.ok(/golden rule/i.test(await page.locator('body').innerText()));
+  assert.ok(await page.locator('#home').count() === 1);
+  await page.screenshot({ path: path.join(shots, 'portal-training-cash-box-handover-mobile.png'), fullPage: true });
+  await page.goto(origin + '/training/?demo=1');
+  await page.waitForSelector('[data-module="cash-handling-sticker"]');
+  await page.click('[data-module="cash-handling-sticker"]');
   await page.waitForSelector('[data-store="chevron"]');
   assert.ok((await page.locator('.train-title').textContent()).indexOf('Thomasville Chevron') >= 0);
   var chevronBody = await page.locator('body').innerText();
@@ -220,6 +233,8 @@ async function main() {
   assert.ok(outrunBody.indexOf('Cashier Report (Option 1)') >= 0);
   assert.ok(outrunBody.indexOf('Close Daily Report (Option 7)') >= 0);
   await page.screenshot({ path: path.join(shots, 'portal-training-outrun-mobile.png'), fullPage: true });
+  await page.click('#back');
+  await page.waitForSelector('[data-guide="cash-box-handover"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="training"]');
   assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);

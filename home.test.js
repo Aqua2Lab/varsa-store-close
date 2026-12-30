@@ -149,6 +149,8 @@ assert.ok(fs.readFileSync(path.join(root, 'cashier-tools', 'index.html'), 'utf8'
 assert.ok(fs.existsSync(path.join(root, 'hub.html')));
 assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'training', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'training', 'cash-box-handover', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'training', 'cash-box-handover', 'cash-box-handover.png')));
 assert.ok(fs.existsSync(path.join(root, 'training-videos', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'documents', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'expenses', 'index.html')));
@@ -178,6 +180,8 @@ assert.strictEqual(sched.storeLabel('Thomasville OutRun'), 'Thomasville Outrun')
 
 var training = require('./training/modules.js');
 assert.ok(training.MODULES.length >= 1);
+assert.ok(training.GUIDES.some(function (guide) { return guide.id === 'cash-box-handover' && guide.href === 'cash-box-handover/'; }));
+assert.ok(training.GUIDES[0].title.indexOf('$300 Shift Handover Process (Cash Box)') >= 0);
 var sticker = training.MODULES.filter(function (m) { return m.id === 'cash-handling-sticker'; })[0];
 assert.ok(sticker);
 var chevText = JSON.stringify(sticker.stores.chevron);

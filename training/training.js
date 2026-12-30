@@ -3,7 +3,9 @@
   'use strict';
 
   var SESSION_KEY = 'varsa.portal.session.v1';
-  var modules = (root.VARSA_TRAINING && root.VARSA_TRAINING.MODULES) || [];
+  var catalog = root.VARSA_TRAINING || {};
+  var modules = catalog.MODULES || [];
+  var guides = catalog.GUIDES || [];
 
   function h(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -19,6 +21,9 @@
     for (i = 0; i < modules.length; i++) if (modules[i].id === id) return modules[i];
     return null;
   }
+  function hasHub() {
+    return modules.length + guides.length > 1;
+  }
 
   if (!root.document) return;
 
@@ -31,6 +36,11 @@
 
   function homeHref() { return state.demo ? '../?demo=1' : '../'; }
   function videosHref() { return state.demo ? '../training-videos/?demo=1' : '../training-videos/'; }
+  function guideHref(guide) {
+    var href = guide.href || '';
+    if (state.demo) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
+    return href;
+  }
   function loadSession() {
     try {
       var raw = localStorage.getItem(SESSION_KEY);
@@ -41,10 +51,10 @@
     } catch (e) { return null; }
   }
   function showingList() {
-    return !state.moduleId || state.moduleId === 'list' || modules.length === 1 && !moduleById(state.moduleId);
+    return hasHub() && (!state.moduleId || state.moduleId === 'list' || !moduleById(state.moduleId));
   }
   function header(title) {
-    var backHome = showingList() || modules.length === 1;
+    var backHome = showingList() || !hasHub();
     var home = '<a class="back home" id="home" href="' + h(homeHref()) + '">Home</a>';
     var back = backHome
       ? '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a>'
@@ -53,6 +63,9 @@
       back + '</header>';
   }
   function renderList() {
+    var guideCards = guides.map(function (guide) {
+      return '<a class="tool" data-guide="' + h(guide.id) + '" href="' + h(guideHref(guide)) + '"><b>' + h(guide.title) + '</b><small>' + h(guide.description) + '</small></a>';
+    }).join('');
     var cards = modules.map(function (mod) {
       return '<a class="tool" data-module="' + h(mod.id) + '" href="#' + h(mod.id) + '"><b>' + h(mod.title) + '</b><small>' + h(mod.description) + '</small></a>';
     }).join('');
@@ -60,7 +73,7 @@
       header('Training') +
       '<div class="wrap cashier-home"><h1 class="train-title">Training</h1>' +
       '<p class="train-intro"><a href="' + h(videosHref()) + '">Training Videos</a> — pump receipt paper, slushie mixing, coffee canister cleaning, and fountain nozzle cleaning.</p>' +
-      '<div class="cards">' + (cards || '<p class="empty">No training modules yet.</p>') + '</div></div>';
+      '<div class="cards">' + (guideCards + cards || '<p class="empty">No training modules yet.</p>') + '</div></div>';
   }
   function renderModule(mod) {
     var store = mod.stores[state.store] || mod.stores.chevron;
@@ -86,7 +99,7 @@
   }
   function render() {
     if (state.moduleId === 'list') state.moduleId = '';
-    if (!state.moduleId && modules.length === 1) state.moduleId = modules[0].id;
+    if (!hasHub() && !state.moduleId && modules.length === 1) state.moduleId = modules[0].id;
     var mod = moduleById(state.moduleId);
     if (mod) renderModule(mod);
     else renderList();
@@ -106,7 +119,7 @@
       return;
     }
     var back = ev.target.closest('#back');
-    if (back && modules.length > 1 && state.moduleId && state.moduleId !== 'list') {
+    if (back && hasHub() && state.moduleId && state.moduleId !== 'list') {
       ev.preventDefault();
       state.moduleId = '';
       if (history.replaceState) history.replaceState(null, '', location.pathname + location.search);
