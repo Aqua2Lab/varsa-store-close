@@ -33,8 +33,8 @@ assert.strictEqual(tools.roleLabel({ role: 'cashier', title: 'Cashier' }), 'Cash
 assert.strictEqual(tools.roleLabel({ role: 'support', title: 'Store Support & Stocking' }), 'Store Support & Stocking');
 
 var cashierIds = ids('cashier');
-assert.deepStrictEqual(cashierIds, ['cashier-checklist', 'hours', 'my-schedule', 'training', 'documents', 'personal-expense', 'cashier-tools']);
-assert.deepStrictEqual(names('cashier'), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+assert.deepStrictEqual(cashierIds, ['cashier-checklist', 'hours', 'my-schedule', 'training', 'training-videos', 'documents', 'personal-expense', 'cashier-tools']);
+assert.deepStrictEqual(names('cashier'), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
 assert.ok(tools.CASHIER_TOOLS.length > 6);
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-checklist' && tool.enabled === true && tool.name === 'Complete the Daily Checklist'; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'store-close' && tool.enabled === false; }));
@@ -42,6 +42,7 @@ assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'hours' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'my-schedule' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'training' && tool.enabled === true; }));
+assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'training-videos' && tool.enabled === true && tool.href === 'training-videos/'; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'documents' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'personal-expense' && tool.enabled === true; }));
 assert.ok(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'cashier-tools' && tool.enabled === true; }));
@@ -59,7 +60,7 @@ assert.strictEqual(cashierIds.indexOf('employee-db'), -1);
 assert.ok(names('cashier').indexOf('Staff Schedule') === -1);
 assert.ok(tools.groupsFor('cashier').length === 1);
 assert.strictEqual(tools.groupsFor('cashier')[0].name, 'Store / Cashier Tools');
-assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 7);
+assert.strictEqual(tools.groupsFor('cashier')[0].tools.length, 8);
 var opsIds = tools.cashierOpsTools().map(function (t) { return t.id; });
 assert.ok(opsIds.indexOf('store-close') >= 0);
 assert.ok(opsIds.indexOf('till-close') >= 0);
@@ -89,8 +90,8 @@ assert.strictEqual(tools.itemPhotoHref({ store: 'Thomasville Chevron', counter: 
 assert.strictEqual(tools.itemPhotoHref({ store: 'Thomasville OutRun', counter: 'Allison Watkins' }), 'https://aqua2lab.github.io/barcode-scanner/item-photo.html?store=outrun&counter=Allison%20Watkins');
 assert.strictEqual(tools.CASHIER_TOOLS.some(function (tool) { return tool.id === 'item-photo-count' && tool.enabled === false && tool.href === 'https://aqua2lab.github.io/barcode-scanner/item-photo.html'; }), true);
 assert.strictEqual(tools.toolsFor('cashier').some(function (t) { return t.id === 'manager-view'; }), false);
-assert.deepStrictEqual(ids('support'), ['support-checklist', 'hours', 'my-schedule', 'documents', 'personal-expense']);
-assert.deepStrictEqual(names('support'), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
+assert.deepStrictEqual(ids('support'), ['support-checklist', 'hours', 'my-schedule', 'training-videos', 'documents', 'personal-expense']);
+assert.deepStrictEqual(names('support'), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 assert.strictEqual(ids('support').indexOf('cashier-tools'), -1);
 assert.strictEqual(ids('support').indexOf('training'), -1);
 assert.strictEqual(tools.toolsFor('support').some(function (t) { return t.id === 'manager-view'; }), false);
@@ -106,6 +107,7 @@ assert.ok(tools.cashierOpsTools().every(function (t) { return t.group === 'cashi
   assert.ok(list.indexOf('store-close') >= 0, role + ' still gets Nightly Store Close');
   assert.ok(list.indexOf('cashier-audit') >= 0, role + ' still gets Cashier Audit');
   assert.ok(list.indexOf('training') >= 0, role + ' still gets Training');
+  assert.ok(list.indexOf('training-videos') >= 0, role + ' still gets Training Videos');
   assert.ok(list.indexOf('manager-documents') >= 0, role + ' can open Pay Stubs & Documents');
   var groups = tools.groupsFor(role);
   assert.strictEqual(groups[0].name, 'Manager Tools');
@@ -120,6 +122,7 @@ assert.ok(cashierHrefs.indexOf('portal/#hours') >= 0);
 assert.ok(cashierHrefs.indexOf('portal/#pick') === -1);
 assert.ok(cashierHrefs.indexOf('my-schedule/') >= 0);
 assert.ok(cashierHrefs.indexOf('training/') >= 0);
+assert.ok(cashierHrefs.indexOf('training-videos/') >= 0);
 assert.ok(cashierHrefs.indexOf('documents/') >= 0);
 assert.ok(cashierHrefs.indexOf('expenses/') >= 0);
 assert.ok(cashierHrefs.indexOf('cashier-ops/') >= 0);
@@ -146,6 +149,7 @@ assert.ok(fs.readFileSync(path.join(root, 'cashier-tools', 'index.html'), 'utf8'
 assert.ok(fs.existsSync(path.join(root, 'hub.html')));
 assert.ok(fs.existsSync(path.join(root, 'my-schedule', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'training', 'index.html')));
+assert.ok(fs.existsSync(path.join(root, 'training-videos', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'documents', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'expenses', 'index.html')));
 assert.ok(fs.existsSync(path.join(root, 'expenses', 'review.html')));
@@ -191,6 +195,16 @@ assert.ok(outText.indexOf('Press <b>X, X</b> to exit') >= 0);
 assert.ok(chevText.indexOf('Leave ') >= 0 && chevText.indexOf('$300') >= 0 && chevText.indexOf('in the drawer.') >= 0);
 assert.ok(outText.indexOf('Not $300? Report it to the manager before starting your shift.') >= 0);
 assert.strictEqual(/sunshine/i.test(chevText + outText), false);
+
+var trainingVideos = require('./training-videos/videos.js');
+assert.strictEqual(trainingVideos.VIDEOS.length, 2);
+assert.strictEqual(trainingVideos.VIDEOS[0].title, 'Pump Receipt Paper Reload');
+assert.strictEqual(trainingVideos.VIDEOS[1].title, 'Slushie Mixing');
+assert.ok(trainingVideos.VIDEOS[1].note.indexOf('Frazil bag: one bag per mixing jug.') >= 0);
+assert.ok(fs.existsSync(path.join(root, 'training-videos', 'media', 'training_pump_receipt_paper.mp4')));
+assert.ok(fs.existsSync(path.join(root, 'training-videos', 'media', 'training_slushie_mixing.mp4')));
+assert.strictEqual(trainingVideos.playerKind({ url: 'https://drive.google.com/file/d/abc123/view' }), 'drive');
+assert.strictEqual(trainingVideos.playerSrc({ url: 'https://drive.google.com/file/d/abc123/view' }), 'https://drive.google.com/file/d/abc123/preview');
 
 var index = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 var storeClose = fs.readFileSync(path.join(root, 'store-close', 'index.html'), 'utf8');

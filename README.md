@@ -19,8 +19,8 @@ The landing page and `/portal/` share `localStorage` key `varsa.portal.session.v
 
 Roles come from the live `PortalApi.gs` login (`user.role`, `user.title`, `user.email`):
 
-- **Cashier:** Complete the Daily Checklist, My Hours, My Schedule, Training, Pay Stubs & Documents, Personal Expense Reimbursement, and Cashier Tools, with the header and Sign out. Complete the Daily Checklist is the first card and opens `/cashier-checklist/`, a step-by-step shift guide in eight sections for Thomasville Chevron and Thomasville Outrun. If live `Portal_Ops` has empty `checklists.start` and `checklists.end` arrays, the page uses the built-in Varsa Group cashier tasks. Manager-saved checklist items replace those defaults. Visual tasks need Before and After photos from the phone camera. Checklist state and compressed photos stay in IndexedDB so the page keeps working offline, then sync automatically when the phone is back online. Cashier Tools opens `/cashier-ops/` with Nightly Store Close, Till Close, Daily Shift Checklist, Cashier Audit, Item Photo Count, and the other cashier store tools. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Search, tabs, section titles, and the footer stay hidden. The individual store tools stay off the cashier home screen (`enabled: false`) and are listed on the Cashier Tools page. Manager-only tools are not shown. Cashiers no longer see a Pick Shifts tab; `/portal/` opens My Hours and My Schedule.
-- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos with required Before and After photos, Needs repair, My Hours, My Schedule, Pay Stubs & Documents, and Personal Expense Reimbursement. No cashier register, POS, or deposit tools. These employees sign in with email and password. Roster titles such as Store Closer stay on the cashier / Store Closer path.
+- **Cashier:** Complete the Daily Checklist, My Hours, My Schedule, Training, Training Videos, Pay Stubs & Documents, Personal Expense Reimbursement, and Cashier Tools, with the header and Sign out. Complete the Daily Checklist is the first card and opens `/cashier-checklist/`, a step-by-step shift guide in eight sections for Thomasville Chevron and Thomasville Outrun. If live `Portal_Ops` has empty `checklists.start` and `checklists.end` arrays, the page uses the built-in Varsa Group cashier tasks. Manager-saved checklist items replace those defaults. Visual tasks need Before and After photos from the phone camera. Checklist state and compressed photos stay in IndexedDB so the page keeps working offline, then sync automatically when the phone is back online. Cashier Tools opens `/cashier-ops/` with Nightly Store Close, Till Close, Daily Shift Checklist, Cashier Audit, Item Photo Count, and the other cashier store tools. Training has the cash-handling and closing sticker steps for Thomasville Chevron and Thomasville Outrun. Training Videos has the pump receipt paper and slushie mixing clips. Search, tabs, section titles, and the footer stay hidden. The individual store tools stay off the cashier home screen (`enabled: false`) and are listed on the Cashier Tools page. Manager-only tools are not shown. Cashiers no longer see a Pick Shifts tab; `/portal/` opens My Hours and My Schedule.
+- **Store Support & Stocking** (internal role `support`; roster titles such as Store Support, Stocking, Maintenance, or Utility): Shift Checklist & Photos with required Before and After photos, Needs repair, My Hours, My Schedule, Training Videos, Pay Stubs & Documents, and Personal Expense Reimbursement. No cashier register, POS, or deposit tools. These employees sign in with email and password. Roster titles such as Store Closer stay on the cashier / Store Closer path.
 - **Store Manager / Manager** (for example a Store Manager title): Manager Tools, including Staff Schedule, Store Audit Management, reports, Pay Stubs & Documents, Cashier Expense Reimbursements, Cashier Daily Checklist Logs, and Store Support Logs in Manager View, plus a Store / Cashier Tools tab with every store tool.
 - **Owner / Admin** (Varun Shah, Sanchari Shah, and the admin emails already used by the Employee Portal): the same manager dashboard, with Approvals, Team Hours, and Admin.
 
@@ -30,7 +30,19 @@ This is a static GitHub Pages site. The dashboard hides tools by role. A person 
 
 Add `?demo=1` to try cashier, Store Support & Stocking (Calvin Rich), store manager, and owner screens without the live sheet. Demo password: `portal-demo`. Demo PIN: `2468`.
 
-Checks: `node home.test.js`, `node home.browser.test.js`, `node cashier-checklist/checklist.test.js`, `node cashier-checklist/checklist.browser.test.js`, `node support/support.test.js`, `node support/support.browser.test.js`, `node expenses/expenses.test.js`, and `node expenses/expenses.browser.test.js`.
+Checks: `node home.test.js`, `node home.browser.test.js`, `node training-videos/videos.test.js`, `node training-videos/videos.browser.test.js`, `node cashier-checklist/checklist.test.js`, `node cashier-checklist/checklist.browser.test.js`, `node support/support.test.js`, `node support/support.browser.test.js`, `node expenses/expenses.test.js`, and `node expenses/expenses.browser.test.js`.
+
+## Training Videos
+
+Cashiers, Store Support, managers, and owners open **Training Videos** from the portal home screen after the same email-and-password sign-in used for My Hours. `/training-videos/` reads the shared `varsa.portal.session.v1` session. Signed-out visitors see the sign-in form and not the video list. The hours page footer also links here.
+
+The clips live in `training-videos/media/` and play inline on a phone. Add another video by appending one object to `VIDEOS` in `training-videos/videos.js`:
+
+```
+{ id: 'new-clip', title: 'Title', description: 'One line.', file: 'media/new-clip.mp4' }
+```
+
+Use `url` instead of `file` for an external MP4 or a Google Drive link. Drive links open in a preview player. Optional `poster` is a still image shown before play. Optional `note` is plain text under that video.
 
 ## BTC Catalog
 

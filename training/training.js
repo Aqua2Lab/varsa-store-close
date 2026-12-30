@@ -30,6 +30,7 @@
   };
 
   function homeHref() { return state.demo ? '../?demo=1' : '../'; }
+  function videosHref() { return state.demo ? '../training-videos/?demo=1' : '../training-videos/'; }
   function loadSession() {
     try {
       var raw = localStorage.getItem(SESSION_KEY);
@@ -54,6 +55,7 @@
     document.getElementById('app').innerHTML =
       header('Training') +
       '<div class="wrap cashier-home"><h1 class="train-title">Training</h1>' +
+      '<p class="train-intro"><a href="' + h(videosHref()) + '">Training Videos</a> — pump receipt paper and slushie mixing.</p>' +
       '<div class="cards">' + (cards || '<p class="empty">No training modules yet.</p>') + '</div></div>';
   }
   function renderModule(mod) {
@@ -69,6 +71,7 @@
       '<div class="wrap cashier-home">' +
       '<h1 class="train-title">' + h(store.title) + '</h1>' +
       '<p class="train-intro">' + h(mod.intro) + '</p>' +
+      '<p class="train-intro"><a href="' + h(videosHref()) + '">Training Videos</a></p>' +
       '<div class="store-toggle" role="tablist" aria-label="Store">' +
       '<button type="button" data-store="chevron" aria-pressed="' + (state.store === 'chevron' ? 'true' : 'false') + '">Thomasville Chevron</button>' +
       '<button type="button" data-store="outrun" aria-pressed="' + (state.store === 'outrun' ? 'true' : 'false') + '">Thomasville Outrun</button>' +
