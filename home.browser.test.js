@@ -210,8 +210,8 @@ async function main() {
   await page.click('[data-guide="cash-box-handover"]');
   await page.waitForSelector('.cash-box-photo img');
   assert.ok((await page.locator('.train-title').textContent()).indexOf('$300 Shift Handover Process (Cash Box)') >= 0);
-  assert.ok((await page.locator('body').innerText()).indexOf('4 × $20') >= 0);
-  assert.ok(/golden rule/i.test(await page.locator('body').innerText()));
+  assert.ok((await page.locator('body').innerText()).indexOf('Incoming Cashier Counts the Extra Till') >= 0);
+  assert.ok((await page.locator('body').innerText()).indexOf('4×$20') >= 0);
   assert.ok(await page.locator('#home').count() === 1);
   await page.screenshot({ path: path.join(shots, 'portal-training-cash-box-handover-mobile.png'), fullPage: true });
   await page.goto(origin + '/training/?demo=1');

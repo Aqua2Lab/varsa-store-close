@@ -143,7 +143,7 @@
     {
       id: 'cash-box-handover',
       title: '$300 Shift Handover Process (Cash Box)',
-      description: 'Prepare the $300 till, count together on camera, load the register, and lock the cash box.',
+      description: 'Count the extra till, load $300, then refill the cash box and make a Safe Drop.',
       href: 'cash-box-handover/'
     }
   ];

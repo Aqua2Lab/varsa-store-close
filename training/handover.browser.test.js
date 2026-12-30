@@ -75,13 +75,16 @@ async function main() {
   assert.strictEqual(await page.locator('.train-title').textContent(), '$300 Shift Handover Process (Cash Box)');
   assert.ok(await page.locator('#login-email').count() === 0);
   var body = await page.locator('body').innerText();
-  assert.ok(body.indexOf('4 × $20') >= 0);
-  assert.ok(body.indexOf('50 × $1') >= 0);
-  assert.ok(body.indexOf('Quarters') >= 0);
-  assert.ok(body.indexOf('Count Together on Camera') >= 0);
-  assert.ok(body.indexOf('call Varun immediately') >= 0);
-  assert.ok(/golden rule/i.test(body));
-  assert.ok(body.indexOf('always count together first') >= 0);
+  assert.ok(body.indexOf('Incoming Cashier Counts the Extra Till') >= 0);
+  assert.ok(body.indexOf('Outgoing Cashier Closes Out the Register') >= 0);
+  assert.ok(body.indexOf('Incoming Cashier Loads $300 & Starts Working') >= 0);
+  assert.ok(body.indexOf('Outgoing Cashier Refills the Extra Till & Makes a Safe Drop') >= 0);
+  assert.ok(body.indexOf('4×$20') >= 0);
+  assert.ok(body.indexOf('50×$1') >= 0);
+  assert.ok(body.indexOf('Quarters $10') >= 0);
+  assert.ok(body.indexOf('Call Varun immediately if short more than $10') >= 0);
+  assert.ok(body.indexOf('Lock the cash box when not in use') >= 0);
+  assert.strictEqual(body.indexOf('Count Together on Camera'), -1);
   assert.strictEqual(/sunshine/i.test(body), false);
   var imgOk = await page.locator('.cash-box-photo img').evaluate(function (img) {
     return img.complete && img.naturalWidth > 0;
