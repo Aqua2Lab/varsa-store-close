@@ -104,6 +104,7 @@
 
   function homeHref() { return state.demo ? '../?demo=1' : '../'; }
   function hoursHref() { return state.demo ? '../portal/?demo=1#hours' : '../portal/#hours'; }
+  function handoverHref() { return state.demo ? '../training/cash-box-handover/?demo=1' : '../training/cash-box-handover/'; }
   function loadSession() {
     try {
       var raw = localStorage.getItem(SESSION_KEY);
@@ -211,7 +212,7 @@
       brandHeader('<div class="who"><a class="back" id="hours-link" href="' + h(hoursHref()) + '">My Hours</a><a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div>') +
       '<div class="wrap cashier-home"><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span></p>' +
       '<h1 class="videos-title">Training Videos</h1>' +
-      '<p class="videos-lead">Watch each clip on your phone. Use the same sign-in as My Hours.</p>' +
+      '<p class="videos-lead">Watch each clip on your phone. Use the same sign-in as My Hours. Shift change: <a href="' + h(handoverHref()) + '">$300 Shift Handover Process (Cash Box)</a>.</p>' +
       (cards || '<p class="empty">No training videos yet.</p>') +
       '<p class="videos-home-link"><a href="' + h(homeHref()) + '">Back to your tools</a></p></div>';
   }

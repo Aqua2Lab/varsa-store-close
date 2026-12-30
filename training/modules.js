@@ -139,7 +139,16 @@
     }
   ];
 
-  var API = { MODULES: MODULES };
+  var GUIDES = [
+    {
+      id: 'cash-box-handover',
+      title: '$300 Shift Handover Process (Cash Box)',
+      description: 'Prepare the $300 till, count together on camera, load the register, and lock the cash box.',
+      href: 'cash-box-handover/'
+    }
+  ];
+
+  var API = { MODULES: MODULES, GUIDES: GUIDES };
   root.VARSA_TRAINING = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : global);
