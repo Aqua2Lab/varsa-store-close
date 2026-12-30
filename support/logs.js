@@ -103,8 +103,8 @@
         '<p><b>Shift Notes / Supply Alerts:</b> ' + h(report.notes || 'None') + '</p>' + tasks + '</section>';
     }).join('') || '<p class="card">No Store Support & Stocking shift reports for this filter.</p>';
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div><p class="brand">Varsa Group</p><p class="user-line">Store Support Logs</p></div>' +
-      '<a class="back" id="back" href="' + h(homeHref()) + '">Back</a></header>' +
+      '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(demo() ? '../?demo=1' : '../') + '">Varsa Group</a></p><p class="user-line">Store Support Logs</p></div>' +
+      '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="home" id="home" href="' + h(demo() ? '../?demo=1' : '../') + '">Home</a></div></header>' +
       '<div class="wrap"><section class="card"><h1>Store Support Logs</h1><p class="muted">Submitted Store Support & Stocking task logs for Thomasville Chevron and Thomasville Outrun. Filter by date and store. Each task shows completion and Before / After photos.</p>' +
       filters + '</section>' +
       (state.error ? '<div class="banner">' + h(state.error) + '</div>' : '') +

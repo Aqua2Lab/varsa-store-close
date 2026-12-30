@@ -40,7 +40,9 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;colo
 .empty{padding:18px;text-align:center;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:16px}
 .foot{text-align:center;color:var(--muted);font-size:.8rem;margin-top:22px}
 .hero .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
-.logout{background:transparent;color:#fff;border:1px solid #ffffff80;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700}
+.logout,.home{background:transparent;color:#fff;border:1px solid #ffffff80;border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;text-decoration:none;display:inline-flex;align-items:center}
+.home{background:#fff;color:#1F2A44;border-color:#fff;font-weight:800}
+.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .logout:active{transform:scale(.98)}
 [hidden]{display:none !important}
 @media(min-width:800px){
@@ -53,7 +55,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;colo
 <div id="gate"></div>
 <div class="wrap" id="app" hidden>
 <header class="hero">
-<div class="top"><p class="brand">Varsa Group</p><button type="button" id="logout" class="logout">Log out</button></div>
+<div class="top"><p class="brand"><a href="./" style="color:inherit;text-decoration:none">Varsa Group</a></p><div class="top-actions"><a class="home" id="home" href="./">Home</a><button type="button" id="logout" class="logout">Log out</button></div></div>
 <h1>Varsa Group</h1>
 <p>Thomasville Chevron and Thomasville Outrun. Apps, sheets, forms, docs, and folders in one place.</p>
 </header>

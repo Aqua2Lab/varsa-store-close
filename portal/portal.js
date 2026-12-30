@@ -1135,7 +1135,7 @@
     var nav = views.map(function (v) {
       return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (state.view === v.id ? 'true' : 'false') + '">' + h(v.label) + '</button>';
     }).join('');
-    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><button type="button" class="logout" id="logout">Log out</button></header>' +
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><div class="top-actions"><a class="home" id="home" href="' + homeUrl() + '">Home</a><button type="button" class="logout" id="logout">Log out</button></div></header>' +
       '<div class="wrap">' + demoBar() + '<nav class="nav" aria-label="Portal">' + nav + '</nav>' + flashHtml() + body +
       '<p class="foot"><a href="' + homeUrl() + '">Varsa Group home</a> · <a href="' + videosUrl() + '">Training Videos</a> · Thomasville Chevron · Thomasville Outrun</p></div>' + dialogHtml();
   }
@@ -1177,7 +1177,7 @@
     }
     var err = state.login.error ? '<div class="flash warn" role="alert">' + h(state.login.error) + '</div>' : '';
     var notice = !state.login.error && state.login.notice ? '<div class="flash ok" role="status">' + h(state.login.notice) + '</div>' : '';
-    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line">Employee Portal</p></div></header><div class="wrap">' +
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line">Employee Portal</p></div><div class="top-actions"><a class="home" id="home" href="' + homeUrl() + '">Home</a></div></header><div class="wrap">' +
       demoBar() + '<form class="card" id="login-form"><h1>' + title + '</h1><p class="muted">' + lead + '</p>' + err + notice + fields + button + links + '</form>' +
       '<p class="foot">Varsa Group · Chevron and Outrun · Thomasville, Alabama</p></div>';
   }

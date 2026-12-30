@@ -45,8 +45,12 @@
   }
   function header(title) {
     var backHome = showingList() || modules.length === 1;
-    return '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">' + h(title) + '</p></div>' +
-      '<a class="back" id="back" href="' + h(backHome ? homeHref() : '#list') + '">Back</a></header>';
+    var home = '<a class="back home" id="home" href="' + h(homeHref()) + '">Home</a>';
+    var back = backHome
+      ? '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a>'
+      : '<div class="top-actions"><a class="back" id="back" href="#list">Back</a>' + home + '</div>';
+    return '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">' + h(title) + '</p></div>' +
+      back + '</header>';
   }
   function renderList() {
     var cards = modules.map(function (mod) {

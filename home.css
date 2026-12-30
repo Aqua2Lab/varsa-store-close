@@ -112,14 +112,14 @@ a { color: var(--link); }
   font-weight: 800;
   text-decoration: none;
 }
-.logout, .back {
+.logout, .back, .home {
   background: #fff;
   color: var(--forest);
   border: 2px solid #fff;
   flex: 0 0 auto;
   white-space: nowrap;
 }
-.back {
+.back, .home {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -129,6 +129,8 @@ a { color: var(--link); }
   font-weight: 800;
   text-decoration: none;
 }
+.brand a, .brand-home { color: inherit; text-decoration: none; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .btn {
   width: 100%;
   border: 1px solid var(--forest);
@@ -286,6 +288,7 @@ input:focus { outline: none; border-color: var(--forest); box-shadow: 0 0 0 3px 
 .demo p { margin: 0 0 8px; font-size: .9rem; }
 .who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .topbar .who { flex-wrap: nowrap; }
+.topbar { flex-wrap: wrap; }
 .who .btn { width: auto; margin-top: 0; }
 .foot { text-align: center; color: var(--muted); font-size: .86rem; margin: 28px 0 8px; line-height: 1.4; }
 @media (max-width: 420px) {

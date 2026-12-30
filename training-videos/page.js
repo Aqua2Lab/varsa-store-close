@@ -165,9 +165,9 @@
     return null;
   }
   function brandHeader(extra) {
-    return '<header class="topbar"><div class="brand-lockup"><span class="mark" aria-hidden="true">V</span>' +
-      '<div class="brand-copy"><p class="brand-title">Varsa Portal</p><p class="brand-sub">Thomasville</p></div></div>' +
-      (extra || '') + '</header>';
+    return '<header class="topbar"><a class="brand-lockup" href="' + h(homeHref()) + '" style="color:inherit;text-decoration:none"><span class="mark" aria-hidden="true">V</span>' +
+      '<div class="brand-copy"><p class="brand-title">Varsa Portal</p><p class="brand-sub">Thomasville</p></div></a>' +
+      (extra || '<a class="back home" id="home" href="' + h(homeHref()) + '">Home</a>') + '</header>';
   }
   function passwordField() {
     var type = state.login.showPassword ? 'text' : 'password';
@@ -208,7 +208,7 @@
         '<p class="video-desc">' + h(video.description) + '</p>' + playerHtml(video) + note + '</article>';
     }).join('');
     document.getElementById('app').innerHTML =
-      brandHeader('<div class="who"><a class="back" id="hours-link" href="' + h(hoursHref()) + '">My Hours</a><a class="back" id="back" href="' + h(homeHref()) + '">Back</a></div>') +
+      brandHeader('<div class="who"><a class="back" id="hours-link" href="' + h(hoursHref()) + '">My Hours</a><a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div>') +
       '<div class="wrap cashier-home"><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span></p>' +
       '<h1 class="videos-title">Training Videos</h1>' +
       '<p class="videos-lead">Watch each clip on your phone. Use the same sign-in as My Hours.</p>' +

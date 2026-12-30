@@ -90,8 +90,8 @@
     };
   }
   function header() {
-    return '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Pay Stubs &amp; Documents</p></div>' +
-      '<a class="back" id="back" href="' + h(homeHref()) + '">Back</a></header>';
+    return '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Pay Stubs &amp; Documents</p></div>' +
+      '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></header>';
   }
   function docCard(item, kind) {
     return '<article class="doc-card" data-doc-id="' + h(item.id) + '" data-kind="' + h(kind) + '">' +

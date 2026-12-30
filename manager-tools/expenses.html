@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Expenses · Varsa Manager Tools</title><link rel="stylesheet" href="styles.css">
 <style>:root{--a1:#ea580c;--a2:#f43f5e}#prev{max-width:100%;max-height:220px;border-radius:12px;margin-top:8px;display:none}</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><a class="back" href="index.html">← Manager Home</a><span class="brand">Varsa Group LLC</span></div>
+<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back hub" href="index.html">← Manager Tools</a></span><span class="brand">Varsa Group LLC</span></div>
 <h1><span class="emo">💵</span>Expenses</h1><p>Non-vendor cash expenses only: Walmart / store-supply runs, cash given out, small cash buys. Goes to the Expenses tab of the Store Close Log.</p></header>
 <div class="note warn" style="margin:0 0 12px">🚫 <b>No vendor expenses here.</b> Vendor invoices (Coke, Pepsi, Budweiser, Golden Flake, etc.) go in <a href="delivery_intake.html">Delivery Intake</a>.</div>
 <form data-form="expense" novalidate autocomplete="off">
@@ -29,5 +29,5 @@ window.beforeSubmit=function(d){const v=calcAmt(d.amount);if(!(v>0))return 'Ente
 document.getElementById('pic').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;const img=new Image();img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const u=c.toDataURL('image/jpeg',.7);document.getElementById('photo').value=u;const p=document.getElementById('prev');p.src=u;p.style.display='block';URL.revokeObjectURL(img.src);};img.src=URL.createObjectURL(f);});
 </script>
 <script src="config.js"></script><script src="app.js"></script>
-<script>if(/from=cashier/.test(location.search)){const b=document.querySelector('.back');b.href='../cashier-tools/index.html';b.textContent='← Cashier Home';}</script>
+<script>if(/from=cashier/.test(location.search)){const b=document.querySelector('.back.hub');b.href='../cashier-tools/index.html';b.textContent='← Cashier Tools';}</script>
 </body></html>

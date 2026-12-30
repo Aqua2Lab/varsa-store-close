@@ -60,8 +60,8 @@
         '<div class="task-list">' + tasks + '</div></section>';
     }).join('') || '<p class="card">No cashier daily checklists for this filter.</p>';
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Cashier Daily Checklist Logs</p></div>' +
-      '<a class="back" id="back" href="' + h(homeHref()) + '">Back</a></header>' +
+      '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(demo() ? '../?demo=1' : '../') + '">Varsa Group</a></p><p class="user-line">Cashier Daily Checklist Logs</p></div>' +
+      '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="home" id="home" href="' + h(demo() ? '../?demo=1' : '../') + '">Home</a></div></header>' +
       '<div class="wrap checklist-home"><section class="card">' + filters + '</section>' +
       (state.error ? '<div class="flash">' + h(state.error) + '</div>' : '') + body + '</div>';
     fillPhotos();

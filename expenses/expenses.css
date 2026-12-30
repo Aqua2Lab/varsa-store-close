@@ -17,10 +17,12 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-se
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 a { color: var(--navy); }
-.topbar { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 12px 14px; background: var(--navy); color: #fff; }
+.topbar { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 14px; background: var(--navy); color: #fff; }
 .brand { margin: 0; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 800; }
+.brand a, .brand-home { color: inherit; text-decoration: none; }
 .user-line { margin: 2px 0 0; font-weight: 750; }
-.back { background: #fff; color: var(--navy); border: 0; border-radius: 12px; min-height: 48px; padding: 10px 14px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; }
+.back, .home { background: #fff; color: var(--navy); border: 0; border-radius: 12px; min-height: 48px; padding: 10px 14px; font-weight: 800; text-decoration: none; display: inline-flex; align-items: center; }
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wrap { max-width: 820px; margin: 0 auto; padding: 14px 14px 48px; }
 .card, .expense { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-top: 10px; }
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--navy); background: var(--navy); color: #fff; font-weight: 800; text-decoration: none; width: 100%; }

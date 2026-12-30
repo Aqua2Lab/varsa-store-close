@@ -63,8 +63,8 @@
       return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
     }).join('');
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Cashier Tools</p></div>' +
-      '<div><a class="back" id="help" href="' + h(state.demo ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> <a class="back" id="back" href="' + h(homeHref()) + '">Back</a></div></header>' +
+      '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Cashier Tools</p></div>' +
+      '<div class="top-actions"><a class="back" id="help" href="' + h(state.demo ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> <a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div></header>' +
       '<div class="wrap cashier-home"><h1 class="page-title">Cashier Tools</h1><div class="cards">' + cards + '</div></div>';
   }
 

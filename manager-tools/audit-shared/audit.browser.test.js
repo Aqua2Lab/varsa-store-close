@@ -1120,7 +1120,9 @@ async function hubTour(browser, origin, errors) {
   assert.strictEqual(keys.jonathan, null);
   await page.goto(origin + '/manager-tools/audit-test/check.html?mock=1', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('[data-screen="list"]');
-  assert.strictEqual(await page.locator('.navbtn[href="home.html"]').innerText(), 'Home');
+  assert.strictEqual(await page.locator('.navbtn[href="home.html"]').innerText(), 'Audit Home');
+  assert.strictEqual(await page.locator('#home').innerText(), 'Home');
+  assert.strictEqual(await page.locator('#home').getAttribute('href'), '../../');
   assert.strictEqual(await page.locator('#backBtn').innerText(), '‹ Back');
   await shot(page, 'audit-hub-bar');
   await page.click('#backBtn');

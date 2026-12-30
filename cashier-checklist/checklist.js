@@ -184,9 +184,9 @@
       ? '<section class="section"><h2>Coming up in this section</h2><div class="task-list" id="upcoming-list">' + upcoming.map(function (item) { return taskRow(item, false); }).join('') + '</div></section>'
       : '';
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand">Varsa Group</p><p class="user-line">Complete the Daily Checklist</p></div>' +
-      '<div><a class="back" id="help" href="' + h(demo() ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> ' +
-      '<a class="back" id="back" href="' + h(homeHref()) + '">Back</a></div></header>' +
+      '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Complete the Daily Checklist</p></div>' +
+      '<div class="top-actions"><a class="back" id="help" href="' + h(demo() ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> ' +
+      '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div></header>' +
       '<div class="sync-bar" id="sync-wrap"><p id="sync-bar">' + h(syncApi.statusText(state.pending, navigator.onLine, syncApi.isSyncing())) + '</p>' +
       '<button type="button" class="sync-now" id="sync-now">Sync Now</button></div>' +
       '<div class="wrap checklist-home">' +
