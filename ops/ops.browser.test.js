@@ -70,7 +70,7 @@ async function main() {
   await page.reload();
   await signIn(page, 'miraclemcrae001@gmail.com');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
   assert.ok(await page.locator('#help').count() === 1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-home-mobile.png'), fullPage: true });
 
