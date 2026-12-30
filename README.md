@@ -39,7 +39,7 @@ Cashiers open **Training** from the portal home screen, then **$300 Shift Handov
 
 https://portal.varsagroupllc.com/training/cash-box-handover/
 
-The page shows the cash box photo and the four shift-change steps: prepare the $300 till, count together on camera, load the register, and lock the cash box. The Training Videos page links here as well.
+The page shows the cash box photo and the four extra-till steps: the incoming cashier counts the $300 cash box, the outgoing cashier closes the register, the incoming cashier loads $300 and starts working, then the outgoing cashier refills the extra till and makes a Safe Drop. The Training Videos page links here as well.
 
 ## Training Videos
 
