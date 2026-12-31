@@ -1,5 +1,5 @@
 /**
- * Varsa Group Employee & Manager Portal API. Version 10.
+ * Varsa Group Employee & Manager Portal API. Version 11.
  * Deploy this file as its OWN Apps Script web app:
  *   New project at script.google.com, paste this file, then
  *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
@@ -31,7 +31,7 @@ var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
-var PORTAL_API_VERSION = 10;
+var PORTAL_API_VERSION = 11;
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
 var SUPPORT_REPAIR_HEADERS = ['Id', 'Store', 'Email', 'Name', 'Text', 'Photo JSON', 'Status', 'Created At', 'Updated At'];
 var SUPPORT_SETTINGS_HEADERS = ['Key', 'Value'];

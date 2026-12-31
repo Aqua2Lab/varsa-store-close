@@ -110,7 +110,7 @@ var other = api.myShiftsLive_({ email: 'other@example.com', name: 'Casey Cashier
 assert.strictEqual(other.map(function (s) { return s.id; }).join(','), 'other-email');
 
 var gs = fs.readFileSync(path.join(__dirname, 'PortalApi.gs'), 'utf8');
-assert.ok(gs.indexOf('PORTAL_API_VERSION = 10') >= 0);
+assert.ok(gs.indexOf('PORTAL_API_VERSION = 11') >= 0);
 assert.ok(gs.indexOf('shiftsLive: myShiftsLive_(user)') >= 0);
 assert.ok(gs.indexOf("1K1bADx_bBnS2_Rfe8keggyUvmtMNxti1NXcagGuLJ3U") >= 0);
 
