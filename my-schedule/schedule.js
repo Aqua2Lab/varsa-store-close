@@ -159,6 +159,14 @@
   var state = { demo: false, user: null, token: '', shifts: [], error: '', loading: true };
 
   function homeHref() { return state.demo ? '../?demo=1' : '../'; }
+  function parentHref() {
+    var nav = root.VARSA_CASHIER_NAV;
+    if (nav && nav.isLeader && nav.isLeader()) return homeHref();
+    return '../cashier-ops/?menu=time' + (state.demo ? '&demo=1' : '');
+  }
+  function navLinks() {
+    return '<div class="top-actions"><a class="back" id="back" href="' + h(parentHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div>';
+  }
   function appConfig() {
     if (typeof PORTAL_CONFIG !== 'undefined') return PORTAL_CONFIG;
     return {};
@@ -185,7 +193,7 @@
     });
   }
   function render() {
-    var back = '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a>';
+    var back = navLinks();
     if (state.loading) {
       document.getElementById('app').innerHTML =
         '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">My Schedule</p></div>' + back + '</header>' +

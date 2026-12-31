@@ -289,7 +289,7 @@
     if (href.indexOf('training/') === 0) return 'training/?demo=1';
     if (href.indexOf('documents/') === 0) return 'documents/?demo=1';
     if (href.indexOf('expenses/') === 0) return href.indexOf('?') >= 0 ? href + '&demo=1' : href + '?demo=1';
-    if (href.indexOf('cashier-ops/') === 0) return 'cashier-ops/?demo=1';
+    if (href.indexOf('cashier-ops/') === 0) return href.indexOf('?') >= 0 ? href + '&demo=1' : href + '?demo=1';
     if (href.indexOf('cashier-checklist/') === 0) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
@@ -304,27 +304,21 @@
     return brandHeader('<div class="who">' + help + '<button type="button" class="logout" id="logout">Sign out</button></div>') +
       '<div class="wrap" style="padding-top:14px"><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>';
   }
-  function renderCashierDash() {
-    var tools = catalog.toolsFor('cashier');
-    var cards = tools.map(function (tool, i) {
-      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+  function renderMenuDash(role) {
+    var menus = catalog.cashierHomeMenus ? catalog.cashierHomeMenus(role) : catalog.toolsFor(role);
+    var cards = menus.map(function (tool, i) {
       var cls = i === 0 ? 'tool primary' : 'tool';
-      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" data-menu="' + h(tool.menuId || '') + '" href="' + h(toolHref(tool)) + '"><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
     }).join('');
     document.getElementById('app').innerHTML =
       dashHeader(state.user) +
-      '<div class="wrap cashier-home"><div class="cards">' + cards + '</div></div>';
+      '<div class="wrap cashier-home menu-home' + (role === 'support' ? ' support-home' : '') + '">' + (role === 'support' ? demoBar() : '') + '<div class="cards">' + cards + '</div></div>';
+  }
+  function renderCashierDash() {
+    renderMenuDash('cashier');
   }
   function renderSupportDash() {
-    var tools = catalog.toolsFor('support');
-    var cards = tools.map(function (tool, i) {
-      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-      var cls = i === 0 ? 'tool primary' : 'tool';
-      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
-    }).join('');
-    document.getElementById('app').innerHTML =
-      dashHeader(state.user) +
-      '<div class="wrap cashier-home support-home">' + demoBar() + '<div class="cards">' + cards + '</div></div>';
+    renderMenuDash('support');
   }
   function renderDash() {
     var user = state.user;

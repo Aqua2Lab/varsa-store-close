@@ -68,14 +68,15 @@ async function main() {
   await page.evaluate(function () { localStorage.clear(); });
   await page.reload();
   await signIn(page, 'rich.x0423@gmail.com');
-  await page.waitForSelector('[data-tool="support-checklist"]');
+  await page.waitForSelector('[data-tool="menu-shift"]');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Calvin Rich');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Store Support & Stocking');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Shift Checklist & Photos', 'My Hours', 'My Schedule', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
   assert.strictEqual(await page.locator('[data-tool="cashier-tools"]').count(), 0);
-  assert.ok((await page.locator('body').innerText()).indexOf('Cashier Tools') === -1);
   await page.screenshot({ path: path.join(shots, 'support-dashboard-mobile.png'), fullPage: true });
 
+  await page.click('[data-tool="menu-shift"]');
+  await page.waitForSelector('[data-tool="support-checklist"]');
   await page.click('[data-tool="support-checklist"]');
   await page.waitForSelector('#done-count');
   assert.strictEqual(await page.locator('#employee-name').innerText(), 'Calvin Rich');

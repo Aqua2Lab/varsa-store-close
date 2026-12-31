@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Supply Request · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css">
 <style>:root{--a1:#14b8a6;--a2:#22d3ee}</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="index.html">← Cashier Tools</a></span><span class="brand">Varsa Group LLC</span></div>
+<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="../cashier-ops/?menu=store">← Store Tools</a></span><span class="brand">Varsa Group LLC</span></div>
 <h1><span class="emo">🧻</span>Supply Request</h1><p>Bags, rubber bands, cleaning supplies, receipt paper and other store supplies.</p></header>
 <form data-form="supply_request" novalidate autocomplete="off">
 <section class="card"><h2><span class="dot"></span>Who &amp; where</h2>
@@ -30,4 +30,7 @@
 <script src="config.js"></script><script src="attach.js"></script><script src="app.js"></script><script>
 window.onChange=()=>{const out=/out/i.test(val('stock_level'))||['Already out','Less than 1 day'].includes(val('days_last'));
  document.getElementById('urgeNote').classList.toggle('hidden',!(out&&val('urgency')&&val('urgency')!=='Today'));};
-</script></body></html>
+</script>
+<script src="../cashier-nav.js"></script>
+<script src="hub-link.js"></script>
+</body></html>

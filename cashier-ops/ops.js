@@ -1,4 +1,4 @@
-/* Cashier operational tools. Uses the shared portal session. */
+/* Cashier and Store Support sub-menus. Uses the shared portal session. */
 (function (root) {
   'use strict';
 
@@ -6,7 +6,7 @@
   if (!root.document) return;
 
   var catalog = root.VARSA_HOME;
-  var state = { demo: false, user: null };
+  var state = { demo: false, user: null, menuId: '' };
 
   function h(s) {
     return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
@@ -56,24 +56,40 @@
     if (href.indexOf('?') >= 0) return href + '&demo=1';
     return href + '?demo=1';
   }
+  function toolCard(tool) {
+    var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+    var main = '<a class="tool-main" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+    if (tool.helpHref) {
+      return '<div class="tool tool-with-help" data-tool="' + h(tool.id) + '">' + main +
+        '<a class="tool-help" data-help="' + h(tool.id) + '" href="' + h(tool.helpHref) + '" target="_blank" rel="noopener noreferrer">' + h(tool.helpLabel || 'Help') + '</a></div>';
+    }
+    return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+  }
   function render() {
-    var tools = catalog.cashierOpsTools();
-    var cards = tools.map(function (tool) {
-      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-      return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
-    }).join('');
+    var role = state.user && state.user.role === 'support' ? 'support' : 'cashier';
+    var menu = catalog.cashierMenu ? catalog.cashierMenu(state.menuId, role) : null;
+    if (!menu) {
+      location.replace(homeHref());
+      return;
+    }
+    var cards = menu.tools.map(toolCard).join('');
     document.getElementById('app').innerHTML =
-      '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Cashier Tools</p></div>' +
-      '<div class="top-actions"><a class="back" id="help" href="' + h(state.demo ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> <a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div></header>' +
-      '<div class="wrap cashier-home"><h1 class="page-title">Cashier Tools</h1><div class="cards">' + cards + '</div></div>';
+      '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">' + h(menu.name) + '</p></div>' +
+      '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>' +
+      '<div class="wrap cashier-home"><h1 class="page-title">' + h(menu.name) + '</h1><div class="cards">' + cards + '</div></div>';
   }
 
   state.demo = qs('demo') === '1';
+  state.menuId = qs('menu');
   var existing = loadSession();
   if (!existing || !existing.token || !existing.user) {
     location.replace(homeHref());
     return;
   }
   state.user = existing.user;
+  if (!state.menuId) {
+    location.replace(homeHref());
+    return;
+  }
   render();
 })(typeof window !== 'undefined' ? window : global);

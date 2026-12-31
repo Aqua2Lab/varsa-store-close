@@ -5,7 +5,7 @@
   var manager = rules.canOpenManager(session.user.role);
   var data = store.load();
   function render() {
-    document.getElementById('app').innerHTML = ui.header('Pricing Tools', manager ? ui.href('../manager/') : ui.href('../cashier-ops/')) +
+    document.getElementById('app').innerHTML = ui.header('Pricing Tools', manager ? ui.href('../manager/') : ui.cashierMenuHref('store')) +
       '<div class="wrap">' + (manager ? ui.storeSwitcher(session.user.role) : '') +
       '<div class="card"><h2>Report Item Not Scanning</h2><label>Barcode</label><input id="scan-barcode"><label>Product name</label><input id="scan-name"><button class="btn" id="save-scan" type="button">Submit Not-Scanning Report</button></div>' +
       '<div class="card"><h2>Barcode Counting</h2><p><a class="btn secondary" href="https://aqua2lab.github.io/barcode-scanner/">Open barcode counting</a></p></div>' +

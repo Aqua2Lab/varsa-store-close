@@ -8,36 +8,41 @@
 
   var HANDBOOK = 'https://docs.google.com/document/d/1vQjqLjGieR6AYwnJVMOlK54bCtEt9f-bYu_75o4cCnY/edit';
   var ITEM_PHOTO_URL = 'https://aqua2lab.github.io/barcode-scanner/item-photo.html';
+  var COUNTING_TOOL = 'https://aqua2lab.github.io/barcode-scanner/';
+  var COUNTING_TRAINING = 'https://aqua2lab.github.io/barcode-scanner/training.html';
 
   var CASHIER_TOOLS = [
-    { id: 'cashier-checklist', name: 'Complete the Daily Checklist', description: 'Step-by-step shift guide — check off tasks one by one.', href: 'cashier-checklist/', group: 'cashier', enabled: true },
+    { id: 'cashier-checklist', name: 'Complete the Daily Checklist', description: 'Step-by-step shift guide — check off tasks one by one.', href: 'cashier-checklist/', group: 'cashier', enabled: false },
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'cashier', enabled: true },
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'cashier', enabled: true },
-    { id: 'training', name: 'Training', description: 'Cash-handling and closing steps for your store.', href: 'training/', group: 'cashier', enabled: true },
+    { id: 'training', name: 'Training lessons', description: 'Cash-handling and closing steps for your store.', href: 'training/', group: 'cashier', enabled: true },
     { id: 'training-videos', name: 'Training Videos', description: 'Pump receipt paper, slushie mixing, coffee canister, and fountain nozzle cleaning clips for your shift.', href: 'training-videos/', group: 'cashier', enabled: true },
     { id: 'documents', name: 'Pay Stubs & Documents', description: 'Your own pay stubs and personal files.', href: 'documents/', group: 'cashier', enabled: true },
     { id: 'personal-expense', name: 'Personal Expense Reimbursement', description: 'Submit an out-of-pocket store purchase with the receipt photo and amount.', href: 'expenses/', group: 'cashier', enabled: true },
     { id: 'portal', name: 'Hours & Schedule', description: 'My Hours and My Schedule in the Employee Portal.', href: 'portal/', group: 'cashier', enabled: false },
     { id: 'store-close', name: 'Nightly Store Close', description: 'Fill the close from the Ruby2 store close report.', href: 'store-close/', group: 'cashier', enabled: false },
-    { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: false },
-    { id: 'shift-start', name: 'Daily Shift Checklist', description: 'Start of shift through handover: till $300, restrooms, cooler, pumps, and every daily duty.', href: 'cashier-tools/shift_checklist.html', group: 'cashier', enabled: false },
+    { id: 'till-close', name: 'Till Close', description: 'End of every shift. This is a till close, not a store close.', href: 'cashier-tools/till_close.html', group: 'cashier', enabled: true },
+    { id: 'shift-start', name: 'Daily Shift Checklist', description: 'Start of shift through handover: till $300, restrooms, cooler, pumps, and every daily duty.', href: 'cashier-tools/shift_checklist.html', group: 'cashier', enabled: true },
     { id: 'shift-end', name: 'End of Shift', description: 'Same Daily Shift Checklist, opened at End of Shift and handover.', href: 'cashier-tools/shift_checklist.html?kind=end', group: 'cashier', enabled: false },
-    { id: 'high-value', name: 'High-Value Sales ($30+)', description: 'Log a sale above $30 with receipt number and register time.', href: 'sales/', group: 'cashier', enabled: false },
-    { id: 'scorecard', name: 'Monthly Scorecard', description: 'Your $30+ points, on-time audits, and order requests.', href: 'scorecard/', group: 'cashier', enabled: false },
-    { id: 'order-requests', name: 'Order Requests', description: 'Log low or missing items for Sunday ordering.', href: 'orders/', group: 'cashier', enabled: false },
-    { id: 'pricing-tools', name: 'Pricing Tools', description: 'Report items that will not scan and check price history.', href: 'pricing/', group: 'cashier', enabled: false },
-    { id: 'help-tickets', name: 'Help & Requests', description: 'Scheduling, HR, salary, equipment, and general requests.', href: 'tickets/', group: 'cashier', enabled: false },
+    { id: 'high-value', name: 'High-Value Sales ($30+)', description: 'Log a sale above $30 with receipt number and register time.', href: 'sales/', group: 'cashier', enabled: true },
+    { id: 'scorecard', name: 'Monthly Scorecard', description: 'Your $30+ points, on-time audits, and order requests.', href: 'scorecard/', group: 'cashier', enabled: true },
+    { id: 'order-requests', name: 'Order Requests', description: 'Log low or missing items for Sunday ordering.', href: 'orders/', group: 'cashier', enabled: true },
+    { id: 'pricing-tools', name: 'Pricing Tools', description: 'Report items that will not scan and check price history.', href: 'pricing/', group: 'cashier', enabled: true },
+    { id: 'help-tickets', name: 'Help & Requests', description: 'Scheduling, HR, salary, equipment, and general requests.', href: 'tickets/', group: 'cashier', enabled: true },
     { id: 'onboarding', name: 'Onboarding', description: 'Submit missing hiring forms and view submitted copies.', href: 'onboarding/', group: 'cashier', enabled: false },
     { id: 'cashier-audit', name: 'Cashier Audit', description: 'Opening walkthrough for Thomasville Chevron and Thomasville Outrun.', href: 'manager-tools/audit/home.html', group: 'cashier', enabled: false },
-    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Store close, till close, audit, and other shift tools.', href: 'cashier-ops/', group: 'cashier', enabled: true },
-    { id: 'cashier-btc-catalog', name: 'BTC Catalog', description: 'Search products, photos, and scannable barcodes. No prices.', href: 'cashier-tools/btc-catalog.html', group: 'cashier', enabled: false },
+    { id: 'cashier-tools', name: 'Cashier Tools', description: 'Till close, Daily Shift Checklist, voids, and store tools.', href: 'cashier-ops/', group: 'cashier', enabled: false },
+    { id: 'cashier-btc-catalog', name: 'BTC Catalog', description: 'Search products, photos, and scannable barcodes. No prices.', href: 'cashier-tools/btc-catalog.html', group: 'cashier', enabled: true },
     { id: 'product-issue', name: 'Product Issue / Low Stock', description: "Won't scan, missing or wrong price, a deal, or low stock.", href: 'cashier-tools/product_issue.html', group: 'cashier', enabled: false },
     { id: 'item-photo-count', name: 'Item Photo Count', description: 'Photo each item, then enter the name and quantity. Use 0 if completely out of stock.', href: ITEM_PHOTO_URL, group: 'cashier', enabled: false },
-    { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: false },
-    { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: false },
-    { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier', enabled: false },
-    { id: 'handbook', name: 'Cashier Employee Handbook', description: 'Handbook for cashiers at both stores.', href: HANDBOOK, group: 'cashier', external: true, enabled: false },
-    { id: 'my-schedule-phone', name: 'My Schedule (phone)', description: "One person's shifts on their phone.", href: 'manager-tools/schedule_view.html', group: 'cashier', enabled: false }
+    { id: 'supply-request', name: 'Supply Request', description: 'Bags, bands, cleaning supplies, and receipt paper.', href: 'cashier-tools/supply_request.html', group: 'cashier', enabled: true },
+    { id: 'void-nosale', name: 'Void / No-Sale', description: 'Log a void or drawer open, with a photo of the slip.', href: 'cashier-tools/void_nosale.html', group: 'cashier', enabled: true },
+    { id: 'expenses-cashier', name: 'Expenses', description: 'Non-vendor cash out, with a photo of the receipt.', href: 'manager-tools/expenses.html?from=cashier', group: 'cashier', enabled: true },
+    { id: 'handbook', name: 'Cashier Employee Handbook', description: 'Handbook for cashiers at both stores.', href: HANDBOOK, group: 'cashier', external: true, enabled: true },
+    { id: 'my-schedule-phone', name: 'My Schedule (phone)', description: "One person's shifts on their phone.", href: 'manager-tools/schedule_view.html', group: 'cashier', enabled: false },
+    { id: 'cash-box-handover', name: '$300 Cash Box Handover', description: 'Extra till handover. Count the cash box, then start the shift.', href: 'training/cash-box-handover/', group: 'cashier', enabled: true },
+    { id: 'counting-tool', name: 'Counting Tool', description: 'Count inventory with the barcode scanner.', href: COUNTING_TOOL, group: 'cashier', external: true, enabled: true, helpHref: COUNTING_TRAINING, helpLabel: 'Help' },
+    { id: 'counting-app-training', name: 'Counting App Training', description: 'How to count stock with the counting app.', href: COUNTING_TRAINING, group: 'cashier', external: true, enabled: true }
   ];
 
   var MANAGER_TOOLS = [
@@ -84,6 +89,14 @@
     { id: 'personal-expense', name: 'Personal Expense Reimbursement', description: 'Submit an out-of-pocket store purchase with the receipt photo and amount.', href: 'expenses/', group: 'support' }
   ];
 
+  var MENU_DEFS = [
+    { id: 'shift', name: 'My Shift', description: 'Daily Shift Checklist, Till Close, voids, cash box handover, high-value sales, and store paid-outs.', toolIds: ['shift-start', 'till-close', 'void-nosale', 'cash-box-handover', 'high-value', 'expenses-cashier'] },
+    { id: 'time', name: 'My Schedule & Hours', description: 'Your assigned shifts, clock hours, and monthly scorecard.', toolIds: ['my-schedule', 'hours', 'scorecard'] },
+    { id: 'store', name: 'Store Tools', description: 'Counting, BTC Catalog, orders, pricing, supplies, and help requests.', toolIds: ['counting-tool', 'cashier-btc-catalog', 'order-requests', 'pricing-tools', 'supply-request', 'help-tickets'] },
+    { id: 'training', name: 'Training', description: 'Training lessons, videos, counting app training, and the cashier handbook.', toolIds: ['training', 'training-videos', 'counting-app-training', 'handbook'] },
+    { id: 'pay', name: 'My Pay & Documents', description: 'Pay stubs, personal files, and expense reimbursement.', toolIds: ['documents', 'personal-expense'] }
+  ];
+
   function isLeader(role) {
     return role === 'manager' || role === 'admin';
   }
@@ -92,11 +105,72 @@
     return tool && tool.enabled !== false;
   }
 
+  function toolById(id) {
+    var i;
+    for (i = 0; i < CASHIER_TOOLS.length; i++) if (CASHIER_TOOLS[i].id === id) return CASHIER_TOOLS[i];
+    for (i = 0; i < SUPPORT_TOOLS.length; i++) if (SUPPORT_TOOLS[i].id === id) return SUPPORT_TOOLS[i];
+    return null;
+  }
+
+  function cashierMenus(role) {
+    return MENU_DEFS.map(function (menu) {
+      var ids = menu.toolIds.slice();
+      if (role === 'support' && menu.id === 'shift') ids = ['support-checklist'].concat(ids);
+      var tools = ids.map(toolById).filter(Boolean);
+      return {
+        id: menu.id,
+        name: menu.name,
+        description: menu.description,
+        href: 'cashier-ops/?menu=' + menu.id,
+        group: role === 'support' ? 'support' : 'cashier',
+        tools: tools
+      };
+    });
+  }
+
+  function cashierHomeMenus(role) {
+    return cashierMenus(role).map(function (menu) {
+      return {
+        id: 'menu-' + menu.id,
+        menuId: menu.id,
+        name: menu.name,
+        description: menu.description,
+        href: menu.href,
+        group: menu.group
+      };
+    });
+  }
+
+  function cashierMenu(menuId, role) {
+    var menus = cashierMenus(role);
+    var i;
+    for (i = 0; i < menus.length; i++) if (menus[i].id === menuId) return menus[i];
+    return null;
+  }
+
   function cashierOpsTools() {
-    var skip = {
-      hours: 1, 'my-schedule': 1, training: 1, 'training-videos': 1, documents: 1, 'personal-expense': 1, 'cashier-tools': 1, portal: 1, 'cashier-checklist': 1
-    };
-    return CASHIER_TOOLS.filter(function (tool) { return !skip[tool.id]; });
+    var seen = {};
+    var out = [];
+    cashierMenus('cashier').forEach(function (menu) {
+      menu.tools.forEach(function (tool) {
+        if (seen[tool.id]) return;
+        seen[tool.id] = true;
+        out.push(tool);
+      });
+    });
+    return out;
+  }
+
+  function cashierOpsSections() {
+    return cashierMenus('cashier').map(function (menu) {
+      return { id: menu.id, name: menu.name, tools: menu.tools };
+    });
+  }
+
+  function cashierHomeSections() {
+    return cashierMenus('cashier').map(function (menu) {
+      return { id: menu.id, name: menu.name, tools: menu.tools };
+    });
   }
 
   function storeSlug(value) {
@@ -122,14 +196,10 @@
   }
 
   function toolsFor(role) {
-    var cashier = CASHIER_TOOLS.slice();
-    if (role === 'cashier') {
-      return cashier.filter(function (tool) {
-        return tool.id !== 'portal' && cashierToolEnabled(tool);
-      });
-    }
-    if (role === 'support') return SUPPORT_TOOLS.slice();
+    if (role === 'cashier') return cashierHomeMenus('cashier');
+    if (role === 'support') return cashierHomeMenus('support');
     if (!isLeader(role)) return [];
+    var cashier = CASHIER_TOOLS.slice();
     var manager = MANAGER_TOOLS.slice();
     if (role === 'admin') {
       manager = manager.map(function (tool) {
@@ -155,7 +225,7 @@
       });
     }
     cashier = cashier.filter(function (tool) {
-      return tool.id !== 'hours' && tool.id !== 'documents' && tool.id !== 'cashier-tools' && tool.id !== 'cashier-checklist';
+      return tool.id !== 'hours' && tool.id !== 'documents' && tool.id !== 'cashier-tools' && tool.id !== 'cashier-checklist' && tool.id !== 'counting-tool' && tool.id !== 'cash-box-handover' && tool.id !== 'counting-app-training';
     });
     return manager.concat(cashier);
   }
@@ -190,11 +260,17 @@
     CASHIER_TOOLS: CASHIER_TOOLS,
     MANAGER_TOOLS: MANAGER_TOOLS,
     SUPPORT_TOOLS: SUPPORT_TOOLS,
+    MENU_DEFS: MENU_DEFS,
     toolsFor: toolsFor,
     groupsFor: groupsFor,
     isLeader: isLeader,
     cashierToolEnabled: cashierToolEnabled,
     cashierOpsTools: cashierOpsTools,
+    cashierOpsSections: cashierOpsSections,
+    cashierHomeSections: cashierHomeSections,
+    cashierMenus: cashierMenus,
+    cashierHomeMenus: cashierHomeMenus,
+    cashierMenu: cashierMenu,
     itemPhotoHref: itemPhotoHref,
     isHttpHref: isHttpHref,
     roleLabel: roleLabel

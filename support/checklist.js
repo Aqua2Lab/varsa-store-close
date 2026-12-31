@@ -18,6 +18,7 @@
   }
   function demo() { return qs('demo') === '1'; }
   function homeHref() { return demo() ? '../?demo=1' : '../'; }
+  function parentHref() { return '../cashier-ops/?menu=shift' + (demo() ? '&demo=1' : ''); }
   function loadSession() {
     try {
       var data = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
@@ -122,7 +123,8 @@
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Shift Checklist &amp; Photos</p></div>' +
       '<div class="toolbar"><a class="help" href="' + h(demo() ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a>' +
-      '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div></header>' +
+      '<a class="back" id="back" href="' + h(parentHref()) + '">Back</a>' +
+      '<a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>' +
       '<div class="wrap">' +
       '<section class="card shift-bar">' +
       '<div><label for="store">Store</label><select id="store">' + defaults.STORES.map(function (name) {

@@ -88,11 +88,11 @@ async function main() {
   await page.fill('#login-email', 'miraclemcrae001@gmail.com');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
-  await page.waitForSelector('[data-tool="cashier-checklist"]');
+  await page.waitForSelector('[data-tool="menu-shift"]');
   await page.evaluate(function () {
     localStorage.setItem('varsa.ops.v1', JSON.stringify({ checklists: { start: [], end: [] }, progress: {}, shiftsLive: [] }));
   });
-  await page.click('[data-tool="cashier-checklist"]');
+  await page.goto(origin + '/cashier-checklist/?demo=1');
   await page.waitForSelector('#current-task');
   assert.ok((await page.locator('#section-count').innerText()).indexOf('Opening & $300 Register Till') >= 0);
   assert.ok((await page.locator('#current-task').innerText()).indexOf('$300') >= 0);

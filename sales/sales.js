@@ -7,7 +7,7 @@
   function render() {
     var mine = data.sales.filter(function (s) { return manager || s.cashier === session.user.name; });
     var pending = data.sales.filter(function (s) { return s.status === 'Pending'; });
-    document.getElementById('app').innerHTML = ui.header(manager ? 'Sales Validation' : 'High-Value Sales', manager ? ui.href('../manager/') : ui.href('../cashier-ops/')) +
+    document.getElementById('app').innerHTML = ui.header(manager ? 'Sales Validation' : 'High-Value Sales', manager ? ui.href('../manager/') : ui.cashierMenuHref('shift')) +
       '<div class="wrap">' + (manager ? ui.storeSwitcher(session.user.role) : '') +
       (manager ? '' : '<div class="card"><h1>Log Any High-Value Sale ($30+)</h1><p class="muted">Any item or basket above $30 qualifies.</p>' +
         '<label>Sale amount</label><input id="sale-amount" type="number" step="0.01" min="30.01">' +

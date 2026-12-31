@@ -1088,6 +1088,12 @@
   }
   function scheduleUrl() { return (appConfig().SCHEDULE_URL) || '../manager-tools/schedule.html'; }
   function homeUrl() { return state.demo ? '../?demo=1' : '../'; }
+  function parentUrl() {
+    var nav = root.VARSA_CASHIER_NAV;
+    var role = state.user && state.user.role;
+    if (!role || role === 'manager' || role === 'admin') return homeUrl();
+    return '../cashier-ops/?menu=time' + (state.demo ? '&demo=1' : '');
+  }
   function videosUrl() { return state.demo ? '../training-videos/?demo=1' : '../training-videos/'; }
   function demoBar() {
     if (!state.demo) return '';
@@ -1135,7 +1141,7 @@
     var nav = views.map(function (v) {
       return '<button type="button" data-view="' + v.id + '" aria-pressed="' + (state.view === v.id ? 'true' : 'false') + '">' + h(v.label) + '</button>';
     }).join('');
-    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><div class="top-actions"><a class="home" id="home" href="' + homeUrl() + '">Home</a><button type="button" class="logout" id="logout">Log out</button></div></header>' +
+    document.getElementById('app').innerHTML = '<header class="topbar"><div class="identity"><p class="brand"><a href="' + homeUrl() + '" style="color:inherit;text-decoration:none">Varsa Group</a></p><p class="user-line"><span class="user-name">' + h(state.user.name) + '</span> <span class="role-badge">' + h(roleName(state.user.role)) + '</span></p></div><div class="top-actions"><a class="back" id="back" href="' + parentUrl() + '">Back</a><a class="home" id="home" href="' + homeUrl() + '">Home</a><button type="button" class="logout" id="logout">Log out</button></div></header>' +
       '<div class="wrap">' + demoBar() + '<nav class="nav" aria-label="Portal">' + nav + '</nav>' + flashHtml() + body +
       '<p class="foot"><a href="' + homeUrl() + '">Varsa Group home</a> · <a href="' + videosUrl() + '">Training Videos</a> · Thomasville Chevron · Thomasville Outrun</p></div>' + dialogHtml();
   }

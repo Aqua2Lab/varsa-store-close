@@ -145,6 +145,13 @@
       title: '$300 Shift Handover Process (Cash Box)',
       description: 'Count the extra till, load $300, then refill the cash box and make a Safe Drop.',
       href: 'cash-box-handover/'
+    },
+    {
+      id: 'counting-app-training',
+      title: 'Counting App Training',
+      description: 'How to count stock with the counting app.',
+      href: 'https://aqua2lab.github.io/barcode-scanner/training.html',
+      external: true
     }
   ];
 

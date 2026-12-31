@@ -10,7 +10,7 @@
       if (!manager && t.email !== session.user.email) return false;
       return filter === 'All' || t.category === filter;
     });
-    document.getElementById('app').innerHTML = ui.header(manager ? 'Tickets' : 'Help & Requests', manager ? ui.href('../manager/') : ui.homeHref()) +
+    document.getElementById('app').innerHTML = ui.header(manager ? 'Tickets' : 'Help & Requests', manager ? ui.href('../manager/') : ui.cashierMenuHref('store')) +
       '<div class="wrap">' + (manager ? '<div class="pills">' + ['All'].concat(rules.TICKET_CATEGORIES).map(function (c) {
         return '<button type="button" data-filter="' + c + '">' + c + '</button>';
       }).join('') + '</div>' : '<div class="card"><div class="pills" id="cats">' + rules.TICKET_CATEGORIES.map(function (c) {
