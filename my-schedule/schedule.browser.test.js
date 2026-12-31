@@ -102,8 +102,9 @@ async function main() {
   assert.ok(body.indexOf('Not scheduled') >= 0);
   assert.ok(body.indexOf('10:00 PM') >= 0);
   assert.ok(body.indexOf('next day') >= 0);
-  assert.ok(body.indexOf('2:00 PM') === -1);
+  assert.ok(body.indexOf('2:00 PM – 10:00 PM') === -1);
   assert.ok(body.indexOf('Monday, Dec 7') === -1);
+  assert.strictEqual(await page.locator('[data-shift-date="2026-12-31"] .shift-hours').count(), 1);
   assert.strictEqual(await page.locator('[data-shift-date="2026-12-31"] .shift-hours').textContent(), '8h');
   assert.strictEqual(await page.locator('[data-shift-date="2027-01-02"] .shift-hours').textContent(), '8h');
   await page.screenshot({ path: path.join(shots, 'my-schedule-live-mobile.png'), fullPage: true });

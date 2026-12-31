@@ -100,14 +100,14 @@ api.writeOps_({
 
 var user = { email: 'casey@example.com', name: 'Casey Cashier' };
 var mine = api.myShiftsLive_(user);
-assert.deepStrictEqual(mine.map(function (s) { return s.id; }), ['week', 'today', 'later']);
+assert.strictEqual(mine.map(function (s) { return s.id; }).join(','), 'week,today,later');
 assert.strictEqual(mine[0].hours, '');
 assert.strictEqual(mine[1].store, 'Thomasville Outrun');
 assert.strictEqual(mine[1].start, '22:00');
 assert.strictEqual(mine[1].end, '06:00');
 
 var other = api.myShiftsLive_({ email: 'other@example.com', name: 'Casey Cashier' });
-assert.deepStrictEqual(other.map(function (s) { return s.id; }), ['other-email']);
+assert.strictEqual(other.map(function (s) { return s.id; }).join(','), 'other-email');
 
 var gs = fs.readFileSync(path.join(__dirname, 'PortalApi.gs'), 'utf8');
 assert.ok(gs.indexOf('PORTAL_API_VERSION = 10') >= 0);
