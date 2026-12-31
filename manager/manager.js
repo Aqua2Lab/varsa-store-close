@@ -49,6 +49,7 @@
         ['Training lessons', 'Cash-handling and closing steps for each store.', '../training/'],
         ['Training Videos', 'Pump, slushie, coffee, and fountain cleaning clips.', '../training-videos/'],
         ['Counting App Training', 'How to count stock with the counting app.', 'https://aqua2lab.github.io/barcode-scanner/training.html'],
+        ['Employee Portal Training', 'Step-by-step guide to every cashier screen in the Varsa Group portal.', '../training/portal/'],
         ['Cashier Employee Handbook', 'Handbook for cashiers at both stores.', 'https://docs.google.com/document/d/1vQjqLjGieR6AYwnJVMOlK54bCtEt9f-bYu_75o4cCnY/edit']
       ]
     },

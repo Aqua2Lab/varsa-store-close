@@ -125,6 +125,7 @@ function cashierReachableFiles() {
     'cashier-ops/?menu=training',
     'cashier-ops/?menu=pay',
     'cashier-ops/?menu=performance',
+    'training/portal/',
     'feedback/',
     'cashier-tools/',
     'cashier-tools/index.html',

@@ -101,6 +101,7 @@ function cashierPages() {
     { name: 'Check Upload', path: '/manager-tools/check_upload.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Help & Requests', path: '/tickets/?demo=1', home: true, back: 'menu=store' },
     { name: 'Training lessons', path: '/training/?demo=1', home: true, back: 'menu=training' },
+    { name: 'Employee Portal Training', path: '/training/portal/?demo=1', home: true, back: 'menu=training' },
     { name: 'Training Videos', path: '/training-videos/?demo=1', home: true, back: 'menu=training' },
     { name: 'Pay Stubs & Documents', path: '/documents/?demo=1', home: true, back: 'menu=pay' },
     { name: 'Personal Expense Reimbursement', path: '/expenses/?demo=1', home: true, back: 'menu=pay' },
@@ -214,8 +215,10 @@ async function main() {
     }
     if (spec.menu) await page.waitForSelector('.page-title');
     if (spec.name === 'Training menu') {
+      assert.strictEqual(await page.locator('[data-group="mandatory"] h2').textContent(), 'Mandatory Training');
       assert.ok(await page.locator('[data-tool="counting-app-training"]').count() === 1);
       assert.strictEqual(await page.locator('[data-tool="counting-app-training"]').getAttribute('href'), 'https://aqua2lab.github.io/barcode-scanner/training.html');
+      assert.ok(await page.locator('[data-tool="employee-portal-training"]').count() === 1);
     }
     if (spec.name === 'Store Tools menu') {
       assert.strictEqual(await page.locator('[data-help="counting-tool"]').getAttribute('href'), 'https://aqua2lab.github.io/barcode-scanner/training.html');

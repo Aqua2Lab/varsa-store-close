@@ -151,7 +151,15 @@
       title: 'Counting App Training',
       description: 'How to count stock with the counting app.',
       href: 'https://aqua2lab.github.io/barcode-scanner/training.html',
-      external: true
+      external: true,
+      mandatory: true
+    },
+    {
+      id: 'employee-portal-training',
+      title: 'Employee Portal Training',
+      description: 'Step-by-step guide to every cashier screen in the Varsa Group portal.',
+      href: 'portal/',
+      mandatory: true
     }
   ];
 

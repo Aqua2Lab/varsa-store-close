@@ -90,14 +90,20 @@
       location.replace(homeHref());
       return;
     }
-    var cards = menu.tools.map(cashierTool).map(toolCard).join('');
+    var mandatoryIds = { 'counting-app-training': 1, 'employee-portal-training': 1 };
+    var mandatory = menu.id === 'training' ? menu.tools.filter(function (tool) { return mandatoryIds[tool.id]; }) : [];
+    var rest = menu.id === 'training' ? menu.tools.filter(function (tool) { return !mandatoryIds[tool.id]; }) : menu.tools;
+    var cards = rest.map(cashierTool).map(toolCard).join('');
     var vendor = menu.id === 'store'
       ? '<section class="section" data-group="vendor"><h2>Vendor Deliveries</h2><div class="cards">' + vendorTools().map(toolCard).join('') + '</div></section>'
+      : '';
+    var mandatoryHtml = mandatory.length
+      ? '<section class="section" data-group="mandatory"><h2>Mandatory Training</h2><div class="cards">' + mandatory.map(cashierTool).map(toolCard).join('') + '</div></section>'
       : '';
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">' + h(menu.name) + '</p></div>' +
       '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>' +
-      '<div class="wrap cashier-home"><h1 class="page-title">' + h(menu.name) + '</h1><div class="cards">' + cards + '</div>' + vendor + '</div>';
+      '<div class="wrap cashier-home"><h1 class="page-title">' + h(menu.name) + '</h1>' + mandatoryHtml + '<div class="cards">' + cards + '</div>' + vendor + '</div>';
   }
 
   state.demo = qs('demo') === '1';
