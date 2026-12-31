@@ -1,4 +1,4 @@
-/* Employee Portal Training loads, every section image is present, and Mandatory Training is on the menu.
+/* Employee Portal Training player loads, voice controls exist, and the quiz scores a pass.
    Run: node training/portal/portal.browser.test.js */
 'use strict';
 
@@ -39,8 +39,17 @@ function startServer() {
   });
 }
 
+async function pausePlayer(page) {
+  var play = page.locator('#playBtn');
+  if (await play.count()) {
+    var label = await play.textContent();
+    if (label === 'Pause') await play.click();
+  }
+}
+
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
+  if (!fs.existsSync(playwrightPath)) throw new Error('playwright-core missing at ' + playwrightPath);
   var chromium = require(playwrightPath).chromium;
   var server = await startServer();
   var origin = 'http://127.0.0.1:' + server.address().port;
@@ -64,7 +73,7 @@ async function main() {
   assert.strictEqual(await page.locator('[data-group="mandatory"] h2').textContent(), 'Mandatory Training');
   assert.ok(await page.locator('[data-tool="counting-app-training"]').count() === 1);
   assert.ok(await page.locator('[data-tool="employee-portal-training"]').count() === 1);
-  await page.screenshot({ path: path.join(shots, 'cashier-training-mandatory.png'), fullPage: true });
+  assert.strictEqual(await page.locator('[data-tool="employee-portal-training"]').getAttribute('href'), '../training/portal/?demo=1');
 
   await page.goto(origin + '/training/?demo=1');
   await page.waitForSelector('[data-group="mandatory"]');
@@ -72,40 +81,91 @@ async function main() {
   assert.ok(await page.locator('[data-guide="employee-portal-training"]').count() === 1);
 
   await page.goto(origin + '/training/portal/?demo=1');
-  await page.waitForSelector('#toc');
-  await page.waitForFunction(function () {
-    return Array.prototype.every.call(document.querySelectorAll('section.lesson img'), function (img) {
-      return img.complete && img.naturalWidth > 0;
-    });
-  });
+  await page.waitForSelector('#startBtn');
   assert.ok(await page.locator('a#home').count() === 1);
   assert.ok(await page.locator('#back').count() === 1);
   assert.ok((await page.locator('h1').textContent()).indexOf('Employee Portal Training') >= 0);
-  await page.screenshot({ path: path.join(shots, 'portal-training-toc-mobile.png'), fullPage: false });
-
-  var missing = await page.$$eval('section.lesson', function (nodes) {
-    return nodes.filter(function (section) {
-      var img = section.querySelector('img');
-      return !img || !img.getAttribute('src') || img.naturalWidth < 1;
-    }).map(function (section) { return section.id; });
+  await page.fill('#cashierName', 'Miracle McRae');
+  await page.click('#startBtn');
+  await page.waitForSelector('#stepText');
+  await pausePlayer(page);
+  assert.ok((await page.locator('.top span').textContent()).indexOf('Step 1 of 31') >= 0);
+  assert.strictEqual(await page.locator('h1').textContent(), 'Sign in');
+  assert.ok(await page.locator('#muteBtn').count() === 1);
+  assert.ok(await page.locator('#replayBtn').count() === 1);
+  assert.ok(await page.locator('#playBtn').count() === 1);
+  assert.ok(await page.locator('#nextBtn').count() === 1);
+  assert.ok(await page.locator('#backBtn').count() === 1);
+  assert.ok(await page.locator('.bar').count() === 1);
+  await page.waitForFunction(function () {
+    var img = document.querySelector('.shot img');
+    return img && img.complete && img.naturalWidth > 0;
   });
-  assert.deepStrictEqual(missing, [], 'sections missing a loaded screenshot: ' + missing.join(', '));
+  await page.screenshot({ path: path.join(shots, 'portal-training-player-step1.png'), fullPage: false });
 
-  await page.click('a[href="#till-close"]');
-  await page.waitForSelector('#till-close img');
-  await page.screenshot({ path: path.join(shots, 'portal-training-till-close-mobile.png'), fullPage: false });
+  await page.click('#nextBtn');
+  await pausePlayer(page);
+  assert.strictEqual(await page.locator('h1').textContent(), 'Home');
+  await page.click('#nextBtn');
+  await pausePlayer(page);
+  assert.strictEqual(await page.locator('h1').textContent(), "Today's Updates");
 
-  await page.click('a[href="#feedback"]');
-  await page.waitForSelector('#feedback img');
-  await page.screenshot({ path: path.join(shots, 'portal-training-feedback-mobile.png'), fullPage: false });
+  var guard = 0;
+  while ((await page.locator('h1').textContent()) !== 'Till Close' && guard < 40) {
+    await page.click('#nextBtn');
+    await pausePlayer(page);
+    guard += 1;
+  }
+  assert.strictEqual(await page.locator('h1').textContent(), 'Till Close');
+  await page.waitForFunction(function () {
+    var img = document.querySelector('.shot img');
+    return img && img.complete && img.naturalWidth > 0;
+  });
+  await page.screenshot({ path: path.join(shots, 'portal-training-player-till-close.png'), fullPage: false });
 
-  await page.click('#quick-check button[data-answer="no"]');
-  assert.ok(await page.locator('#quick-check .ok').count() >= 1);
+  guard = 0;
+  while (await page.locator('#nextBtn').count() && (await page.locator('#nextBtn').textContent()) !== 'Start quiz' && guard < 40) {
+    await page.click('#nextBtn');
+    await pausePlayer(page);
+    guard += 1;
+  }
+  await page.click('#nextBtn');
+  await page.waitForSelector('[data-choice]');
+  assert.ok((await page.locator('.top span').textContent()).indexOf('Question 1 of 15') >= 0);
+  await page.screenshot({ path: path.join(shots, 'portal-training-quiz.png'), fullPage: false });
+
+  var quiz = await page.evaluate(function () { return window.PortalTraining.QUIZ; });
+  var i;
+  for (i = 0; i < quiz.length; i++) {
+    await page.click('[data-choice="' + quiz[i].answer + '"]');
+    await page.waitForSelector('.explain');
+    await page.click('#nextBtn');
+  }
+  await page.waitForSelector('#scoreLine');
+  assert.strictEqual(await page.locator('#scoreName').textContent(), 'Miracle McRae');
+  assert.ok((await page.locator('#scoreWhen').textContent()).length > 8);
+  assert.strictEqual(await page.locator('#scoreLine').textContent(), 'You scored 15/15');
+  assert.ok((await page.locator('#scoreResult').textContent()).indexOf('Passed') >= 0);
+  assert.ok(await page.locator('#retakeBtn').count() === 1);
+  await page.screenshot({ path: path.join(shots, 'portal-training-score-pass.png'), fullPage: false });
+
+  await page.click('#retakeBtn');
+  await page.waitForSelector('[data-choice]');
+  quiz = await page.evaluate(function () { return window.PortalTraining.QUIZ; });
+  for (i = 0; i < quiz.length; i++) {
+    var wrong = (quiz[i].answer + 1) % 4;
+    var pick = i < 11 ? quiz[i].answer : wrong;
+    await page.click('[data-choice="' + pick + '"]');
+    await page.waitForSelector('.explain');
+    await page.click('#nextBtn');
+  }
+  await page.waitForSelector('#scoreLine');
+  assert.strictEqual(await page.locator('#scoreLine').textContent(), 'You scored 11/15');
+  assert.ok((await page.locator('#scoreResult').textContent()).indexOf('Not yet') >= 0);
 
   var body = await page.locator('body').innerText();
   assert.strictEqual(/sunshine/i.test(body), false);
-  assert.ok(body.indexOf('Thomasville Chevron') >= 0);
-  assert.ok(body.indexOf('Thomasville Outrun') >= 0);
+  assert.ok(body.indexOf('Miracle McRae') >= 0);
 
   await browser.close();
   server.close();

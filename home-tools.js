@@ -43,7 +43,7 @@
     { id: 'cash-box-handover', name: '$300 Cash Box Handover', description: 'Extra till handover. Count the cash box, then start the shift.', href: 'training/cash-box-handover/', group: 'cashier', enabled: true },
     { id: 'counting-tool', name: 'Counting Tool', description: 'Count inventory with the barcode scanner.', href: COUNTING_TOOL, group: 'cashier', external: true, enabled: true, helpHref: COUNTING_TRAINING, helpLabel: 'Help' },
     { id: 'counting-app-training', name: 'Counting App Training', description: 'How to count stock with the counting app.', href: COUNTING_TRAINING, group: 'cashier', external: true, enabled: true },
-    { id: 'employee-portal-training', name: 'Employee Portal Training', description: 'Step-by-step guide to every cashier screen in the Varsa Group portal.', href: 'training/portal/', group: 'cashier', enabled: true },
+    { id: 'employee-portal-training', name: 'Employee Portal Training', description: 'Spoken step-by-step player for every cashier screen, then a scored quiz.', href: 'training/portal/', group: 'cashier', enabled: true },
     { id: 'my-feedback', name: 'My Feedback', description: 'Notes managers left for you. Acknowledge each one after you read it.', href: 'feedback/', group: 'cashier', enabled: true }
   ];
 

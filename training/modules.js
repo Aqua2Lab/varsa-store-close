@@ -157,7 +157,7 @@
     {
       id: 'employee-portal-training',
       title: 'Employee Portal Training',
-      description: 'Step-by-step guide to every cashier screen in the Varsa Group portal.',
+      description: 'Spoken step-by-step player for every cashier screen, then a scored quiz.',
       href: 'portal/',
       mandatory: true
     }
