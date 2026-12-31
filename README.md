@@ -45,7 +45,7 @@ The page shows the cash box photo and the four extra-till steps: the incoming ca
 
 Cashiers open **Training**, then **Mandatory Training**, then **Employee Portal Training**. The same player is at `/training/portal/` after the portal sign-in.
 
-The lesson is a phone player like Counting App Training: one screen per cashier tool, a phone screenshot, a spoken voice-over, Play / Pause, Replay, Mute, Back, Next, and a progress bar. After the last step it gives 15 questions. Pass is 12 or more. The score screen shows the cashier name, score, pass or fail, and the date and time so they can screenshot it and send it in. Retry starts the quiz again.
+The lesson is a phone player like Counting App Training: one screen per cashier tool, a phone screenshot, a spoken voice-over, Play / Pause, Replay, Mute, Back, Next, and a progress bar. Each step is read sentence by sentence and advances only after the last sentence finishes. If the phone has not unlocked speech yet, the step stays on screen and asks the cashier to tap Play. After the last step it gives 15 questions. Pass is 12 or more. The score screen shows the cashier name, score, pass or fail, and the date and time so they can screenshot it and send it in. Retry starts the quiz again.
 
 Checks: `node training/portal/portal.test.js` and `node training/portal/portal.browser.test.js`.
 
