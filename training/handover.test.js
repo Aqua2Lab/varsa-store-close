@@ -52,6 +52,7 @@ assert.ok(css.indexOf('@media print') >= 0);
 assert.ok(js.indexOf('window.print') >= 0);
 assert.ok(training.GUIDES[0].id === 'cash-box-handover');
 assert.ok(training.GUIDES.some(function (guide) { return guide.id === 'counting-app-training' && guide.title === 'Counting App Training' && guide.href === 'https://aqua2lab.github.io/barcode-scanner/training.html'; }));
+assert.ok(training.GUIDES.some(function (guide) { return guide.id === 'employee-portal-training' && guide.href === 'portal/' && guide.mandatory === true; }));
 assert.ok(trainingJs.indexOf('data-guide') >= 0);
 assert.ok(fs.readFileSync(path.join(root, 'modules.js'), 'utf8').indexOf('cash-box-handover/') >= 0);
 

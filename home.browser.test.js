@@ -225,6 +225,8 @@ async function main() {
   await page.waitForSelector('[data-tool="training"]');
   await page.click('[data-tool="training"]');
   await page.waitForSelector('[data-guide="cash-box-handover"]');
+  assert.strictEqual(await page.locator('[data-group="mandatory"] h2').textContent(), 'Mandatory Training');
+  assert.ok(await page.locator('[data-guide="employee-portal-training"]').count() === 1);
   assert.ok(await page.locator('[data-guide="counting-app-training"]').count() === 1);
   assert.strictEqual(await page.locator('[data-guide="counting-app-training"]').getAttribute('href'), 'https://aqua2lab.github.io/barcode-scanner/training.html');
   assert.ok((await page.locator('[data-guide="counting-app-training"]').innerText()).indexOf('How to count stock with the counting app.') >= 0);
@@ -260,9 +262,11 @@ async function main() {
   await page.waitForSelector('[data-guide="cash-box-handover"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="training"]');
-  assert.deepStrictEqual(await toolNames(page), ['Training lessons', 'Training Videos', 'Counting App Training', 'Cashier Employee Handbook']);
+  assert.strictEqual(await page.locator('[data-group="mandatory"] h2').textContent(), 'Mandatory Training');
+  assert.deepStrictEqual(await toolNames(page), ['Counting App Training', 'Employee Portal Training', 'Training lessons', 'Training Videos', 'Cashier Employee Handbook']);
   assert.strictEqual(await page.locator('[data-tool="counting-app-training"]').getAttribute('href'), 'https://aqua2lab.github.io/barcode-scanner/training.html');
   assert.strictEqual(await page.locator('[data-tool="counting-app-training"]').getAttribute('target'), '_blank');
+  assert.strictEqual(await page.locator('[data-tool="employee-portal-training"]').getAttribute('href'), '../training/portal/?demo=1');
   await page.click('#home');
   await page.waitForSelector('[data-tool="menu-training"]');
 
@@ -281,7 +285,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-training-videos-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="training-videos"]');
-  assert.deepStrictEqual(await toolNames(page), ['Training lessons', 'Training Videos', 'Counting App Training', 'Cashier Employee Handbook']);
+  assert.deepStrictEqual(await toolNames(page), ['Counting App Training', 'Employee Portal Training', 'Training lessons', 'Training Videos', 'Cashier Employee Handbook']);
   await page.click('#home');
   await page.waitForSelector('[data-tool="menu-pay"]');
 
