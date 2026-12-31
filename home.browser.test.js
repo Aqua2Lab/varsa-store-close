@@ -311,7 +311,8 @@ async function main() {
   assert.ok(await page.locator('#home').count() === 1);
   assert.ok(await page.locator('#login-email').count() === 0);
   var opsTools = await toolNames(page);
-  assert.deepStrictEqual(opsTools, ['Counting Tool', 'BTC Catalog', 'Order Requests', 'Pricing Tools', 'Supply Request', 'Help & Requests']);
+  assert.deepStrictEqual(opsTools, ['Counting Tool', 'BTC Catalog', 'Order Requests', 'Item Not Scanning', 'Supply Request', 'Help & Requests']);
+  assert.ok(opsTools.indexOf('Pricing Tools') === -1);
   assert.ok(opsTools.indexOf('Nightly Store Close') === -1);
   assert.ok(opsTools.indexOf('End of Shift') === -1);
   assert.ok(opsTools.indexOf('Product Issue / Low Stock') === -1);
@@ -324,7 +325,8 @@ async function main() {
   assert.strictEqual(await page.locator('[data-help="counting-tool"]').getAttribute('href'), 'https://aqua2lab.github.io/barcode-scanner/training.html');
   assert.strictEqual(await page.locator('[data-help="counting-tool"]').textContent(), 'Help');
   assert.strictEqual(await page.locator('[data-tool="order-requests"]').getAttribute('href'), '../orders/?demo=1');
-  assert.strictEqual(await page.locator('[data-tool="pricing-tools"]').getAttribute('href'), '../pricing/?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="item-not-scanning"]').getAttribute('href'), '../cashier-tools/item_not_scanning.html?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="item-not-scanning"] small').textContent(), "Item won't scan? Add photo, barcode and name.");
   assert.strictEqual(await page.locator('[data-tool="cashier-btc-catalog"]').getAttribute('href'), '../cashier-tools/btc-catalog.html?demo=1');
   assert.strictEqual(await page.locator('[data-tool="supply-request"]').getAttribute('href'), '../cashier-tools/supply_request.html?demo=1');
   await page.screenshot({ path: path.join(shots, 'portal-cashier-store-menu-mobile.png'), fullPage: true });

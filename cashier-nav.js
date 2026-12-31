@@ -33,6 +33,8 @@
     'pricing/': 'store',
     'pricing/index.html': 'store',
     'cashier-tools/supply_request.html': 'store',
+    'cashier-tools/item_not_scanning.html': 'store',
+    'cashier-tools/product_issue.html': 'store',
     'tickets': 'store',
     'tickets/': 'store',
     'tickets/index.html': 'store',

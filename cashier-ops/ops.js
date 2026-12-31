@@ -56,6 +56,18 @@
     if (href.indexOf('?') >= 0) return href + '&demo=1';
     return href + '?demo=1';
   }
+  function cashierTool(tool) {
+    if (tool && tool.id === 'pricing-tools') {
+      return {
+        id: 'item-not-scanning',
+        name: 'Item Not Scanning',
+        description: "Item won't scan? Add photo, barcode and name.",
+        href: 'cashier-tools/item_not_scanning.html',
+        group: tool.group
+      };
+    }
+    return tool;
+  }
   function toolCard(tool) {
     var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
     var main = '<a class="tool-main" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
@@ -72,7 +84,7 @@
       location.replace(homeHref());
       return;
     }
-    var cards = menu.tools.map(toolCard).join('');
+    var cards = menu.tools.map(cashierTool).map(toolCard).join('');
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">' + h(menu.name) + '</p></div>' +
       '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>' +
