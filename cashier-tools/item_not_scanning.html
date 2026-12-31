@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Item Not Scanning · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="docs.css">
+<title>Item Not Scanning · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="docs.css"><link rel="stylesheet" href="item-scan.css">
 <style>:root{--a1:#f97316;--a2:#e11d48}</style></head><body><div class="wrap">
 <header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="../cashier-ops/?menu=store">← Store Tools</a></span><span class="brand">Varsa Group LLC</span></div>
 <h1><span class="emo">📷</span>Item Not Scanning</h1><p>Item won't scan? Add a photo, barcode, and name. This uses the same Item Issues log as Product Issue / Low Stock.</p></header>
@@ -11,7 +11,7 @@
 <section class="card"><h2><span class="dot"></span>2 · Item details</h2>
 <label>Store *</label><select name="store" data-stores required></select>
 <input type="hidden" name="problem" value="Won't scan / Not in POS">
-<label>Barcode *</label><input type="text" name="upc" inputmode="numeric" required placeholder="Scan or type the barcode" autocomplete="off">
+<label>Barcode *</label><div class="scanrow"><input type="text" name="upc" inputmode="numeric" required placeholder="Scan or type the barcode" autocomplete="off"><button type="button" class="scanbtn" id="scanBarcode" aria-label="Scan barcode"><span class="cam-ic" aria-hidden="true">📷</span> Scan</button></div>
 <label>Product name *</label><input type="text" name="item" required placeholder="e.g. Doritos Nacho 9.25 oz">
 <label>Your name *</label><input type="text" name="cashier" required placeholder="Cashier name">
 </section>
@@ -27,6 +27,9 @@ const $m=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 window.DOC={kind:'item_issue',pre:'ITM',who:'cashier',nameKey:'vc_cashier',storeKey:'vc_store',fileReq:true,fileMsg:'Take a photo of the item, tag or shelf',
  title:r=>$m(r.problem)+' · '+$m(r.item),meta:r=>[r.upc?'UPC '+$m(r.upc):'',r.location?$m(r.location):'','by '+$m(r.cashier)].filter(Boolean).join(' · ')};
 </script><script src="docs.js"></script>
+<script src="vendor/zxing-library-0.21.3.min.js"></script>
+<script src="scanner.js"></script>
+<script src="item-scan.js"></script>
 <script src="../cashier-nav.js"></script>
 <script src="hub-link.js"></script>
 </body></html>

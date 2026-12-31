@@ -1,0 +1,5 @@
+Counting-app barcode stack copied for Item Not Scanning.
+
+- scanner.js is Aqua2Lab/barcode-scanner scanner.js (ScannerKit).
+- zxing-library-0.21.3.min.js is @zxing/library 0.21.3 UMD, the same build the counting app loads.
+- Camera formats, back camera, 3-frame lock, UPC-E to UPC-A, beep, and vibrate follow that app.
