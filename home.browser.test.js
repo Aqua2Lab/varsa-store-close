@@ -295,6 +295,8 @@ async function main() {
   await page.click('[data-tool="store-close"]');
   await page.waitForSelector('h1');
   assert.ok((await page.locator('h1').textContent()).indexOf('Nightly Store Close') >= 0);
+  assert.strictEqual(await page.locator('[data-manager-back]').isVisible(), false);
+  assert.ok((await page.locator('body').innerText()).indexOf('Back to Manager Home') === -1);
   await page.goto(origin + '/cashier-ops/?demo=1');
   await page.waitForSelector('[data-tool="store-close"]');
   await page.click('#back');

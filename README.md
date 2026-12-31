@@ -31,7 +31,7 @@ This is a static GitHub Pages site. The dashboard hides tools by role. A person 
 
 Add `?demo=1` to try cashier, Store Support & Stocking (Calvin Rich), store manager, and owner screens without the live sheet. Demo password: `portal-demo`. Demo PIN: `2468`.
 
-Checks: `node home.test.js`, `node home.nav.test.js`, `node home.browser.test.js`, `node training-videos/videos.test.js`, `node training-videos/videos.browser.test.js`, `node training/handover.test.js`, `node training/handover.browser.test.js`, `node cashier-checklist/checklist.test.js`, `node cashier-checklist/checklist.browser.test.js`, `node support/support.test.js`, `node support/support.browser.test.js`, `node expenses/expenses.test.js`, and `node expenses/expenses.browser.test.js`.
+Checks: `node home.test.js`, `node home.nav.test.js`, `node home.browser.test.js`, `node home.manager-back.browser.test.js`, `node training-videos/videos.test.js`, `node training-videos/videos.browser.test.js`, `node training/handover.test.js`, `node training/handover.browser.test.js`, `node cashier-checklist/checklist.test.js`, `node cashier-checklist/checklist.browser.test.js`, `node support/support.test.js`, `node support/support.browser.test.js`, `node expenses/expenses.test.js`, and `node expenses/expenses.browser.test.js`.
 
 ## $300 Shift Handover Process (Cash Box)
 
