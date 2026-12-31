@@ -106,6 +106,7 @@
     login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
     demoUsers: [],
     updates: { status: 'idle', items: [], unread: 0 },
+    managerUpdates: { status: 'idle', items: [] },
     schedule: { status: 'idle', todayLine: '', tomorrowLine: '' }
   };
 
@@ -295,6 +296,7 @@
     if (href.indexOf('cashier-checklist/') === 0) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
     if (href.indexOf('updates/') === 0) return 'updates/?demo=1';
+    if (href.indexOf('feedback/') === 0) return href.indexOf('?') >= 0 ? href + '&demo=1' : href + '?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
     return href;
   }
@@ -306,6 +308,35 @@
     if (!state.schedule || state.schedule.status !== 'ready') return '';
     return '<p class="sched-snippet" id="sched-today">' + h(state.schedule.todayLine) + '</p>' +
       '<p class="sched-snippet" id="sched-tomorrow">' + h(state.schedule.tomorrowLine) + '</p>';
+  }
+  function managerUpdatesHref() {
+    return state.demo ? 'updates/?demo=1' : 'updates/';
+  }
+  function managerUpdatesSection() {
+    var api = root.VARSA_UPDATES;
+    var pack = state.managerUpdates || {};
+    if (pack.status !== 'ready' || !(pack.items || []).length) return '';
+    var rows = pack.items.slice(0, 3).map(function (row) {
+      var seen = (row.seen || []).map(function (p) {
+        var when = api && api.formatWhen ? api.formatWhen(p.readAt) : (p.readAt || '');
+        return '<button type="button" class="seen-name" data-seen-name="' + h(p.email || p.name) + '" title="' + h(when) + '">' +
+          h(p.name) + '<span class="seen-time">' + h(when) + '</span></button>';
+      }).join(', ') || 'none';
+      var unseen = (row.unseen || []).map(function (p) { return h(p.name); }).join(', ') || 'none';
+      var counts = (row.readCount != null && row.audienceCount != null)
+        ? row.readCount + ' of ' + row.audienceCount + ' read'
+        : '';
+      return '<article class="mgr-update" data-manager-update="' + h(row.id) + '">' +
+        '<div class="mgr-update-top"><b>' + h(row.title) + '</b>' +
+        (counts ? '<span class="mgr-update-count">' + h(counts) + '</span>' : '') + '</div>' +
+        '<p class="mgr-update-list"><span>Seen:</span> ' + seen + '</p>' +
+        '<p class="mgr-update-list"><span>Not seen yet:</span> ' + unseen + '</p>' +
+        '</article>';
+    }).join('');
+    return '<section class="updates-box manager-updates" id="manager-todays-updates">' +
+      '<div class="updates-head"><h2 class="updates-title">Today\'s Updates</h2>' +
+      '<a class="see-all" id="updates-see-all" href="' + h(managerUpdatesHref()) + '">See all</a></div>' +
+      rows + '</section>';
   }
   function updatesSection() {
     var api = root.VARSA_UPDATES;
@@ -387,7 +418,7 @@
     }).join('');
     document.getElementById('app').innerHTML =
       dashHeader(user) +
-      '<div class="wrap">' + demoBar() +
+      '<div class="wrap">' + demoBar() + managerUpdatesSection() +
       '<div class="hero-copy"><h1>Your tools</h1><p class="muted">Thomasville Chevron and Thomasville Outrun. One sign-in for manager tools and store tools.</p></div>' +
       tabs +
       '<label class="visually-hidden" for="q" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Search tools</label>' +
@@ -403,10 +434,70 @@
     if (!state.user) renderLogin();
     else renderDash();
   }
+  function loadManagerUpdates() {
+    var api = root.VARSA_UPDATES;
+    var user = state.user;
+    if (!api || !user || !catalog.isLeader(user.role)) return;
+    state.managerUpdates = { status: 'loading', items: [] };
+    api.list(user).then(function (res) {
+      if (!state.user || !catalog.isLeader(state.user.role)) return;
+      if (!res || !res.ok || api.isSetupError(res)) {
+        state.managerUpdates = { status: 'hidden', items: [] };
+        renderDash();
+        return;
+      }
+      var active = (res.updates || []).filter(function (row) {
+        return row && !row.archived && !row.expired;
+      }).sort(function (a, b) {
+        return String(b.created || '') < String(a.created || '') ? -1 : 1;
+      }).slice(0, 3);
+      if (!active.length) {
+        state.managerUpdates = { status: 'hidden', items: [] };
+        renderDash();
+        return;
+      }
+      return Promise.all(active.map(function (row) {
+        return api.reads(user, row.id).then(function (pack) {
+          var people = (pack && pack.ok && pack.people) || [];
+          return {
+            id: row.id,
+            title: row.title,
+            created: row.created,
+            readCount: pack && pack.readCount != null ? pack.readCount : row.readCount,
+            audienceCount: pack && pack.audienceCount != null ? pack.audienceCount : row.audienceCount,
+            seen: people.filter(function (p) { return p.read; }),
+            unseen: people.filter(function (p) { return !p.read; })
+          };
+        }).catch(function () {
+          return {
+            id: row.id,
+            title: row.title,
+            created: row.created,
+            readCount: row.readCount,
+            audienceCount: row.audienceCount,
+            seen: [],
+            unseen: []
+          };
+        });
+      })).then(function (items) {
+        if (!state.user || !catalog.isLeader(state.user.role)) return;
+        state.managerUpdates = { status: 'ready', items: items };
+        renderDash();
+      });
+    }).catch(function () {
+      if (!state.user || !catalog.isLeader(state.user.role)) return;
+      state.managerUpdates = { status: 'hidden', items: [] };
+      renderDash();
+    });
+  }
   function loadHomeExtras() {
     var api = root.VARSA_UPDATES;
     var user = state.user;
-    if (!api || !user || catalog.isLeader(user.role)) return;
+    if (!api || !user) return;
+    if (catalog.isLeader(user.role)) {
+      loadManagerUpdates();
+      return;
+    }
     state.updates.status = 'loading';
     api.list(user).then(function (res) {
       if (!state.user || catalog.isLeader(state.user.role)) return;
@@ -608,6 +699,7 @@
       state.login.email = '';
       state.q = '';
       state.updates = { status: 'idle', items: [], unread: 0 };
+      state.managerUpdates = { status: 'idle', items: [] };
       state.schedule = { status: 'idle', todayLine: '', tomorrowLine: '' };
       render();
       return;
@@ -617,6 +709,12 @@
       var email = demoRole === 'admin' ? 'varun.shah@gmail.com' : demoRole === 'manager' ? 'danellj22@gmail.com' : demoRole === 'support' ? 'rich.x0423@gmail.com' : 'miraclemcrae001@gmail.com';
       var person = personByEmail(email);
       if (person) { applyUser(person, 'demo:' + person.email); render(); loadHomeExtras(); }
+      return;
+    }
+    var seenBtn = t.closest ? t.closest('[data-seen-name]') : null;
+    if (!seenBtn && t.getAttribute && t.getAttribute('data-seen-name')) seenBtn = t;
+    if (seenBtn) {
+      seenBtn.classList.toggle('show-time');
       return;
     }
     var markId = t.getAttribute('data-mark-read');

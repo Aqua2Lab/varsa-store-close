@@ -54,7 +54,7 @@
       var tasks = (report.tasks || []).map(function (task) {
         return '<article class="task-row' + (task.done ? ' done' : '') + '"><span class="mark">' + (task.done ? '✓' : '') + '</span><span><b>' + h(task.title) + '</b><small>' + h(task.section || '') + (task.notes ? ' · ' + task.notes : '') + '</small>' + pairHtml(report, task) + '</span></article>';
       }).join('');
-      return '<section class="card" data-report="' + h(report.id) + '"><h2>' + h(report.name) + '</h2>' +
+      return '<section class="card" data-report="' + h(report.id) + '" data-employee-name="' + h(report.name) + '" data-employee-email="' + h(report.email || '') + '"><h2>' + h(report.name) + '</h2>' +
         '<p>' + h(report.store) + ' · ' + h(report.date) + '</p>' +
         '<p class="progress-meta">' + h(String(report.done || 0)) + ' of ' + h(String(report.total || 0)) + ' done</p>' +
         '<div class="task-list">' + tasks + '</div></section>';

@@ -1,5 +1,5 @@
 /**
- * Varsa Group Employee & Manager Portal API. Version 8.
+ * Varsa Group Employee & Manager Portal API. Version 9.
  * Deploy this file as its OWN Apps Script web app:
  *   New project at script.google.com, paste this file, then
  *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
@@ -13,7 +13,7 @@
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
  *     Week_Slots, Shift_Requests, Support_Checklists, Support_Repairs, Support_Settings,
- *     Cashier_Checklists, Cashier_Expenses, Updates, Update_Reads, and approved shifts synced immediately into Schedule_Shifts
+ *     Cashier_Checklists, Cashier_Expenses, Updates, Update_Reads, Feedback, and approved shifts synced immediately into Schedule_Shifts
  *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier daily checklist photos (created on first upload unless CASHIER_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier expense receipts (created on first upload unless CASHIER_EXPENSE_RECEIPTS_FOLDER_ID is set)
@@ -28,7 +28,7 @@ var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
-var PORTAL_API_VERSION = 8;
+var PORTAL_API_VERSION = 9;
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
 var SUPPORT_REPAIR_HEADERS = ['Id', 'Store', 'Email', 'Name', 'Text', 'Photo JSON', 'Status', 'Created At', 'Updated At'];
 var SUPPORT_SETTINGS_HEADERS = ['Key', 'Value'];
@@ -38,6 +38,9 @@ var CASHIER_EXPENSE_STATUSES = ['Pending', 'Approved', 'Reimbursed'];
 var UPDATE_HEADERS = ['Id', 'Created', 'Author', 'Title', 'Message', 'Store', 'Expires', 'Archived'];
 var UPDATE_READ_HEADERS = ['Update Id', 'Email', 'Emp Id', 'Name', 'Read At'];
 var UPDATE_STORES = ['Both', 'Thomasville Chevron', 'Thomasville Outrun'];
+var FEEDBACK_HEADERS = ['Id', 'Created', 'Manager Email', 'Manager Name', 'Employee Email', 'Employee Name', 'Store', 'Ratings JSON', 'Comment', 'Related Type', 'Related Id', 'Related Label', 'Ack At'];
+var FEEDBACK_RATINGS = ['Good', 'Needs improvement', 'Not observed'];
+var FEEDBACK_CATEGORIES = ['cash', 'drops', 'checklist', 'clean', 'stock', 'service', 'punctual', 'rules', 'vendor'];
 var MAX_SHEET_CELL = 45000;
 var MAX_DAY_HOURS = 8;
 var MAX_WEEK_HOURS = 40;
@@ -2469,6 +2472,163 @@ function myShiftsToday_(user) {
     shifts: live
   };
 }
+function feedbackEmail_(v) {
+  return String(v || '').trim().toLowerCase();
+}
+function rosterPersonByEmail_(email) {
+  var key = feedbackEmail_(email);
+  var found = null;
+  roster_().forEach(function (p) {
+    if (feedbackEmail_(p.email) === key) found = p;
+  });
+  return found;
+}
+function feedbackRatings_(raw) {
+  var src = raw;
+  if (typeof src === 'string') {
+    try { src = JSON.parse(src || '{}'); } catch (e) { src = {}; }
+  }
+  src = src || {};
+  var out = {};
+  FEEDBACK_CATEGORIES.forEach(function (id) {
+    var row = src[id] || {};
+    var rating = String(row.rating || '').trim();
+    if (FEEDBACK_RATINGS.indexOf(rating) < 0) rating = '';
+    out[id] = { rating: rating, comment: String(row.comment || '').trim().slice(0, 1000) };
+  });
+  return out;
+}
+function feedbackHasContent_(ratings, comment) {
+  if (String(comment || '').trim()) return true;
+  var i;
+  for (i = 0; i < FEEDBACK_CATEGORIES.length; i++) {
+    var row = ratings[FEEDBACK_CATEGORIES[i]] || {};
+    if (row.rating || String(row.comment || '').trim()) return true;
+  }
+  return false;
+}
+function feedbackRows_() {
+  return readObjects_('Feedback', FEEDBACK_HEADERS).map(function (r) {
+    return {
+      id: untext_(r.Id),
+      created: untext_(r.Created),
+      managerEmail: untext_(r['Manager Email']),
+      managerName: untext_(r['Manager Name']),
+      employeeEmail: untext_(r['Employee Email']),
+      employeeName: untext_(r['Employee Name']),
+      store: untext_(r.Store),
+      ratings: feedbackRatings_(untext_(r['Ratings JSON'])),
+      comment: untext_(r.Comment),
+      relatedType: untext_(r['Related Type']),
+      relatedId: untext_(r['Related Id']),
+      relatedLabel: untext_(r['Related Label']),
+      ackAt: untext_(r['Ack At'])
+    };
+  });
+}
+function writeFeedbackRows_(rows) {
+  writeObjects_('Feedback', FEEDBACK_HEADERS, (rows || []).map(function (row) {
+    return [
+      text_(row.id),
+      text_(row.created),
+      text_(row.managerEmail),
+      text_(row.managerName),
+      text_(row.employeeEmail),
+      text_(row.employeeName),
+      text_(row.store),
+      cellSafe_(JSON.stringify(row.ratings || {}), 'Feedback ratings'),
+      cellSafe_(row.comment || '', 'Feedback comment'),
+      text_(row.relatedType),
+      text_(row.relatedId),
+      text_(row.relatedLabel),
+      text_(row.ackAt)
+    ];
+  }));
+}
+function publicFeedback_(row) {
+  return {
+    id: row.id,
+    created: row.created,
+    managerEmail: row.managerEmail,
+    managerName: row.managerName,
+    employeeEmail: row.employeeEmail,
+    employeeName: row.employeeName,
+    store: row.store,
+    ratings: row.ratings,
+    comment: row.comment,
+    relatedType: row.relatedType,
+    relatedId: row.relatedId,
+    relatedLabel: row.relatedLabel,
+    ackAt: row.ackAt || '',
+    unread: !row.ackAt
+  };
+}
+function sortFeedback_(rows) {
+  return rows.slice().sort(function (a, b) {
+    return String(b.created || '') < String(a.created || '') ? -1 : 1;
+  });
+}
+function feedbackGive_(user, payload) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can give feedback.' };
+  payload = payload || {};
+  var person = rosterPersonByEmail_(payload.employeeEmail);
+  if (!person) return { ok: false, error: 'Choose an active cashier or Store Support employee.' };
+  if (!(person.role === 'cashier' || person.role === 'support')) {
+    return { ok: false, error: 'Choose an active cashier or Store Support employee.' };
+  }
+  var ratings = feedbackRatings_(payload.ratings);
+  var comment = String(payload.comment || '').trim().slice(0, 4000);
+  if (!feedbackHasContent_(ratings, comment)) return { ok: false, error: 'Add at least one rating or comment.' };
+  var row = {
+    id: 'fb-' + Utilities.getUuid(),
+    created: nowLocal_(),
+    managerEmail: user.email,
+    managerName: user.name || user.email,
+    employeeEmail: person.email,
+    employeeName: person.name,
+    store: person.store || '',
+    ratings: ratings,
+    comment: comment,
+    relatedType: String(payload.relatedType || '').trim().slice(0, 80),
+    relatedId: String(payload.relatedId || '').trim().slice(0, 120),
+    relatedLabel: String(payload.relatedLabel || '').trim().slice(0, 200),
+    ackAt: ''
+  };
+  var rows = feedbackRows_();
+  rows.push(row);
+  writeFeedbackRows_(rows);
+  return { ok: true, feedback: publicFeedback_(row) };
+}
+function feedbackMine_(user) {
+  var items = sortFeedback_(feedbackRows_().filter(function (row) {
+    return feedbackEmail_(row.employeeEmail) === feedbackEmail_(user.email);
+  })).map(publicFeedback_);
+  return { ok: true, feedback: items, unread: items.filter(function (row) { return row.unread; }).length };
+}
+function feedbackAck_(user, payload) {
+  payload = payload || {};
+  var id = String(payload.id || '').trim();
+  if (!id) return { ok: false, error: 'Choose a feedback item to acknowledge.' };
+  var rows = feedbackRows_();
+  var found = null;
+  rows.forEach(function (row) { if (row.id === id) found = row; });
+  if (!found) return { ok: false, error: 'That feedback is no longer available.' };
+  if (feedbackEmail_(found.employeeEmail) !== feedbackEmail_(user.email)) {
+    return { ok: false, error: 'You can acknowledge only your own feedback.' };
+  }
+  if (!found.ackAt) found.ackAt = nowLocal_();
+  writeFeedbackRows_(rows);
+  return { ok: true, feedback: publicFeedback_(found), ackAt: found.ackAt };
+}
+function feedbackList_(user, payload) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can review feedback history.' };
+  payload = payload || {};
+  var email = feedbackEmail_(payload.employeeEmail);
+  var items = sortFeedback_(feedbackRows_().filter(function (row) {
+    return !email || feedbackEmail_(row.employeeEmail) === email;
+  })).map(publicFeedback_);
+  return { ok: true, feedback: items };
+}
 function saveRequests_(res) {
   if (res && res.ok && res.requests) writeRequests_(res.requests);
   return res;
@@ -2515,6 +2675,10 @@ function handle_(action, payload) {
     if (action === 'updateArchive') return withLock_(function () { return updateArchive_(user, payload); });
     if (action === 'updateReads') return updateReads_(user, payload);
     if (action === 'myShiftsToday') return myShiftsToday_(user);
+    if (action === 'feedbackGive') return withLock_(function () { return feedbackGive_(user, payload); });
+    if (action === 'feedbackMine') return feedbackMine_(user);
+    if (action === 'feedbackAck') return withLock_(function () { return feedbackAck_(user, payload); });
+    if (action === 'feedbackList') return feedbackList_(user, payload);
     if (action === 'syncBtcCatalog') return withLock_(function () { return syncBtcCatalog_(user); });
     if (action === 'btcCatalogStatus') return btcCatalogStatus_(user);
     if (action === 'hours') {
@@ -2715,4 +2879,5 @@ function setupPortal() {
   ensureTab_('Cashier_Expenses', CASHIER_EXPENSE_HEADERS);
   ensureTab_('Updates', UPDATE_HEADERS);
   ensureTab_('Update_Reads', UPDATE_READ_HEADERS);
+  ensureTab_('Feedback', FEEDBACK_HEADERS);
 }

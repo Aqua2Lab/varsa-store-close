@@ -124,6 +124,8 @@ function cashierReachableFiles() {
     'cashier-ops/?menu=store',
     'cashier-ops/?menu=training',
     'cashier-ops/?menu=pay',
+    'cashier-ops/?menu=performance',
+    'feedback/',
     'cashier-tools/',
     'cashier-tools/index.html',
     'training/cash-box-handover/',
@@ -142,6 +144,8 @@ function cashierReachableFiles() {
     'manager-tools/audit/index.html',
     'manager-tools/audit/myscores.html',
     'manager-tools/expenses.html',
+    'manager-tools/delivery_intake.html',
+    'manager-tools/check_upload.html',
     'manager-tools/schedule_view.html'
   );
   var files = [];

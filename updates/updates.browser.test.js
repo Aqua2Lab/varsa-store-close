@@ -201,6 +201,22 @@ async function main() {
   await page.reload();
   await signIn(page, 'danellj22@gmail.com');
   await page.waitForSelector('[data-tool="post-update"]');
+  await page.waitForSelector('#manager-todays-updates');
+  var managerCard = await page.locator('#manager-todays-updates').innerText();
+  assert.ok(managerCard.indexOf("Today's Updates") >= 0);
+  assert.ok(managerCard.indexOf('Cooler restock before lunch') >= 0);
+  assert.ok(managerCard.indexOf('Holiday weekend hours') >= 0);
+  assert.ok(/of \d+ read/.test(managerCard));
+  assert.ok(managerCard.indexOf('Seen:') >= 0);
+  assert.ok(managerCard.indexOf('Not seen yet:') >= 0);
+  assert.ok(managerCard.indexOf('Miracle McRae') >= 0);
+  assert.strictEqual(await page.locator('#updates-see-all').getAttribute('href'), 'updates/?demo=1');
+  var managerUpdatesBox = await page.locator('#manager-todays-updates').boundingBox();
+  var toolsHeading = await page.locator('.hero-copy').boundingBox();
+  assert.ok(managerUpdatesBox && toolsHeading && managerUpdatesBox.y < toolsHeading.y);
+  await page.locator('[data-manager-update="upd-demo-read"] .seen-name').first().click();
+  assert.ok(await page.locator('[data-manager-update="upd-demo-read"] .seen-name.show-time').count() >= 1);
+  await page.screenshot({ path: path.join(shots, 'manager-home-updates-mobile.png'), fullPage: true });
   await page.click('[data-tool="post-update"]');
   await page.waitForSelector('#update-form');
   assert.strictEqual(await page.locator('#home').count(), 1);
@@ -323,7 +339,38 @@ async function main() {
   await failPage.waitForSelector('#todays-updates');
   assert.ok((await failPage.locator('#todays-updates').innerText()).indexOf('Updates unavailable') >= 0);
   assert.strictEqual(await failPage.locator('#sched-today').count(), 0);
-  assert.strictEqual(await failPage.locator('.tool').count(), 5);
+  assert.strictEqual(await failPage.locator('.tool').count(), 6);
+
+  var managerFail = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  var managerFailPage = await managerFail.newPage();
+  watch(managerFailPage, errors);
+  await managerFailPage.route('https://script.google.com/**', async function (route) {
+    var body = {};
+    try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) { body = {}; }
+    if (body.action === 'login' || body.action === 'load') {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          token: 'mgr-token',
+          user: { email: 'danellj22@gmail.com', name: 'Jonathan Cowan', role: 'manager', title: 'Store Manager', store: 'Thomasville Chevron' }
+        })
+      });
+    }
+    return route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: false, error: 'Unknown action.' })
+    });
+  });
+  await managerFailPage.goto(origin + '/');
+  await managerFailPage.evaluate(function () { localStorage.clear(); });
+  await managerFailPage.reload();
+  await signIn(managerFailPage, 'danellj22@gmail.com');
+  await managerFailPage.waitForSelector('[data-tool="post-update"]');
+  await managerFailPage.waitForTimeout(400);
+  assert.strictEqual(await managerFailPage.locator('#manager-todays-updates').count(), 0);
 
   await browser.close();
   server.close();

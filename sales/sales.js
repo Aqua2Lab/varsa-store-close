@@ -14,7 +14,7 @@
         '<label>Receipt #</label><input id="sale-receipt"><label>Register time</label><input id="sale-time" type="time">' +
         '<label>What was sold</label><input id="sale-what"><button class="btn teal" id="save-sale" type="button">Submit Sale for Points</button><p id="sale-msg" class="muted"></p></div>') +
       (manager ? '<div class="card"><h1>Pending $30+ Sales</h1>' + (pending.map(function (s) {
-        return '<div class="row" data-sale="' + ui.h(s.id) + '"><b>$' + ui.h(s.amount) + ' · ' + ui.h(s.cashier) + '</b><div>Receipt ' + ui.h(s.receipt) + ' · ' + ui.h(s.registerTime) + '</div>' +
+        return '<div class="row" data-sale="' + ui.h(s.id) + '" data-employee-name="' + ui.h(s.cashier) + '"><b>$' + ui.h(s.amount) + ' · ' + ui.h(s.cashier) + '</b><div>Receipt ' + ui.h(s.receipt) + ' · ' + ui.h(s.registerTime) + '</div>' +
           '<button class="btn secondary" data-reject="' + ui.h(s.id) + '" type="button">Reject</button> <button class="btn teal" data-verify="' + ui.h(s.id) + '" type="button">Verify & Award Points</button></div>';
       }).join('') || '<p>No pending sales.</p>') + '</div>' : '') +
       '<div class="card"><h2>My Score</h2>' + mine.map(function (s) {

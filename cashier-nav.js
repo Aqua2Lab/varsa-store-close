@@ -4,7 +4,7 @@
   'use strict';
 
   var SESSION_KEY = 'varsa.portal.session.v1';
-  var MENU_IDS = { shift: 1, time: 1, store: 1, training: 1, pay: 1 };
+  var MENU_IDS = { shift: 1, time: 1, store: 1, training: 1, pay: 1, performance: 1 };
   var PARENT_BY_PATH = {
     'cashier-tools/shift_checklist.html': 'shift',
     'cashier-tools/till_close.html': 'shift',
@@ -16,15 +16,20 @@
     'sales/': 'shift',
     'sales/index.html': 'shift',
     'manager-tools/expenses.html': 'shift',
+    'manager-tools/delivery_intake.html': 'store',
+    'manager-tools/check_upload.html': 'store',
     'my-schedule': 'time',
     'my-schedule/': 'time',
     'my-schedule/index.html': 'time',
     'portal': 'time',
     'portal/': 'time',
     'portal/index.html': 'time',
-    'scorecard': 'time',
-    'scorecard/': 'time',
-    'scorecard/index.html': 'time',
+    'scorecard': 'performance',
+    'scorecard/': 'performance',
+    'scorecard/index.html': 'performance',
+    'feedback': 'performance',
+    'feedback/': 'performance',
+    'feedback/index.html': 'performance',
     'cashier-tools/btc-catalog.html': 'store',
     'orders': 'store',
     'orders/': 'store',
@@ -177,6 +182,7 @@
           menu === 'time' ? '← My Schedule & Hours' :
           menu === 'store' ? '← Store Tools' :
           menu === 'training' ? '← Training' :
+          menu === 'performance' ? '← My Performance' :
           '← My Pay & Documents';
         if (/cashier tools/i.test(backs[i].textContent || '')) backs[i].textContent = label;
       }

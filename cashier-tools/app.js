@@ -106,7 +106,7 @@
       if (!rows.length) { body.innerHTML = '<span class="muted">No entries yet' + (store ? ' for ' + esc(store) : '') + '.</span>'; return; }
       const head = ['When', 'Store', 'By'].concat(COLS.map(c => c[1]));
       body.innerHTML = '<div class="tblwrap"><table><thead><tr>' + head.map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
-        rows.map(r => '<tr><td>' + esc(String(r._ts).replace(/:\d\d$/, '')) + '</td><td>' + esc(String(r.store).replace('Thomasville ', '')) + '</td><td>' + esc(r.cashier) + '</td>' +
+        rows.map(r => '<tr data-feedback-row="1" data-id="' + esc(r._id || r._ts || '') + '" data-employee-name="' + esc(r.cashier) + '"><td>' + esc(String(r._ts).replace(/:\d\d$/, '')) + '</td><td>' + esc(String(r.store).replace('Thomasville ', '')) + '</td><td>' + esc(r.cashier) + '</td>' +
           COLS.map(c => '<td>' + cell(r[c[0]]) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
     };
     sc.onerror = () => { done(); body.innerHTML = '<span class="muted">Could not load recent entries.</span>'; };

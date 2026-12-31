@@ -82,6 +82,7 @@ function cashierPages() {
     { name: 'Store Tools menu', path: '/cashier-ops/?demo=1&menu=store', home: true, back: '/?demo=1', menu: true },
     { name: 'Training menu', path: '/cashier-ops/?demo=1&menu=training', home: true, back: '/?demo=1', menu: true },
     { name: 'My Pay & Documents menu', path: '/cashier-ops/?demo=1&menu=pay', home: true, back: '/?demo=1', menu: true },
+    { name: 'My Performance menu', path: '/cashier-ops/?demo=1&menu=performance', home: true, back: '/?demo=1', menu: true },
     { name: 'Daily Shift Checklist', path: '/cashier-tools/shift_checklist.html?demo=1', home: true, back: 'menu=shift' },
     { name: 'Till Close', path: '/cashier-tools/till_close.html?demo=1', home: true, back: 'menu=shift' },
     { name: 'Void / No-Sale', path: '/cashier-tools/void_nosale.html?demo=1', home: true, back: 'menu=shift' },
@@ -90,11 +91,14 @@ function cashierPages() {
     { name: 'Expenses (store paid-outs)', path: '/manager-tools/expenses.html?from=cashier&demo=1', home: true, back: 'menu=shift' },
     { name: 'My Schedule', path: '/my-schedule/?demo=1', home: true, back: 'menu=time' },
     { name: 'My Hours', path: '/portal/?demo=1#hours', home: true, back: 'menu=time' },
-    { name: 'Monthly Scorecard', path: '/scorecard/?demo=1', home: true, back: 'menu=time' },
+    { name: 'Monthly Scorecard', path: '/scorecard/?demo=1', home: true, back: 'menu=performance' },
+    { name: 'My Feedback', path: '/feedback/?demo=1', home: true, back: 'menu=performance' },
     { name: 'BTC Catalog', path: '/cashier-tools/btc-catalog.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Order Requests', path: '/orders/?demo=1', home: true, back: 'menu=store' },
     { name: 'Item Not Scanning', path: '/cashier-tools/item_not_scanning.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Supply Request', path: '/cashier-tools/supply_request.html?demo=1', home: true, back: 'menu=store' },
+    { name: 'Delivery Intake', path: '/manager-tools/delivery_intake.html?demo=1', home: true, back: 'menu=store' },
+    { name: 'Check Upload', path: '/manager-tools/check_upload.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Help & Requests', path: '/tickets/?demo=1', home: true, back: 'menu=store' },
     { name: 'Training lessons', path: '/training/?demo=1', home: true, back: 'menu=training' },
     { name: 'Training Videos', path: '/training-videos/?demo=1', home: true, back: 'menu=training' },
@@ -123,7 +127,9 @@ function managerPages() {
     { name: 'Monthly Scorecard', path: '/scorecard/?demo=1', home: true, back: '/manager/' },
     { name: 'Training', path: '/training/?demo=1', home: true },
     { name: 'Documents', path: '/documents/?demo=1', home: true },
-    { name: 'Expenses', path: '/manager-tools/expenses.html?demo=1', home: true, managerBack: true }
+    { name: 'Expenses', path: '/manager-tools/expenses.html?demo=1', home: true, managerBack: true },
+    { name: 'Delivery Intake', path: '/manager-tools/delivery_intake.html?demo=1', home: true, managerBack: true },
+    { name: 'Check Upload', path: '/manager-tools/check_upload.html?demo=1', home: true, managerBack: true }
   ];
 }
 
@@ -202,8 +208,8 @@ async function main() {
     if (spec.menu && spec.name === 'Home') {
       await page.waitForSelector('[data-tool="menu-shift"]');
       var names = await page.$$eval('.tool b', function (nodes) { return nodes.map(function (n) { return n.textContent; }); });
-      assert.deepStrictEqual(names, ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
-      report.push({ page: spec.name, home: 'n/a (Home itself)', back: 'n/a', fix: '5 menu buttons' });
+      assert.deepStrictEqual(names, ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents', 'My Performance']);
+      report.push({ page: spec.name, home: 'n/a (Home itself)', back: 'n/a', fix: '6 menu buttons' });
       continue;
     }
     if (spec.menu) await page.waitForSelector('.page-title');
@@ -216,6 +222,17 @@ async function main() {
       assert.ok(await page.locator('[data-tool="item-not-scanning"]').count() === 1);
       assert.strictEqual(await page.locator('[data-tool="pricing-tools"]').count(), 0);
       assert.ok((await page.locator('body').innerText()).indexOf('Pricing Tools') === -1);
+      assert.strictEqual(await page.locator('section[data-group="vendor"] h2').textContent(), 'Vendor Deliveries');
+      assert.ok(await page.locator('[data-tool="delivery-intake"]').count() === 1);
+      assert.ok(await page.locator('[data-tool="check-upload"]').count() === 1);
+    }
+    if (spec.name === 'Delivery Intake') {
+      await page.waitForSelector('form[data-form="delivery_intake"]');
+      assert.strictEqual(await page.locator('[data-manager-back]').isVisible(), false);
+    }
+    if (spec.name === 'Check Upload') {
+      await page.waitForSelector('#docForm');
+      assert.strictEqual(await page.locator('[data-manager-back]').isVisible(), false);
     }
     if (spec.name === 'Item Not Scanning') {
       await page.waitForSelector('#docForm');
@@ -246,7 +263,7 @@ async function main() {
   }
 
   await page.goto(origin + '/?demo=1');
-  await page.screenshot({ path: path.join(shots, 'cashier-home-five-menus.png'), fullPage: true });
+  await page.screenshot({ path: path.join(shots, 'cashier-home-six-menus.png'), fullPage: true });
   await page.goto(origin + '/cashier-ops/?demo=1&menu=shift');
   await page.waitForSelector('.page-title');
   await page.screenshot({ path: path.join(shots, 'cashier-menu-shift.png'), fullPage: true });
@@ -256,6 +273,12 @@ async function main() {
   await page.goto(origin + '/cashier-ops/?demo=1&menu=store');
   await page.waitForSelector('.page-title');
   await page.screenshot({ path: path.join(shots, 'cashier-menu-store.png'), fullPage: true });
+  await page.goto(origin + '/manager-tools/delivery_intake.html?demo=1');
+  await page.waitForSelector('form[data-form="delivery_intake"]');
+  await page.screenshot({ path: path.join(shots, 'cashier-delivery-intake.png'), fullPage: true });
+  await page.goto(origin + '/manager-tools/check_upload.html?demo=1');
+  await page.waitForSelector('#docForm');
+  await page.screenshot({ path: path.join(shots, 'cashier-check-upload.png'), fullPage: true });
   await page.goto(origin + '/cashier-tools/item_not_scanning.html?demo=1');
   await page.waitForSelector('#docForm');
   await page.screenshot({ path: path.join(shots, 'cashier-item-not-scanning.png'), fullPage: true });
@@ -268,6 +291,9 @@ async function main() {
   await page.goto(origin + '/cashier-ops/?demo=1&menu=pay');
   await page.waitForSelector('.page-title');
   await page.screenshot({ path: path.join(shots, 'cashier-menu-pay.png'), fullPage: true });
+  await page.goto(origin + '/cashier-ops/?demo=1&menu=performance');
+  await page.waitForSelector('[data-tool="scorecard"]');
+  await page.screenshot({ path: path.join(shots, 'cashier-menu-performance.png'), fullPage: true });
 
   await setSession(page, session('manager', 'danellj22@gmail.com', 'Jonathan Cowan'));
   var manager = managerPages();

@@ -62,6 +62,8 @@ function cashierPages() {
     'cashier-ops/?menu=store',
     'cashier-ops/?menu=training',
     'cashier-ops/?menu=pay',
+    'cashier-ops/?menu=performance',
+    'feedback/',
     'cashier-tools/',
     'training/cash-box-handover/',
     'store-close/',

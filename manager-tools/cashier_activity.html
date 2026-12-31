@@ -30,9 +30,12 @@ function render(){const st=$('fStore').value,only=$('fOpen').value;
   return '<div class="stat"><b>'+T.t+'</b><div class="v">'+(f?'<span class="short">'+f+' flagged</span>':'<span class="over">All clear</span>')+'</div><small>'+rows.length+' recent</small></div>';}).join('');
  $('sections').innerHTML=TABS.map(T=>{let rows=(DATA[T.k]||[]).filter(r=>!st||r.store===st);if(only)rows=rows.filter(T.flag);
   const body=rows.length?'<div class="tblwrap"><table><thead><tr><th>⚑</th><th>When</th><th>Store</th><th>By</th>'+T.c.map(c=>'<th>'+c[1]+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{const f=T.flag(r);
-   return '<tr class="'+(f==='Short'?'r-short':f?'flag':'')+'"><td>'+(f?'<span class="badge '+(f==='Over'?'ok':f==='Check'?'warn':'open')+'">'+f+'</span>':'')+'</td><td>'+esc(String(r._ts).replace(/:\d\d$/,''))+'</td><td>'+esc(short(r.store))+'</td><td>'+esc(r.cashier)+'</td>'+T.c.map(c=>'<td>'+esc(r[c[0]])+'</td>').join('')+'</tr>';}).join('')+'</tbody></table></div>':'<span class="muted">Nothing here.</span>';
+   return '<tr class="'+(f==='Short'?'r-short':f?'flag':'')+'" data-feedback-row="1" data-id="'+esc(r._id||r._ts||'')+'" data-employee-name="'+esc(r.cashier)+'"><td>'+(f?'<span class="badge '+(f==='Over'?'ok':f==='Check'?'warn':'open')+'">'+f+'</span>':'')+'</td><td>'+esc(String(r._ts).replace(/:\d\d$/,''))+'</td><td>'+esc(short(r.store))+'</td><td>'+esc(r.cashier)+'</td>'+T.c.map(c=>'<td>'+esc(r[c[0]])+'</td>').join('')+'</tr>';}).join('')+'</tbody></table></div>':'<span class="muted">Nothing here.</span>';
   return '<section class="card recent"><div class="recent-head"><b>'+T.t+'</b><span class="muted">'+rows.length+'</span></div>'+body+'</section>';}).join('');}
 function load(){$('sections').innerHTML='<section class="card"><span class="muted">Loading…</span></section>';
  jsonp({action:'activity',limit:100}).then(res=>{DATA=res.tabs||{};render();}).catch(e=>{$('sections').innerHTML='<section class="card"><span class="muted">Could not load: '+esc(e.message)+'</span></section>';});}
 ['fStore','fOpen'].forEach(id=>$(id).addEventListener('change',render));$('reload').addEventListener('click',load);load();
-</script></body></html>
+</script><script src="../feedback/store.js"></script>
+<script src="../feedback/review-link.js"></script>
+<script src="../manager-view-back.js"></script>
+</body></html>
