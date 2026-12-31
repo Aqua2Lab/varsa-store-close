@@ -165,13 +165,16 @@ Deploy `portal/PortalApi.gs` as its own Apps Script web app. Do not paste it ove
 
 `/documents/` lists only the signed-in employee's own files. The page sends the session token. `PortalApi.gs` looks up that employee from the token, then matches pay stubs in Drive folder `1pyDqCV6ZeJXVn-OyqU8AR32jAuImqyDe` (`Varsa Group LLC/Payroll/Pay Stubs`). Weekly folders currently look like `Week 2026-12-07 to 2026-12-13 (Paid 2026-12-13)`. Files match `Last_First_….pdf` or `YYYY-MM-DD_to_YYYY-MM-DD_Paystub_Last_First.pdf`. Matching uses the employee's exact first and last name after normalizing case and punctuation. A download re-checks that the file id is in that employee's own allowed list.
 
+Personal documents come from the I-9 folder `1c5uoI-eNCCd_B35GXzokGcFn6x3inxeI` (`I-9_Last_First.pdf`), the Varsa Group Onboarding folder `1Pj0sQJfl1fAHEbLBIGrZTWUbZEV7YBbZ` (per-person subfolders such as `2026-12-24 Rich Calvin 0bddc5a9`), and `06 Hiring & HR` (`First_Last_Offer_Letter.pdf`). A file is shown only when its name carries that employee's own name as Last_First or First_Last. Every file in an employee's own onboarding folder goes to that employee. Folders with `test` in the name are skipped.
+
 Optional Script Properties:
-- `PAY_STUBS_FOLDER_ID` overrides the Pay Stubs folder.
+- `PAY_STUBS_FOLDER_ID` overrides the Pay Stubs folder. If that id is wrong or fails, the script falls back to the known Pay Stubs folder.
 - `EMPLOYEE_DOCS_FOLDER_ID` is a root folder of per-employee subfolders named with the employee's full name or Employee ID.
+- `EMPLOYEE_PERSONAL_DOCS_FOLDER_IDS` overrides the I-9, onboarding, and Hiring & HR folder ids (comma- or space-separated).
 
 Optional `EMPLOYEE DataBase` columns: `DocsFolderId`, `Documents Folder`, or `Documents Folder ID`.
 
-After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access to the Pay Stubs folder. Checks: `node documents/documents.test.js`.
+After merging, paste the updated `portal/PortalApi.gs` into the existing portal Apps Script project and deploy a new version of the same web app. The `/exec` URL stays the same. The script needs Drive access to the Pay Stubs folder and the personal document folders. If Drive permission is missing, the owner can run `authorizeDrive` from the Apps Script editor to re-authorize. Checks: `node documents/documents.test.js` and `node documents/allowed-docs.test.js`.
 
 ## Personal Expense Reimbursement
 
