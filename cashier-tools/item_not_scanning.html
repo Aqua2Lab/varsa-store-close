@@ -1,0 +1,32 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Item Not Scanning · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="docs.css">
+<style>:root{--a1:#f97316;--a2:#e11d48}</style></head><body><div class="wrap">
+<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="../cashier-ops/?menu=store">← Store Tools</a></span><span class="brand">Varsa Group LLC</span></div>
+<h1><span class="emo">📷</span>Item Not Scanning</h1><p>Item won't scan? Add a photo, barcode, and name. This uses the same Item Issues log as Product Issue / Low Stock.</p></header>
+<form id="docForm" novalidate autocomplete="off">
+<section class="card"><h2><span class="dot"></span>1 · Photo of the item, shelf or tag</h2>
+<div class="filebtns"><label class="fbtn"><span class="big">📷</span>Take photo<small>item, barcode, tag or shelf</small><input type="file" accept="image/*" capture="environment" data-file></label>
+<label class="fbtn"><span class="big">📁</span>Upload<small>photo or PDF</small><input type="file" accept="image/*,application/pdf" multiple data-file></label></div>
+<div id="fileList"></div><div class="err" id="fileErr"></div></section>
+<section class="card"><h2><span class="dot"></span>2 · Item details</h2>
+<label>Store *</label><select name="store" data-stores required></select>
+<input type="hidden" name="problem" value="Won't scan / Not in POS">
+<label>Barcode *</label><input type="text" name="upc" inputmode="numeric" required placeholder="Scan or type the barcode" autocomplete="off">
+<label>Product name *</label><input type="text" name="item" required placeholder="e.g. Doritos Nacho 9.25 oz">
+<label>Your name *</label><input type="text" name="cashier" required placeholder="Cashier name">
+</section>
+<section class="card"><h2><span class="dot"></span>Comment</h2><textarea name="comment" placeholder="What happened at the register?"></textarea></section>
+<button class="btn" type="submit">📤 Send</button></form>
+<section class="card"><h2><span class="dot"></span>Recent won't-scan reports</h2>
+<div class="listbar"><select id="listStore" data-stores="all"></select><select data-filter="problem"><option value="Won't scan / Not in POS">Won't scan / Not in POS</option></select><input type="text" id="listSearch" placeholder="Search item, barcode…"><button type="button" class="mini" id="listRefresh">↻</button></div><div id="listBody"></div></section>
+<p class="foot">Varsa Group LLC · Cashier Tools · photos in Drive › Varsa Group LLC › Item Issues · log › Item Issues tab</p></div>
+<div class="toast" id="toast"></div>
+<script src="config.js"></script>
+<script>
+const $m=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+window.DOC={kind:'item_issue',pre:'ITM',who:'cashier',nameKey:'vc_cashier',storeKey:'vc_store',fileReq:true,fileMsg:'Take a photo of the item, tag or shelf',
+ title:r=>$m(r.problem)+' · '+$m(r.item),meta:r=>[r.upc?'UPC '+$m(r.upc):'',r.location?$m(r.location):'','by '+$m(r.cashier)].filter(Boolean).join(' · ')};
+</script><script src="docs.js"></script>
+<script src="../cashier-nav.js"></script>
+<script src="hub-link.js"></script>
+</body></html>

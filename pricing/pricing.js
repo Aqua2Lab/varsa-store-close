@@ -3,6 +3,10 @@
   var session = ui.requireSession();
   if (!session) return;
   var manager = rules.canOpenManager(session.user.role);
+  if (!manager) {
+    location.replace(ui.href('../cashier-tools/item_not_scanning.html'));
+    return;
+  }
   var data = store.load();
   function render() {
     document.getElementById('app').innerHTML = ui.header('Pricing Tools', manager ? ui.href('../manager/') : ui.cashierMenuHref('store')) +

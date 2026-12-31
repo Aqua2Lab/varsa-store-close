@@ -93,7 +93,7 @@ function cashierPages() {
     { name: 'Monthly Scorecard', path: '/scorecard/?demo=1', home: true, back: 'menu=time' },
     { name: 'BTC Catalog', path: '/cashier-tools/btc-catalog.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Order Requests', path: '/orders/?demo=1', home: true, back: 'menu=store' },
-    { name: 'Pricing Tools', path: '/pricing/?demo=1', home: true, back: 'menu=store' },
+    { name: 'Item Not Scanning', path: '/cashier-tools/item_not_scanning.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Supply Request', path: '/cashier-tools/supply_request.html?demo=1', home: true, back: 'menu=store' },
     { name: 'Help & Requests', path: '/tickets/?demo=1', home: true, back: 'menu=store' },
     { name: 'Training lessons', path: '/training/?demo=1', home: true, back: 'menu=training' },
@@ -213,6 +213,17 @@ async function main() {
     }
     if (spec.name === 'Store Tools menu') {
       assert.strictEqual(await page.locator('[data-help="counting-tool"]').getAttribute('href'), 'https://aqua2lab.github.io/barcode-scanner/training.html');
+      assert.ok(await page.locator('[data-tool="item-not-scanning"]').count() === 1);
+      assert.strictEqual(await page.locator('[data-tool="pricing-tools"]').count(), 0);
+      assert.ok((await page.locator('body').innerText()).indexOf('Pricing Tools') === -1);
+    }
+    if (spec.name === 'Item Not Scanning') {
+      await page.waitForSelector('#docForm');
+      assert.ok((await page.locator('h1').textContent()).indexOf('Item Not Scanning') >= 0);
+      assert.ok(await page.locator('input[name="upc"]').count() === 1);
+      assert.ok(await page.locator('input[name="item"]').count() === 1);
+      assert.ok(await page.locator('input[data-file]').count() >= 1);
+      assert.ok(await page.locator('select[name="store"]').count() === 1);
     }
     if (spec.name === 'Training lessons') {
       await page.waitForSelector('[data-guide="counting-app-training"]');
@@ -245,6 +256,9 @@ async function main() {
   await page.goto(origin + '/cashier-ops/?demo=1&menu=store');
   await page.waitForSelector('.page-title');
   await page.screenshot({ path: path.join(shots, 'cashier-menu-store.png'), fullPage: true });
+  await page.goto(origin + '/cashier-tools/item_not_scanning.html?demo=1');
+  await page.waitForSelector('#docForm');
+  await page.screenshot({ path: path.join(shots, 'cashier-item-not-scanning.png'), fullPage: true });
   await page.goto(origin + '/cashier-ops/?demo=1&menu=training');
   await page.waitForSelector('.page-title');
   await page.screenshot({ path: path.join(shots, 'cashier-menu-training.png'), fullPage: true });
