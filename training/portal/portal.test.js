@@ -54,7 +54,9 @@ var sandbox = {
   Date: Date
 };
 sandbox.window = sandbox;
-sandbox.window.speechSynthesis = { cancel: function () {}, speak: function () {}, getVoices: function () { return []; } };
+sandbox.SpeechSynthesisUtterance = function (text) { this.text = text; };
+sandbox.window.SpeechSynthesisUtterance = sandbox.SpeechSynthesisUtterance;
+sandbox.window.speechSynthesis = { cancel: function () {}, speak: function () {}, getVoices: function () { return []; }, speaking: false, pending: false };
 vm.runInNewContext(js, sandbox);
 
 var app = sandbox.window.PortalTraining;
@@ -143,5 +145,26 @@ assert.ok(scoreFor(11) < app.PASS_SCORE);
 assert.ok(tools.cashierMenu('training', 'cashier').tools.some(function (tool) {
   return tool.id === 'employee-portal-training' && tool.href === 'training/portal/';
 }));
+
+assert.ok(js.indexOf("err === 'interrupted'") >= 0);
+assert.ok(js.indexOf("err === 'canceled'") >= 0);
+assert.ok(js.indexOf('Tap Play to hear this step.') >= 0);
+assert.ok(js.indexOf('splitSentences') >= 0);
+assert.ok(js.indexOf('unlockSpeech') >= 0);
+assert.strictEqual(js.indexOf('Math.min(9000'), -1);
+
+var longText = app.STEPS.map(function (step) { return step.title + '. ' + step.text; }).sort(function (a, b) {
+  return b.length - a.length;
+})[0];
+var longWords = longText.trim().split(/\s+/).length;
+assert.ok(longWords * 450 > 9000, 'need a long step to prove the old 9s cap is gone');
+assert.strictEqual(app.readingMs(longText), Math.max(2000, longWords * 450));
+assert.ok(app.readingMs(longText) > 9000, 'long text reading time must not be capped at 9s');
+
+var sentences = app.splitSentences('Do a till close at the end of every shift. This is a till close, not a store close. Count the till.');
+assert.strictEqual(sentences.length, 3);
+assert.strictEqual(sentences[0], 'Do a till close at the end of every shift.');
+assert.strictEqual(sentences[1], 'This is a till close, not a store close.');
+assert.strictEqual(sentences[2], 'Count the till.');
 
 console.log('training/portal/portal.test.js ok (' + app.STEPS.length + ' steps, ' + app.QUIZ.length + ' questions, pass ' + app.PASS_SCORE + ')');

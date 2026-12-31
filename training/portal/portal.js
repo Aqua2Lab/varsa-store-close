@@ -299,12 +299,14 @@
     muted: false,
     unlocked: false,
     playing: true,
+    needsPlay: false,
     finishedAt: ''
   };
 
   var advanceTimer = 0;
   var speechWatch = 0;
   var speakGen = 0;
+  var currentUtterance = null;
 
   function demo() {
     return /(?:\?|&)demo=1(?:&|$)/.test(location.search);
@@ -366,47 +368,143 @@
   }
   function stopSpeech() {
     speakGen += 1;
+    currentUtterance = null;
     clearTimers();
     if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
-  function readingMs(text) {
-    var words = String(text || '').trim().split(/\s+/).length;
-    return Math.max(4200, Math.min(9000, words * 260));
+  function wordCount(text) {
+    var parts = String(text || '').trim().split(/\s+/).filter(Boolean);
+    return parts.length;
   }
-  function speak(text, onDone) {
-    stopSpeech();
-    var gen = speakGen;
-    var started = Date.now();
+  function readingMs(text) {
+    return Math.max(2000, wordCount(text) * 450);
+  }
+  function splitSentences(text) {
+    var raw = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!raw) return [];
+    var parts = raw.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [raw];
+    return parts.map(function (part) { return part.trim(); }).filter(Boolean);
+  }
+  function unlockSpeech() {
+    if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
+      state.unlocked = false;
+      return false;
+    }
+    try {
+      var warm = new SpeechSynthesisUtterance('Ready');
+      warm.lang = 'en-US';
+      warm.rate = 1;
+      warm.volume = 0.01;
+      window.speechSynthesis.speak(warm);
+      state.unlocked = true;
+      return true;
+    } catch (e) {
+      state.unlocked = false;
+      return false;
+    }
+  }
+  function speechBusy() {
+    return !!(window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending));
+  }
+  function speakUtterance(text, gen, onEnd) {
     var finished = false;
-    function done() {
+    var started = false;
+    function finish() {
       if (finished || gen !== speakGen) return;
       finished = true;
-      if (speechWatch) { clearTimeout(speechWatch); speechWatch = 0; }
-      if (!onDone) return;
-      var wait = Math.max(500, 4200 - (Date.now() - started));
-      advanceTimer = setTimeout(function () {
-        if (gen !== speakGen) return;
-        onDone();
-      }, wait);
+      if (currentUtterance === line) currentUtterance = null;
+      clearTimers();
+      onEnd();
     }
-    if (!state.unlocked || state.muted || !window.speechSynthesis) {
-      if (onDone) {
-        advanceTimer = setTimeout(function () {
-          if (gen !== speakGen) return;
-          onDone();
-        }, readingMs(text));
+    function pollWhileSpeaking(thenFn) {
+      if (finished || gen !== speakGen) return;
+      if (speechBusy()) {
+        speechWatch = setTimeout(function () { pollWhileSpeaking(thenFn); }, 400);
+        return;
       }
-      return;
+      thenFn();
     }
     var line = new SpeechSynthesisUtterance(text);
+    currentUtterance = line;
     line.lang = 'en-US';
     line.rate = 1;
     var voice = pickVoice();
     if (voice) line.voice = voice;
-    line.onend = done;
-    line.onerror = done;
+    line.onstart = function () {
+      if (gen !== speakGen || currentUtterance !== line) return;
+      started = true;
+    };
+    line.onend = function () {
+      if (gen !== speakGen || currentUtterance !== line) return;
+      finish();
+    };
+    line.onerror = function (ev) {
+      var err = ev && ev.error;
+      if (err === 'interrupted' || err === 'canceled' || err === 'cancelled') return;
+      if (gen !== speakGen || currentUtterance !== line) return;
+    };
     window.speechSynthesis.speak(line);
-    speechWatch = setTimeout(done, readingMs(text) + 2500);
+    speechWatch = setTimeout(function startWatch() {
+      if (finished || gen !== speakGen) return;
+      if (started) {
+        pollWhileSpeaking(function () {});
+        return;
+      }
+      if (speechBusy()) {
+        speechWatch = setTimeout(startWatch, 400);
+        return;
+      }
+      speechWatch = setTimeout(function fallbackDone() {
+        if (finished || gen !== speakGen) return;
+        if (speechBusy()) {
+          speechWatch = setTimeout(fallbackDone, 400);
+          return;
+        }
+        finish();
+      }, readingMs(text));
+    }, 4000);
+  }
+  function speak(text, onDone) {
+    stopSpeech();
+    var gen = speakGen;
+    if (!state.unlocked || !window.speechSynthesis) {
+      state.needsPlay = true;
+      return;
+    }
+    state.needsPlay = false;
+    if (state.muted) {
+      if (!onDone) return;
+      advanceTimer = setTimeout(function () {
+        if (gen !== speakGen) return;
+        onDone();
+      }, readingMs(text) + 1500);
+      return;
+    }
+    var sentences = splitSentences(text);
+    var index = 0;
+    function nextSentence() {
+      if (gen !== speakGen) return;
+      if (index >= sentences.length) {
+        if (!onDone) return;
+        advanceTimer = setTimeout(function () {
+          if (gen !== speakGen) return;
+          onDone();
+        }, 1500);
+        return;
+      }
+      var sentence = sentences[index];
+      index += 1;
+      speakUtterance(sentence, gen, nextSentence);
+    }
+    if (!sentences.length) {
+      if (!onDone) return;
+      advanceTimer = setTimeout(function () {
+        if (gen !== speakGen) return;
+        onDone();
+      }, 1500);
+      return;
+    }
+    nextSentence();
   }
   function speakStep() {
     var step = STEPS[state.step];
@@ -472,12 +570,13 @@
         return;
       }
       state.name = name;
-      state.unlocked = true;
+      unlockSpeech();
       state.playing = true;
       state.screen = 'steps';
       state.step = 0;
       render();
       speakStep();
+      if (state.needsPlay) render();
     };
     return root;
   }
@@ -489,7 +588,7 @@
       '<div>' +
         '<div class="top"><span>Step ' + (state.step + 1) + ' of ' + STEPS.length + '</span>' +
         '<div class="top-controls">' +
-          '<button class="play" id="playBtn" type="button">' + (state.playing ? 'Pause' : 'Play') + '</button>' +
+          '<button class="play" id="playBtn" type="button">' + (state.playing && state.unlocked && !state.needsPlay ? 'Pause' : 'Play') + '</button>' +
           '<button class="mute" id="muteBtn" type="button">' + (state.muted ? 'Unmute' : 'Mute') + '</button>' +
         '</div></div>' +
         '<div class="bar" aria-hidden="true"><span style="width:' + pct + '%"></span></div>' +
@@ -498,6 +597,7 @@
           '<p id="stepText">' + h(step.text) + '</p>' +
           '<div class="shot"><img src="' + h(step.image) + '" alt="' + h(step.alt) + '"></div>' +
           '<p class="scroll-hint" hidden>Scroll the picture to see more.</p>' +
+          (state.needsPlay || !state.unlocked ? '<p class="play-prompt" id="playPrompt">Tap Play to hear this step.</p>' : '') +
           '<button class="replay" id="replayBtn" type="button">🔊 Replay</button>' +
         '</section>' +
         '<div class="nav">' +
@@ -517,9 +617,15 @@
     else img.onload = showScrollHint;
     requestAnimationFrame(showScrollHint);
     root.querySelector('#playBtn').onclick = function () {
-      state.playing = !state.playing;
-      if (!state.playing) stopSpeech();
-      else speakStep();
+      if (state.playing && state.unlocked && !state.needsPlay) {
+        state.playing = false;
+        stopSpeech();
+        render();
+        return;
+      }
+      unlockSpeech();
+      state.playing = true;
+      speakStep();
       render();
     };
     root.querySelector('#muteBtn').onclick = function () {
@@ -529,6 +635,7 @@
       render();
     };
     root.querySelector('#replayBtn').onclick = function () {
+      unlockSpeech();
       state.playing = true;
       speakStep();
       render();
@@ -692,7 +799,10 @@
       QUIZ: QUIZ,
       PASS_SCORE: PASS_SCORE,
       state: state,
-      quizScore: quizScore
+      quizScore: quizScore,
+      splitSentences: splitSentences,
+      readingMs: readingMs,
+      unlockSpeech: unlockSpeech
     };
     render();
   }

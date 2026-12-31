@@ -175,5 +175,6 @@ input {
 .fail { color: #b91c1c; font-weight: 800; }
 .note { color: #14281F; font-weight: 700; }
 .scroll-hint { margin: 0 0 8px; color: #6B655C; font-size: 14px; font-weight: 800; }
+.play-prompt { margin: 0 0 8px; color: #14281F; font-size: 15px; font-weight: 800; }
 .stamp { color: #6B655C; font-weight: 700; }
 .kicker { color: #6B655C; font-weight: 800; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }

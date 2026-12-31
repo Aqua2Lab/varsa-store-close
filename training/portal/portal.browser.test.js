@@ -167,9 +167,120 @@ async function main() {
   assert.strictEqual(/sunshine/i.test(body), false);
   assert.ok(body.indexOf('Miracle McRae') >= 0);
 
+  await noSkipChecks(browser, origin);
+
   await browser.close();
   server.close();
   console.log('training/portal/portal.browser.test.js ok');
+}
+
+async function openPlayer(page, origin) {
+  await page.goto(origin + '/?demo=1');
+  await page.evaluate(function () {
+    localStorage.setItem('varsa.portal.session.v1', JSON.stringify({
+      demo: true,
+      token: 'demo-token',
+      user: { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae', role: 'cashier', title: 'Cashier' },
+      exp: Date.now() + 3600000
+    }));
+  });
+  await page.goto(origin + '/training/portal/?demo=1');
+  await page.waitForSelector('#startBtn');
+  await page.fill('#cashierName', 'Miracle McRae');
+  await page.click('#startBtn');
+  await page.waitForSelector('#stepText');
+}
+
+async function finishCurrentUtterance(page) {
+  await page.evaluate(function () {
+    var u = window.__currentUtterance;
+    if (window.speechSynthesis) window.speechSynthesis.speaking = false;
+    if (u && typeof u.onend === 'function') u.onend({});
+  });
+}
+
+async function finishStepSpeech(page) {
+  var guard = 0;
+  var startStep = await page.evaluate(function () { return window.PortalTraining.state.step; });
+  while (guard < 20) {
+    var now = await page.evaluate(function () { return window.PortalTraining.state.step; });
+    if (now !== startStep) return;
+    var has = await page.evaluate(function () { return !!window.__currentUtterance; });
+    if (!has) {
+      await page.waitForTimeout(200);
+      guard += 1;
+      continue;
+    }
+    await finishCurrentUtterance(page);
+    await page.waitForTimeout(80);
+    guard += 1;
+  }
+}
+
+async function noSkipChecks(browser, origin) {
+  var mockContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await mockContext.addInitScript(function () {
+    window.__spoken = [];
+    window.__currentUtterance = null;
+    function Utterance(text) { this.text = text; }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, writable: true, value: Utterance });
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      writable: true,
+      value: {
+        speaking: false,
+        pending: false,
+        cancel: function () {
+          var u = window.__currentUtterance;
+          this.speaking = false;
+          window.__currentUtterance = null;
+          if (u && typeof u.onerror === 'function') u.onerror({ error: 'interrupted' });
+        },
+        speak: function (u) {
+          window.__spoken.push(u.text);
+          window.__currentUtterance = u;
+          this.speaking = true;
+          if (typeof u.onstart === 'function') u.onstart({});
+        },
+        getVoices: function () { return []; }
+      }
+    });
+  });
+  var mockPage = await mockContext.newPage();
+  mockPage.setDefaultTimeout(25000);
+  await openPlayer(mockPage, origin);
+  assert.strictEqual(await mockPage.locator('h1').textContent(), 'Sign in');
+  var spoken = await mockPage.evaluate(function () { return window.__spoken.slice(); });
+  assert.ok(spoken.length >= 1, 'speech queue should start');
+  await mockPage.waitForTimeout(12000);
+  assert.strictEqual(await mockPage.locator('h1').textContent(), 'Sign in', 'long step must not auto-advance before speech ends');
+  await mockPage.evaluate(function () {
+    var u = window.__currentUtterance;
+    if (u && typeof u.onerror === 'function') u.onerror({ error: 'interrupted' });
+  });
+  await mockPage.waitForTimeout(2000);
+  assert.strictEqual(await mockPage.locator('h1').textContent(), 'Sign in', 'interrupted speech must not advance the step');
+  await finishStepSpeech(mockPage);
+  await mockPage.waitForTimeout(1700);
+  assert.strictEqual(await mockPage.locator('h1').textContent(), 'Home', 'step advances only after the last sentence ends');
+  await mockContext.close();
+
+  var lockedContext = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await lockedContext.addInitScript(function () {
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, writable: true, value: undefined });
+  });
+  var lockedPage = await lockedContext.newPage();
+  lockedPage.setDefaultTimeout(25000);
+  await openPlayer(lockedPage, origin);
+  assert.strictEqual(await lockedPage.locator('h1').textContent(), 'Sign in');
+  assert.ok(await lockedPage.locator('#playPrompt').count() === 1);
+  assert.ok((await lockedPage.locator('#playPrompt').textContent()).indexOf('Tap Play to hear this step') >= 0);
+  await lockedPage.waitForTimeout(8000);
+  assert.strictEqual(await lockedPage.locator('h1').textContent(), 'Sign in', 'locked audio must not auto-advance');
+  await lockedPage.click('#nextBtn');
+  await lockedPage.waitForSelector('#stepText');
+  assert.strictEqual(await lockedPage.locator('h1').textContent(), 'Home', 'Next still works when audio is locked');
+  await lockedContext.close();
 }
 
 main().catch(function (err) {
