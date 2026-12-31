@@ -305,15 +305,18 @@
       '<div class="wrap" style="padding-top:14px"><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>';
   }
   function renderCashierDash() {
-    var tools = catalog.toolsFor('cashier');
-    var cards = tools.map(function (tool, i) {
-      var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
-      var cls = i === 0 ? 'tool primary' : 'tool';
-      return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+    var sections = catalog.cashierHomeSections ? catalog.cashierHomeSections() : [{ id: 'cashier', name: '', tools: catalog.toolsFor('cashier') }];
+    var body = sections.map(function (section) {
+      var cards = section.tools.map(function (tool) {
+        var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+        var cls = tool.id === 'cashier-checklist' ? 'tool primary' : 'tool';
+        return '<a class="' + cls + '" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
+      }).join('');
+      return '<section class="section" data-group="' + h(section.id) + '"><h2>' + h(section.name) + '</h2><div class="cards">' + cards + '</div></section>';
     }).join('');
     document.getElementById('app').innerHTML =
       dashHeader(state.user) +
-      '<div class="wrap cashier-home"><div class="cards">' + cards + '</div></div>';
+      '<div class="wrap cashier-home">' + body + '</div>';
   }
   function renderSupportDash() {
     var tools = catalog.toolsFor('support');

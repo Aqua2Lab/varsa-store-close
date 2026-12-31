@@ -147,9 +147,21 @@ async function main() {
 
   var tools = await browser.newContext({ viewport: { width: 1100, height: 900 } });
   var hub = await tools.newPage();
-  await hub.goto(origin + '/cashier-tools/index.html', { waitUntil: 'domcontentloaded' });
-  await hub.waitForSelector('a[href="btc-catalog.html"]');
-  assert.ok((await hub.locator('a[href="btc-catalog.html"]').innerText()).indexOf('BTC Catalog') >= 0);
+  await hub.goto(origin + '/?demo=1', { waitUntil: 'domcontentloaded' });
+  await hub.evaluate(function () {
+    localStorage.setItem('varsa.portal.session.v1', JSON.stringify({
+      demo: true,
+      token: 'demo-token',
+      user: { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae', role: 'cashier', title: 'Cashier' },
+      exp: Date.now() + 3600000
+    }));
+  });
+  await hub.goto(origin + '/cashier-tools/index.html?demo=1', { waitUntil: 'domcontentloaded' });
+  await hub.waitForSelector('.page-title');
+  assert.ok(hub.url().indexOf('/cashier-ops/') >= 0);
+  assert.strictEqual(await hub.locator('.page-title').textContent(), 'Cashier Tools');
+  assert.ok((await hub.locator('body').innerText()).indexOf('← Varsa Group Home') === -1);
+  assert.ok(await hub.locator('[data-tool="cashier-btc-catalog"]').count() === 1);
   await hub.screenshot({ path: path.join(shots, 'cashier-tools-btc-catalog-tile.png'), fullPage: true });
   await tools.close();
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Product Issue / Low Stock · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="docs.css">
 <style>:root{--a1:#f97316;--a2:#e11d48}</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="index.html">← Cashier Tools</a></span><span class="brand">Varsa Group LLC</span></div>
+<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="../cashier-ops/">← Cashier Tools</a></span><span class="brand">Varsa Group LLC</span></div>
 <h1><span class="emo">🏷️</span>Product Issue / Low Stock</h1><p>Won't scan, missing or wrong price, deal missing, running low or out. Snap a photo, pick the issue, send.</p></header>
 <form id="docForm" novalidate autocomplete="off">
 <section class="card"><h2><span class="dot"></span>1 · Photo of the item, shelf or tag</h2>
@@ -33,4 +33,5 @@ const $m=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 window.DOC={kind:'item_issue',pre:'ITM',who:'cashier',nameKey:'vc_cashier',storeKey:'vc_store',fileReq:true,fileMsg:'Take a photo of the item, tag or shelf',
  title:r=>$m(r.problem)+' · '+$m(r.item),meta:r=>[r.upc?'UPC '+$m(r.upc):'',r.shelf_price?'shelf $'+$m(r.shelf_price):'',r.location?$m(r.location):'',r.qty_on_hand?'qty '+$m(r.qty_on_hand):'',r.vendor?$m(r.vendor):'',r.urgency?'⏱ '+$m(r.urgency):'','by '+$m(r.cashier)].filter(Boolean).join(' · ')};
 </script><script src="docs.js"></script>
+<script src="hub-link.js"></script>
 </body></html>

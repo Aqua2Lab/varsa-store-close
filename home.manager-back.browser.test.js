@@ -160,9 +160,10 @@ async function main() {
   await page.goto(origin + '/cashier-ops/?demo=1');
   await page.waitForSelector('.page-title');
   var opsTools = await page.$$eval('.tool b', function (nodes) { return nodes.map(function (n) { return n.textContent; }); });
-  assert.ok(opsTools.indexOf('Nightly Store Close') >= 0);
+  assert.ok(opsTools.indexOf('Nightly Store Close') === -1);
   assert.ok(opsTools.indexOf('Till Close') >= 0);
   assert.ok(opsTools.indexOf('Daily Shift Checklist') >= 0);
+  assert.ok(opsTools.indexOf('End of Shift') === -1);
 
   await page.goto(origin + '/store-close/?demo=1');
   await page.waitForSelector('h1');

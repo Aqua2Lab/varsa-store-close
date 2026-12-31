@@ -1,50 +1,18 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Cashier Tools · Varsa Group LLC</title><link rel="stylesheet" href="styles.css">
-<style>:root{--a1:#f97316;--a2:#8b5cf6}
-.hero{background:linear-gradient(120deg,#f97316,#ec4899 45%,#8b5cf6 75%,#3b82f6);background-size:200% 200%;animation:shift 12s ease infinite}
-@keyframes shift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
-.wrap{max-width:960px}.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;margin-top:20px}
-.tile{position:relative;display:flex;flex-direction:column;gap:6px;padding:24px 22px 22px;border-radius:26px;color:#fff;text-decoration:none;overflow:hidden;min-height:170px;
- background:linear-gradient(135deg,var(--c1),var(--c2));box-shadow:0 18px 36px -18px var(--c1),0 4px 10px #0000000f;transition:transform .18s cubic-bezier(.2,1.4,.4,1),box-shadow .2s}
-.tile:after{content:'';position:absolute;right:-40px;bottom:-40px;width:150px;height:150px;border-radius:50%;background:#ffffff22;transition:transform .3s}
-.tile:hover{transform:translateY(-6px);box-shadow:0 26px 44px -18px var(--c1)}.tile:hover:after{transform:scale(1.25)}
-.tile:active{transform:scale(.97)}
-.tile .ic{width:60px;height:60px;border-radius:18px;background:#ffffff33;display:grid;place-items:center;font-size:2rem;backdrop-filter:blur(4px);box-shadow:inset 0 0 0 1px #ffffff40}
-.tile b{font-size:1.3rem;font-weight:800;margin-top:8px}.tile span{opacity:.95;font-size:.92rem}
-.tile .go{position:absolute;right:20px;top:22px;font-size:1.4rem;opacity:.85;transition:transform .2s}.tile:hover .go{transform:translateX(4px)}
-.who{margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;color:var(--muted);font-size:.92rem}
-.who .pill{background:#fff;border-radius:999px;padding:8px 14px;box-shadow:0 4px 12px -6px #2b1d6b33;color:var(--ink);font-weight:600}
-.sect{margin:26px 4px 0;font-weight:800;color:var(--ink);font-size:1.05rem;display:flex;gap:8px;align-items:center}.tiles{margin-top:12px!important}
-.hubback{display:flex;align-items:center;justify-content:center;margin-top:16px;padding:14px 16px;border-radius:16px;background:#1F2A44;color:#fff;text-decoration:none;font-weight:800;font-size:1.05rem}
-.hubback:active{transform:scale(.98)}
-</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><span class="brand">Varsa GROUP LLC</span></span><span class="brand" id="clock"></span></div>
-<h1><span class="emo">⛽</span>Varsa Group LLC</h1><p>Cashier Tools · Thomasville Chevron &amp; OutRun · tap a tool to start</p></header>
-<a class="hubback" href="../">← Varsa Group Home</a>
-<div class="who" id="who"></div>
-<div class="sect">🏷️ Product Issues &amp; Stock</div>
-<nav class="tiles">
-<a class="tile" href="btc-catalog.html" style="--c1:#0f3d68;--c2:#0f766e"><div class="ic">📘</div><b>BTC Catalog</b><span>Search products · photos · scan barcodes · no prices</span><span class="go">→</span></a>
-<a class="tile" href="product_issue.html" style="--c1:#f97316;--c2:#e11d48"><div class="ic">🏷️</div><b>Product Issue / Low Stock</b><span>Won't scan · missing / wrong price · deal · low or out</span><span class="go">→</span></a>
-<a class="tile" href="supply_request.html" style="--c1:#14b8a6;--c2:#22d3ee"><div class="ic">🧻</div><b>Supply Request</b><span>Bags · bands · cleaning · paper</span><span class="go">→</span></a>
-</nav>
-<div class="sect">🧾 Transaction Tracking</div>
-<nav class="tiles">
-<a class="tile" href="void_nosale.html" style="--c1:#7c3aed;--c2:#db2777"><div class="ic">🧾</div><b>Void / No-Sale</b><span>Log every void &amp; drawer open + slip photo</span><span class="go">→</span></a>
-<a class="tile" href="till_close.html" style="--c1:#22c55e;--c2:#14b8a6"><div class="ic">💵</div><b>Till Close</b><span>End of every shift + 11 PM close</span><span class="go">→</span></a>
-</nav>
-<div class="sect">💵 Expenses</div>
-<nav class="tiles">
-<a class="tile" href="../manager-tools/expenses.html?from=cashier" style="--c1:#ea580c;--c2:#f43f5e"><div class="ic">💵</div><b>Expenses</b><span>Non-vendor cash out · photo of receipt</span><span class="go">→</span></a>
-</nav>
-<div class="sect">✅ Shift Tasks</div>
-<nav class="tiles">
-<a class="tile" href="shift_checklist.html" style="--c1:#ec4899;--c2:#f43f5e"><div class="ic">✅</div><b>Daily Shift Checklist</b><span>Start · during · end of shift · night / daily close</span><span class="go">→</span></a>
-<a class="tile" href="shift_checklist.html?kind=end" style="--c1:#8b5cf6;--c2:#ec4899"><div class="ic">🌙</div><b>End of Shift</b><span>Opens the same checklist at handover</span><span class="go">→</span></a>
-</nav>
-
-<p class="foot">Customers first · stay busy on camera · post photos in the group</p></div>
-<script>const n=localStorage.getItem('vc_cashier'),s=localStorage.getItem('vc_store');
-if(n||s)document.getElementById('who').innerHTML='Signed in on this computer:'+(n?' <span class="pill">👤 '+n.replace(/</g,'&lt;')+'</span>':'')+(s?' <span class="pill">📍 '+s+'</span>':'');
-const c=()=>document.getElementById('clock').textContent=new Date().toLocaleString([], {weekday:'short',hour:'numeric',minute:'2-digit'});c();setInterval(c,30000);</script>
-</body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="refresh" content="0;url=../cashier-ops/">
+<title>Cashier Tools · Varsa Group</title>
+<script>
+(function () {
+  location.replace('../cashier-ops/' + (location.search || '') + (location.hash || ''));
+})();
+</script>
+</head>
+<body>
+<p><a class="home" id="home" href="../">Home</a></p>
+<p><a href="../cashier-ops/">Cashier Tools</a></p>
+</body>
+</html>

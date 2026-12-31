@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Void / No-Sale · Varsa Cashier Tools</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="docs.css">
 <style>:root{--a1:#7c3aed;--a2:#db2777}</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="index.html">← Cashier Tools</a></span><span class="brand">Varsa Group LLC</span></div>
+<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" href="../cashier-ops/">← Cashier Tools</a></span><span class="brand">Varsa Group LLC</span></div>
 <h1><span class="emo">🧾</span>Void / No-Sale</h1><p>Log every void and every no-sale (drawer open) right away, with a photo of the slip the register prints.</p></header>
 <form id="docForm" novalidate autocomplete="off">
 <section class="card"><h2><span class="dot"></span>What happened</h2>
@@ -29,4 +29,5 @@ window.DOC={kind:'void_ns',pre:'VNS',who:'cashier',nameKey:'vc_cashier',storeKey
  validate:v=>{if(!document.querySelector('.fileitem')&&!confirm('No slip photo added. Log it anyway?'))return 'Add the slip photo';},
  title:r=>$m(r.type)+' · '+$m(r.reason),meta:r=>[$m(String(r.slip_time).replace('T',' ')),'by '+$m(r.cashier),r.slip_phone?'slip phone '+$m(r.slip_phone):''].filter(Boolean).join(' · ')};
 </script><script src="docs.js"></script>
+<script src="hub-link.js"></script>
 </body></html>

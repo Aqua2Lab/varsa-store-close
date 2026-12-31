@@ -104,7 +104,10 @@ async function main() {
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(cashierTools, ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
+  assert.deepStrictEqual(await page.locator('.cashier-home .section h2').allTextContents(), ['My Shift', 'My Time', 'Training', 'My Pay & Documents']);
+  assert.ok((await page.locator('[data-tool="cashier-checklist"]').getAttribute('class')).indexOf('primary') >= 0);
+  assert.strictEqual(await page.locator('[data-tool="cashier-tools"] small').textContent(), 'Till close, Daily Shift Checklist, voids, and store tools.');
   assert.ok((await page.locator('[data-tool="cashier-checklist"] small').textContent()).indexOf('Step-by-step shift guide') >= 0);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
@@ -120,7 +123,7 @@ async function main() {
   assert.strictEqual(await page.locator('.foot').count(), 0);
   assert.strictEqual(await page.locator('.hero-copy').count(), 0);
   assert.strictEqual(await page.locator('.demo').count(), 0);
-  assert.strictEqual(await page.locator('.section h2').count(), 0);
+  assert.strictEqual(await page.locator('.section h2').count(), 4);
   assert.ok((await page.locator('body').innerText()).indexOf('Store / Cashier Tools') === -1);
   assert.ok((await page.locator('body').innerText()).indexOf('Search tools') === -1);
   await page.screenshot({ path: path.join(shots, 'portal-cashier-mobile.png'), fullPage: true });
@@ -167,7 +170,7 @@ async function main() {
   assert.ok((await page.locator('#progress-count').textContent()).indexOf('1 of') >= 0);
   await page.click('#back');
   await page.waitForSelector('[data-tool="cashier-checklist"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 
   await page.evaluate(function () {
     var data = JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}');
@@ -201,7 +204,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 
   await page.click('[data-tool="training"]');
   await page.waitForSelector('[data-guide="cash-box-handover"]');
@@ -237,7 +240,7 @@ async function main() {
   await page.waitForSelector('[data-guide="cash-box-handover"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="training"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 
   await page.click('[data-tool="training-videos"]');
   await page.waitForSelector('.videos-title');
@@ -252,7 +255,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-training-videos-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="training-videos"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 
   await page.click('[data-tool="documents"]');
   await page.waitForSelector('.docs-title');
@@ -271,7 +274,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-documents-setup-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="documents"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 
   await page.click('[data-tool="cashier-tools"]');
   await page.waitForSelector('.page-title');
@@ -279,29 +282,57 @@ async function main() {
   assert.ok(await page.locator('#back').count() === 1);
   assert.ok(await page.locator('#login-email').count() === 0);
   var opsTools = await toolNames(page);
-  assert.ok(opsTools.indexOf('Nightly Store Close') >= 0);
+  assert.ok(opsTools.indexOf('Nightly Store Close') === -1);
   assert.ok(opsTools.indexOf('Till Close') >= 0);
-  assert.ok(opsTools.indexOf('Cashier Audit') >= 0);
-  assert.ok(opsTools.indexOf('Item Photo Count') >= 0);
-  var photoHref = await page.locator('[data-tool="item-photo-count"]').getAttribute('href');
-  assert.ok(photoHref.indexOf('https://aqua2lab.github.io/barcode-scanner/item-photo.html') === 0);
-  assert.ok(photoHref.indexOf('counter=Miracle%20McRae') >= 0);
-  assert.strictEqual(await page.locator('[data-tool="item-photo-count"]').getAttribute('target'), null);
+  assert.ok(opsTools.indexOf('Daily Shift Checklist') >= 0);
+  assert.ok(opsTools.indexOf('End of Shift') === -1);
+  assert.ok(opsTools.indexOf('Product Issue / Low Stock') === -1);
+  assert.ok(opsTools.indexOf('Onboarding') === -1);
+  assert.ok(opsTools.indexOf('Cashier Audit') === -1);
+  assert.ok(opsTools.indexOf('Item Photo Count') === -1);
+  assert.ok(opsTools.indexOf('My Schedule (phone)') === -1);
   assert.ok(opsTools.indexOf('Staff Schedule') === -1);
   assert.ok(opsTools.indexOf('Invoice Upload') === -1);
   assert.ok(opsTools.indexOf('Store Audit Management') === -1);
   assert.ok(opsTools.indexOf('Manager Tools') === -1);
+  assert.strictEqual(await page.locator('section[data-group="store"] h2').textContent(), 'Store Tools');
+  assert.deepStrictEqual(await page.locator('section[data-group="store"] .tool b').allTextContents(), ['Order Requests', 'Pricing Tools', 'BTC Catalog', 'Supply Request']);
+  assert.strictEqual(await page.locator('.cashier-home > .cards [data-tool="order-requests"]').count(), 0);
+  assert.strictEqual(await page.locator('.cashier-home > .cards [data-tool="pricing-tools"]').count(), 0);
+  assert.strictEqual(await page.locator('.cashier-home > .cards [data-tool="cashier-btc-catalog"]').count(), 0);
+  assert.strictEqual(await page.locator('.cashier-home > .cards [data-tool="supply-request"]').count(), 0);
+  assert.strictEqual(await page.locator('[data-tool="order-requests"]').getAttribute('href'), '../orders/?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="pricing-tools"]').getAttribute('href'), '../pricing/?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="cashier-btc-catalog"]').getAttribute('href'), '../cashier-tools/btc-catalog.html?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="supply-request"]').getAttribute('href'), '../cashier-tools/supply_request.html?demo=1');
   await page.screenshot({ path: path.join(shots, 'portal-cashier-tools-mobile.png'), fullPage: true });
-  await page.click('[data-tool="store-close"]');
+  await page.click('[data-tool="till-close"]');
+  await page.waitForLoadState('domcontentloaded');
+  await page.waitForSelector('h1');
+  assert.ok((await page.locator('h1').textContent()).indexOf('Till Close') >= 0);
+  await page.waitForFunction(function () {
+    var back = document.querySelector('a.back');
+    return back && back.getAttribute('href') === '../cashier-ops/?demo=1';
+  });
+  await page.click('a.back');
+  await page.waitForSelector('.page-title');
+  assert.ok(page.url().indexOf('/cashier-ops/') >= 0);
+  assert.strictEqual(await page.locator('.page-title').textContent(), 'Cashier Tools');
+  assert.ok((await page.locator('body').innerText()).indexOf('← Varsa Group Home') === -1);
+  assert.ok((await page.locator('body').innerText()).indexOf('Nightly Store Close') === -1);
+  await page.goto(origin + '/cashier-tools/?demo=1');
+  await page.waitForSelector('.page-title');
+  assert.ok(page.url().indexOf('/cashier-ops/') >= 0);
+  await page.goto(origin + '/store-close/?demo=1');
   await page.waitForSelector('h1');
   assert.ok((await page.locator('h1').textContent()).indexOf('Nightly Store Close') >= 0);
   assert.strictEqual(await page.locator('[data-manager-back]').isVisible(), false);
   assert.ok((await page.locator('body').innerText()).indexOf('Back to Manager Home') === -1);
   await page.goto(origin + '/cashier-ops/?demo=1');
-  await page.waitForSelector('[data-tool="store-close"]');
+  await page.waitForSelector('[data-tool="till-close"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await toolNames(page), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 
   await page.click('[data-tool="hours"]');
   await page.waitForSelector('.user-name');
@@ -331,8 +362,16 @@ async function main() {
   await page.click('[data-tab="cashier"]');
   var managerCashier = await toolNames(page);
   assert.ok(managerCashier.indexOf('Nightly Store Close') >= 0);
+  assert.ok(managerCashier.indexOf('End of Shift') >= 0);
+  assert.ok(managerCashier.indexOf('Till Close') >= 0);
+  assert.ok(managerCashier.indexOf('Daily Shift Checklist') >= 0);
+  assert.ok(managerCashier.indexOf('Product Issue / Low Stock') >= 0);
+  assert.ok(managerCashier.indexOf('Onboarding') >= 0);
   assert.ok(managerCashier.indexOf('Cashier Audit') >= 0);
   assert.ok(managerCashier.indexOf('Item Photo Count') >= 0);
+  var photoHref = await page.locator('[data-tool="item-photo-count"]').getAttribute('href');
+  assert.ok(photoHref.indexOf('https://aqua2lab.github.io/barcode-scanner/item-photo.html') === 0);
+  assert.ok(photoHref.indexOf('counter=Jonathan%20Cowan') >= 0);
   assert.ok(managerCashier.indexOf('Training') >= 0);
   await page.screenshot({ path: path.join(shots, 'portal-manager-mobile.png'), fullPage: true });
 

@@ -70,7 +70,7 @@ async function main() {
   await page.reload();
   await signIn(page, 'miraclemcrae001@gmail.com');
   await page.waitForSelector('[data-tool="cashier-tools"]');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'My Hours', 'My Schedule', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement', 'Cashier Tools']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Complete the Daily Checklist', 'Cashier Tools', 'My Schedule', 'My Hours', 'Training', 'Training Videos', 'Pay Stubs & Documents', 'Personal Expense Reimbursement']);
   assert.ok(await page.locator('#help').count() === 1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-home-mobile.png'), fullPage: true });
 
@@ -82,7 +82,7 @@ async function main() {
   await page.waitForSelector('[data-tool="shift-start"]');
   var opsNames = await page.locator('.tool b').allTextContents();
   assert.ok(opsNames.indexOf('Daily Shift Checklist') >= 0);
-  assert.ok(opsNames.indexOf('Item Photo Count') >= 0);
+  assert.ok(opsNames.indexOf('Item Photo Count') === -1);
   assert.ok(opsNames.indexOf('High-Value Sales ($30+)') >= 0);
   assert.ok(opsNames.indexOf('Manager View') === -1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-tools-mobile.png'), fullPage: true });

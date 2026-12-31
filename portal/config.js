@@ -33,7 +33,7 @@ var PORTAL_CONFIG = {
         { name: 'Staff Schedule', url: '../manager-tools/schedule.html' },
         { name: 'Store Close Report', url: '../manager-tools/store_close.html' },
         { name: "Today's Plan", url: '../manager-tools/todays_plan.html' },
-        { name: 'Cashier Tools', url: '../cashier-tools/' }
+        { name: 'Cashier Tools', url: '../cashier-ops/' }
       ]
     },
     {
