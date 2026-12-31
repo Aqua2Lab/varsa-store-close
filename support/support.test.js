@@ -114,7 +114,7 @@ assert.ok(gs.indexOf('Support_Checklists') >= 0);
 assert.ok(gs.indexOf('Support_Repairs') >= 0);
 assert.ok(gs.indexOf('Support_Settings') >= 0);
 assert.ok(gs.indexOf('Varsa Group Store Support Photos') >= 0);
-assert.ok(gs.indexOf('PORTAL_API_VERSION = 7') >= 0);
+assert.ok(gs.indexOf('PORTAL_API_VERSION = 8') >= 0);
 assert.ok(gs.indexOf("action === 'supportRepairSave'") >= 0);
 assert.ok(gs.indexOf("action === 'supportSettingsSave'") >= 0);
 assert.ok(gs.indexOf('MAX_SHEET_CELL') >= 0);

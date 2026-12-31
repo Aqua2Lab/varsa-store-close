@@ -1,5 +1,5 @@
 /**
- * Varsa Group Employee & Manager Portal API. Version 7.
+ * Varsa Group Employee & Manager Portal API. Version 8.
  * Deploy this file as its OWN Apps Script web app:
  *   New project at script.google.com, paste this file, then
  *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
@@ -13,7 +13,7 @@
  *   Varsa Attendance - NGTeco Sync (Attendance) — clock hours, dated by clock-in
  *   Varsa Cashier Tools — Portal_Users, Portal_Sessions, Week_Configs,
  *     Week_Slots, Shift_Requests, Support_Checklists, Support_Repairs, Support_Settings,
- *     Cashier_Checklists, Cashier_Expenses, and approved shifts synced immediately into Schedule_Shifts
+ *     Cashier_Checklists, Cashier_Expenses, Updates, Update_Reads, and approved shifts synced immediately into Schedule_Shifts
  *   Drive folder for Store Support & Stocking photos (created on first upload unless SUPPORT_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier daily checklist photos (created on first upload unless CASHIER_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier expense receipts (created on first upload unless CASHIER_EXPENSE_RECEIPTS_FOLDER_ID is set)
@@ -28,13 +28,16 @@ var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
-var PORTAL_API_VERSION = 7;
+var PORTAL_API_VERSION = 8;
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
 var SUPPORT_REPAIR_HEADERS = ['Id', 'Store', 'Email', 'Name', 'Text', 'Photo JSON', 'Status', 'Created At', 'Updated At'];
 var SUPPORT_SETTINGS_HEADERS = ['Key', 'Value'];
 var CASHIER_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Updated At'];
 var CASHIER_EXPENSE_HEADERS = ['Id', 'Store', 'Purchase Date', 'Amount', 'Vendor', 'Details', 'Email', 'Name', 'Role', 'Receipt File Id', 'Receipt File Name', 'Status', 'Manager Note', 'Submitted At', 'Updated At', 'Updated By'];
 var CASHIER_EXPENSE_STATUSES = ['Pending', 'Approved', 'Reimbursed'];
+var UPDATE_HEADERS = ['Id', 'Created', 'Author', 'Title', 'Message', 'Store', 'Expires', 'Archived'];
+var UPDATE_READ_HEADERS = ['Update Id', 'Email', 'Emp Id', 'Name', 'Read At'];
+var UPDATE_STORES = ['Both', 'Thomasville Chevron', 'Thomasville Outrun'];
 var MAX_SHEET_CELL = 45000;
 var MAX_DAY_HOURS = 8;
 var MAX_WEEK_HOURS = 40;
@@ -2192,6 +2195,280 @@ function supportSettingsSave_(user, settings) {
   ]);
   return { ok: true, settings: supportSettingsRead_() };
 }
+function updateStoreName_(store) {
+  var s = String(store || '').trim();
+  if (!s || /^both$/i.test(s) || /both stores/i.test(s)) return 'Both';
+  if (/outrun/i.test(s)) return 'Thomasville Outrun';
+  if (/chevron/i.test(s)) return 'Thomasville Chevron';
+  return '';
+}
+function updateStoreLabel_(store) {
+  var name = updateStoreName_(store);
+  if (name === 'Thomasville Chevron') return 'Chevron';
+  if (name === 'Thomasville Outrun') return 'Outrun';
+  return name || 'Both';
+}
+function todayCt_() {
+  return nowLocal_().slice(0, 10);
+}
+function defaultUpdateExpiry_() {
+  return addDays(todayCt_(), 7);
+}
+function updateExpired_(row) {
+  var expires = String((row && row.expires) || '').slice(0, 10);
+  return !!(expires && expires < todayCt_());
+}
+function updateRows_() {
+  return readObjects_('Updates', UPDATE_HEADERS).map(function (r) {
+    return {
+      id: untext_(r.Id),
+      created: untext_(r.Created),
+      author: untext_(r.Author),
+      title: untext_(r.Title),
+      message: untext_(r.Message),
+      store: updateStoreName_(untext_(r.Store)) || untext_(r.Store) || 'Both',
+      expires: cellDate_(r.Expires) || untext_(r.Expires).slice(0, 10),
+      archived: String(untext_(r.Archived)).toLowerCase() === 'true' || r.Archived === true
+    };
+  }).filter(function (r) { return r.id; });
+}
+function writeUpdateRows_(rows) {
+  writeObjects_('Updates', UPDATE_HEADERS, (rows || []).map(function (r) {
+    return [
+      text_(r.id), text_(r.created), text_(r.author), text_(r.title),
+      cellSafe_(r.message || '', 'Update message'), text_(r.store), text_(r.expires),
+      text_(r.archived ? 'true' : 'false')
+    ];
+  }));
+}
+function updateReadRows_() {
+  return readObjects_('Update_Reads', UPDATE_READ_HEADERS).map(function (r) {
+    return {
+      updateId: untext_(r['Update Id']),
+      email: untext_(r.Email),
+      empId: untext_(r['Emp Id']),
+      name: untext_(r.Name),
+      readAt: untext_(r['Read At'])
+    };
+  }).filter(function (r) { return r.updateId && r.email; });
+}
+function writeUpdateReadRows_(rows) {
+  writeObjects_('Update_Reads', UPDATE_READ_HEADERS, (rows || []).map(function (r) {
+    return [text_(r.updateId), text_(r.email), text_(r.empId), text_(r.name), text_(r.readAt)];
+  }));
+}
+function updateVisibleTo_(row, user) {
+  if (!row || row.archived || updateExpired_(row)) return false;
+  var store = updateStoreName_(row.store) || 'Both';
+  if (store === 'Both') return true;
+  var empStore = supportStoreName_(user && user.store);
+  return !!empStore && store === empStore;
+}
+function updateAudience_(store) {
+  var target = updateStoreName_(store) || 'Both';
+  return roster_().filter(function (p) {
+    if (target === 'Both') return true;
+    return supportStoreName_(p.store) === target;
+  });
+}
+function readFor_(reads, updateId, email) {
+  var key = emailKey(email), i;
+  for (i = 0; i < (reads || []).length; i++) {
+    if (reads[i].updateId === updateId && emailKey(reads[i].email) === key) return reads[i];
+  }
+  return null;
+}
+function publicUpdate_(row, user, reads) {
+  var mine = readFor_(reads, row.id, user && user.email);
+  return {
+    id: row.id,
+    created: row.created,
+    author: row.author,
+    title: row.title,
+    message: row.message,
+    store: row.store,
+    storeLabel: updateStoreLabel_(row.store),
+    expires: row.expires,
+    archived: !!row.archived,
+    expired: updateExpired_(row),
+    read: !!mine,
+    readAt: mine ? mine.readAt : ''
+  };
+}
+function updatesList_(user) {
+  var reads = updateReadRows_();
+  var manager = canOpenManager_(user);
+  var rows = updateRows_().filter(function (r) {
+    if (r.archived) return false;
+    if (manager) return true;
+    return updateVisibleTo_(r, user);
+  });
+  rows.sort(function (a, b) { return String(b.created || '') < String(a.created || '') ? -1 : 1; });
+  var updates = rows.map(function (row) {
+    var item = publicUpdate_(row, user, reads);
+    if (manager) {
+      var audience = updateAudience_(row.store);
+      var readCount = 0;
+      audience.forEach(function (p) { if (readFor_(reads, row.id, p.email)) readCount++; });
+      item.readCount = readCount;
+      item.audienceCount = audience.length;
+    }
+    return item;
+  });
+  var unread = updates.filter(function (u) { return !u.read && !u.expired; }).length;
+  return { ok: true, updates: updates, unread: unread, now: nowLocal_() };
+}
+function updateMarkRead_(user, payload) {
+  payload = payload || {};
+  var id = String(payload.id || payload.updateId || '').trim();
+  if (!id) return { ok: false, error: 'Choose an update to mark as read.' };
+  var row = null;
+  updateRows_().forEach(function (r) { if (r.id === id) row = r; });
+  if (!row || row.archived) return { ok: false, error: 'That update is no longer available.' };
+  if (!canOpenManager_(user) && !updateVisibleTo_(row, user)) {
+    return { ok: false, error: 'That update is not for your store.' };
+  }
+  var reads = updateReadRows_();
+  var existing = readFor_(reads, id, user.email);
+  if (existing) return { ok: true, update: publicUpdate_(row, user, reads), readAt: existing.readAt };
+  var readAt = nowLocal_();
+  reads.push({
+    updateId: id,
+    email: user.email,
+    empId: user.empId || '',
+    name: user.name || '',
+    readAt: readAt
+  });
+  writeUpdateReadRows_(reads);
+  return { ok: true, update: publicUpdate_(row, user, reads), readAt: readAt };
+}
+function updatePost_(user, payload) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can post an update.' };
+  payload = payload || {};
+  var title = String(payload.title || '').trim().slice(0, 120);
+  var message = String(payload.message || '').trim().slice(0, 4000);
+  var store = updateStoreName_(payload.store);
+  var expires = String(payload.expires || '').slice(0, 10);
+  if (!title) return { ok: false, error: 'Enter a title.' };
+  if (!message) return { ok: false, error: 'Enter a message.' };
+  if (!store) return { ok: false, error: 'Choose Both, Chevron, or Outrun.' };
+  if (!expires) expires = defaultUpdateExpiry_();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(expires)) return { ok: false, error: 'Choose an expiry date.' };
+  var row = {
+    id: 'upd-' + Utilities.getUuid(),
+    created: nowLocal_(),
+    author: user.name || user.email,
+    title: title,
+    message: message,
+    store: store,
+    expires: expires,
+    archived: false
+  };
+  var rows = updateRows_();
+  rows.push(row);
+  writeUpdateRows_(rows);
+  return { ok: true, update: publicUpdate_(row, user, updateReadRows_()) };
+}
+function updateArchive_(user, payload) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can archive an update.' };
+  payload = payload || {};
+  var id = String(payload.id || payload.updateId || '').trim();
+  if (!id) return { ok: false, error: 'Choose an update to archive.' };
+  var found = null;
+  var remove = payload.delete === true || payload.delete === 'true' || payload.remove === true;
+  var rows = updateRows_();
+  if (remove) {
+    var kept = rows.filter(function (r) {
+      if (r.id === id) { found = r; return false; }
+      return true;
+    });
+    if (!found) return { ok: false, error: 'That update was not found.' };
+    writeUpdateRows_(kept);
+    writeUpdateReadRows_(updateReadRows_().filter(function (r) { return r.updateId !== id; }));
+    return { ok: true, deleted: true, id: id };
+  }
+  rows = rows.map(function (r) {
+    if (r.id !== id) return r;
+    found = r;
+    r.archived = true;
+    return r;
+  });
+  if (!found) return { ok: false, error: 'That update was not found.' };
+  writeUpdateRows_(rows);
+  return { ok: true, archived: true, id: id };
+}
+function updateReads_(user, payload) {
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can see who read an update.' };
+  payload = payload || {};
+  var id = String(payload.id || payload.updateId || '').trim();
+  if (!id) return { ok: false, error: 'Choose an update.' };
+  var row = null;
+  updateRows_().forEach(function (r) { if (r.id === id) row = r; });
+  if (!row) return { ok: false, error: 'That update was not found.' };
+  var reads = updateReadRows_();
+  var people = updateAudience_(row.store).map(function (p) {
+    var mine = readFor_(reads, id, p.email);
+    return {
+      empId: p.empId || '',
+      email: p.email,
+      name: p.name,
+      store: p.store || '',
+      role: p.role,
+      title: p.title || '',
+      read: !!mine,
+      readAt: mine ? mine.readAt : ''
+    };
+  });
+  var readCount = people.filter(function (p) { return p.read; }).length;
+  return {
+    ok: true,
+    update: publicUpdate_(row, user, reads),
+    people: people,
+    readCount: readCount,
+    audienceCount: people.length,
+    summary: readCount + ' of ' + people.length + ' read'
+  };
+}
+function shiftMatchesUser_(shift, user) {
+  if (!shift || !user) return false;
+  var email = emailKey(user.email);
+  var shiftEmail = emailKey(shift.email);
+  if (email && shiftEmail) return shiftEmail === email;
+  var name = String(user.name || '').trim().toLowerCase();
+  var shiftName = String(shift.name || shift.employee || '').trim().toLowerCase();
+  return !!(name && shiftName && name === shiftName);
+}
+function myShiftsToday_(user) {
+  var today = todayCt_();
+  var tomorrow = addDays(today, 1);
+  var live = (readOps_().shiftsLive || []).filter(function (s) {
+    if (!shiftMatchesUser_(s, user)) return false;
+    var date = String(s.date || '').slice(0, 10);
+    return date === today || date === tomorrow;
+  }).map(function (s) {
+    return {
+      id: s.id || '',
+      date: String(s.date || '').slice(0, 10),
+      store: supportStoreName_(s.store) || String(s.store || ''),
+      start: normTime(s.start) || String(s.start || ''),
+      end: normTime(s.end) || String(s.end || ''),
+      name: s.name || '',
+      email: s.email || ''
+    };
+  });
+  live.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return String(a.start || '') < String(b.start || '') ? -1 : 1;
+  });
+  return {
+    ok: true,
+    today: today,
+    tomorrow: tomorrow,
+    now: nowLocal_(),
+    timezone: TZ,
+    shifts: live
+  };
+}
 function saveRequests_(res) {
   if (res && res.ok && res.requests) writeRequests_(res.requests);
   return res;
@@ -2232,6 +2509,12 @@ function handle_(action, payload) {
     if (action === 'expenseSubmit') return withLock_(function () { return expenseSubmit_(user, payload); });
     if (action === 'expenseList') return expenseList_(user, payload);
     if (action === 'expenseUpdate') return withLock_(function () { return expenseUpdate_(user, payload); });
+    if (action === 'updatesList') return updatesList_(user);
+    if (action === 'updateMarkRead') return withLock_(function () { return updateMarkRead_(user, payload); });
+    if (action === 'updatePost') return withLock_(function () { return updatePost_(user, payload); });
+    if (action === 'updateArchive') return withLock_(function () { return updateArchive_(user, payload); });
+    if (action === 'updateReads') return updateReads_(user, payload);
+    if (action === 'myShiftsToday') return myShiftsToday_(user);
     if (action === 'syncBtcCatalog') return withLock_(function () { return syncBtcCatalog_(user); });
     if (action === 'btcCatalogStatus') return btcCatalogStatus_(user);
     if (action === 'hours') {
@@ -2430,4 +2713,6 @@ function setupPortal() {
   ensureTab_('Support_Settings', SUPPORT_SETTINGS_HEADERS);
   ensureTab_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS);
   ensureTab_('Cashier_Expenses', CASHIER_EXPENSE_HEADERS);
+  ensureTab_('Updates', UPDATE_HEADERS);
+  ensureTab_('Update_Reads', UPDATE_READ_HEADERS);
 }

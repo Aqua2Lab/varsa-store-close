@@ -104,7 +104,9 @@
     tab: 'manager',
     q: '',
     login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
-    demoUsers: []
+    demoUsers: [],
+    updates: { status: 'idle', items: [], unread: 0 },
+    schedule: { status: 'idle', todayLine: '', tomorrowLine: '' }
   };
 
   function saveSession() {
@@ -292,6 +294,7 @@
     if (href.indexOf('cashier-ops/') === 0) return href.indexOf('?') >= 0 ? href + '&demo=1' : href + '?demo=1';
     if (href.indexOf('cashier-checklist/') === 0) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
     if (href.indexOf('manager/') === 0) return 'manager/?demo=1';
+    if (href.indexOf('updates/') === 0) return 'updates/?demo=1';
     if (href.indexOf('support/') === 0) return 'support/?demo=1';
     return href;
   }
@@ -299,10 +302,49 @@
     var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
     return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
   }
+  function scheduleSnippet() {
+    if (!state.schedule || state.schedule.status !== 'ready') return '';
+    return '<p class="sched-snippet" id="sched-today">' + h(state.schedule.todayLine) + '</p>' +
+      '<p class="sched-snippet" id="sched-tomorrow">' + h(state.schedule.tomorrowLine) + '</p>';
+  }
+  function updatesSection() {
+    var api = root.VARSA_UPDATES;
+    var pack = state.updates || {};
+    if (pack.status === 'hidden' || pack.status === 'idle' || pack.status === 'loading') {
+      if (pack.status === 'loading') {
+        return '<section class="updates-box" id="todays-updates"><div class="updates-head"><h2 class="updates-title">Today\'s Updates</h2></div><p class="updates-empty">Loading updates…</p></section>';
+      }
+      return '';
+    }
+    if (pack.status === 'unavailable') {
+      return '<section class="updates-box" id="todays-updates"><div class="updates-head"><h2 class="updates-title">Today\'s Updates</h2></div><p class="updates-unavailable">Updates unavailable</p></section>';
+    }
+    var items = pack.items || [];
+    var badge = pack.unread ? '<span class="updates-badge" id="updates-unread">' + h(String(pack.unread)) + '</span>' : '';
+    var body;
+    if (!items.length) {
+      body = '<p class="updates-empty">No new updates</p>';
+    } else {
+      body = items.map(function (row) {
+        var unread = !row.read;
+        var status = unread
+          ? '<p class="update-status unread">Not read</p><button type="button" class="btn" data-mark-read="' + h(row.id) + '">Mark as read</button>'
+          : '<p class="update-status read">Read · ' + h(api && api.formatWhen ? api.formatWhen(row.readAt) : row.readAt) + '</p>';
+        var storeBit = row.storeLabel && row.storeLabel !== 'Both' ? ' · ' + row.storeLabel : (row.store === 'Both' || row.storeLabel === 'Both' ? ' · Both' : '');
+        return '<article class="update-card' + (unread ? ' unread' : '') + '" data-update="' + h(row.id) + '">' +
+          '<b>' + h(row.title) + '</b>' +
+          '<p>' + h(row.message) + '</p>' +
+          '<p class="update-meta">Posted by ' + h(row.author) + ' · ' + h(api && api.formatWhen ? api.formatWhen(row.created) : row.created) + storeBit + '</p>' +
+          status + '</article>';
+      }).join('');
+    }
+    return '<section class="updates-box" id="todays-updates"><div class="updates-head"><h2 class="updates-title">Today\'s Updates</h2>' + badge + '</div>' + body + '</section>';
+  }
   function dashHeader(user) {
     var help = catalog.isLeader(user.role) ? '' : '<a class="logout" id="help" href="' + (state.demo ? 'tickets/?demo=1' : 'tickets/') + '">? Help</a>';
+    var snippet = catalog.isLeader(user.role) ? '' : scheduleSnippet();
     return brandHeader('<div class="who">' + help + '<button type="button" class="logout" id="logout">Sign out</button></div>') +
-      '<div class="wrap" style="padding-top:14px"><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p></div>';
+      '<div class="wrap" style="padding-top:14px"><p class="user-line"><span class="user-name">' + h(user.name) + '</span> <span class="role-badge">' + h(catalog.roleLabel(user)) + '</span></p>' + snippet + '</div>';
   }
   function renderMenuDash(role) {
     var menus = catalog.cashierHomeMenus ? catalog.cashierHomeMenus(role) : catalog.toolsFor(role);
@@ -312,7 +354,7 @@
     }).join('');
     document.getElementById('app').innerHTML =
       dashHeader(state.user) +
-      '<div class="wrap cashier-home menu-home' + (role === 'support' ? ' support-home' : '') + '">' + (role === 'support' ? demoBar() : '') + '<div class="cards">' + cards + '</div></div>';
+      '<div class="wrap cashier-home menu-home' + (role === 'support' ? ' support-home' : '') + '">' + (role === 'support' ? demoBar() : '') + updatesSection() + '<div class="cards">' + cards + '</div></div>';
   }
   function renderCashierDash() {
     renderMenuDash('cashier');
@@ -361,6 +403,39 @@
     if (!state.user) renderLogin();
     else renderDash();
   }
+  function loadHomeExtras() {
+    var api = root.VARSA_UPDATES;
+    var user = state.user;
+    if (!api || !user || catalog.isLeader(user.role)) return;
+    state.updates.status = 'loading';
+    api.list(user).then(function (res) {
+      if (!state.user || catalog.isLeader(state.user.role)) return;
+      if (api.isSetupError(res)) {
+        state.updates = { status: 'unavailable', items: [], unread: 0 };
+      } else if (!res || !res.ok) {
+        state.updates = { status: 'unavailable', items: [], unread: 0 };
+      } else {
+        var items = res.updates || [];
+        state.updates = {
+          status: items.length ? 'ready' : 'empty',
+          items: items,
+          unread: res.unread != null ? res.unread : items.filter(function (u) { return !u.read; }).length
+        };
+      }
+      renderDash();
+    });
+    api.myShifts(user).then(function (res) {
+      if (!state.user || catalog.isLeader(state.user.role)) return;
+      if (!res || !res.ok || api.isSetupError(res)) {
+        state.schedule = { status: 'hidden', todayLine: '', tomorrowLine: '' };
+        renderDash();
+        return;
+      }
+      var snippet = api.snippetFromShifts(res.shifts || [], res.today, res.tomorrow);
+      state.schedule = { status: 'ready', todayLine: snippet.todayLine, tomorrowLine: snippet.tomorrowLine };
+      renderDash();
+    });
+  }
   function lookupEmail(email) {
     if (state.demo) {
       var person = personByEmail(email);
@@ -380,6 +455,7 @@
     }
     applyUser(res.user, res.token);
     render();
+    loadHomeExtras();
   }
   function emptyLogin(view) {
     return { view: view || 'signin', email: state.login.email || '', error: '', notice: '', showPassword: false, resetReady: false };
@@ -422,6 +498,7 @@
             var person = personByEmail(email);
             applyUser(person, 'demo:' + person.email);
             render();
+            loadHomeExtras();
           });
           return;
         }
@@ -475,6 +552,7 @@
           var person = personByEmail(email);
           applyUser(person, 'demo:' + person.email);
           render();
+          loadHomeExtras();
         });
         return;
       }
@@ -492,6 +570,7 @@
         if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
         applyUser(who, 'demo:' + who.email);
         render();
+        loadHomeExtras();
       });
       return;
     }
@@ -528,6 +607,8 @@
       state.login = emptyLogin('signin');
       state.login.email = '';
       state.q = '';
+      state.updates = { status: 'idle', items: [], unread: 0 };
+      state.schedule = { status: 'idle', todayLine: '', tomorrowLine: '' };
       render();
       return;
     }
@@ -535,7 +616,16 @@
     if (demoRole) {
       var email = demoRole === 'admin' ? 'varun.shah@gmail.com' : demoRole === 'manager' ? 'danellj22@gmail.com' : demoRole === 'support' ? 'rich.x0423@gmail.com' : 'miraclemcrae001@gmail.com';
       var person = personByEmail(email);
-      if (person) { applyUser(person, 'demo:' + person.email); render(); }
+      if (person) { applyUser(person, 'demo:' + person.email); render(); loadHomeExtras(); }
+      return;
+    }
+    var markId = t.getAttribute('data-mark-read');
+    if (markId && root.VARSA_UPDATES && state.user) {
+      t.disabled = true;
+      root.VARSA_UPDATES.markRead(state.user, markId).then(function (res) {
+        if (res && res.ok) loadHomeExtras();
+        else { t.disabled = false; }
+      });
       return;
     }
     var tab = t.getAttribute('data-tab');
@@ -578,12 +668,14 @@
       applyUser(existing.user, existing.token);
       state.loading = false;
       render();
+      loadHomeExtras();
     } else {
       postJson('load', { token: existing.token }).then(function (res) {
         state.loading = false;
         if (!res.ok) { clearSession(); render(); return; }
         applyUser(res.user, res.token || existing.token);
         render();
+        loadHomeExtras();
       });
     }
   } else {

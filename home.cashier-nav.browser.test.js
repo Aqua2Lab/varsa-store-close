@@ -112,6 +112,7 @@ function managerPages() {
   return [
     { name: 'Manager Home', path: '/?demo=1' },
     { name: 'Manager View', path: '/manager/?demo=1', home: true },
+    { name: 'Post Update', path: '/updates/?demo=1', home: true, back: '/manager/' },
     { name: 'Manager Tools', path: '/manager-tools/?demo=1', home: true },
     { name: 'Nightly Store Close', path: '/store-close/?demo=1', home: true, managerBack: true },
     { name: 'Till Close', path: '/cashier-tools/till_close.html?demo=1', home: true },
