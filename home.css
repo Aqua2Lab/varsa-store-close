@@ -90,6 +90,65 @@ a { color: var(--link); }
   font-weight: 800;
 }
 .user-line { margin: 2px 0 0; font-size: 1.05rem; font-weight: 750; line-height: 1.3; }
+.sched-snippet {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.updates-box { margin: 0 0 12px; }
+.updates-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.updates-title { margin: 0; font-size: .95rem; color: var(--forest); }
+.updates-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--gold);
+  color: var(--forest);
+  font-size: .72rem;
+  font-weight: 800;
+}
+.update-card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+.update-card.unread {
+  border-color: #C5A059;
+  background: #FFF9EE;
+  box-shadow: 0 0 0 1px #C5A05955;
+}
+.update-card b { display: block; font-size: .95rem; line-height: 1.25; }
+.update-card p { margin: 4px 0 0; font-size: .84rem; line-height: 1.35; }
+.update-meta { color: var(--muted); font-size: .75rem; }
+.update-status { margin-top: 6px; font-size: .78rem; font-weight: 800; }
+.update-status.unread { color: #8A5A12; }
+.update-status.read { color: var(--ok); }
+.update-card .btn {
+  width: auto;
+  margin-top: 8px;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: .88rem;
+}
+.updates-empty, .updates-unavailable {
+  margin: 0;
+  color: var(--muted);
+  font-size: .82rem;
+}
 .role-badge {
   display: inline-block;
   background: var(--gold);

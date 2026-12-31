@@ -101,8 +101,12 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-login-mobile.png'), fullPage: true });
 
   await signIn(page, 'miraclemcrae001@gmail.com');
+  await page.waitForSelector('#todays-updates');
+  await page.waitForSelector('#sched-today');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Miracle McRae');
   assert.strictEqual(await page.locator('.role-badge').textContent(), 'Cashier');
+  assert.ok((await page.locator('#todays-updates').innerText()).indexOf("Today's Updates") >= 0);
+  assert.ok((await page.locator('#sched-today').textContent()).indexOf('Today:') === 0);
   var cashierTools = await toolNames(page);
   assert.deepStrictEqual(cashierTools, ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
   assert.ok((await page.locator('[data-tool="menu-shift"]').getAttribute('class')).indexOf('primary') >= 0);

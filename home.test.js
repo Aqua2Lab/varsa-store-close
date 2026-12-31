@@ -112,6 +112,9 @@ assert.ok(tools.cashierOpsTools().every(function (t) { return t.name !== 'My Sch
 assert.ok(tools.cashierMenu('time', 'cashier').tools.some(function (t) { return t.id === 'my-schedule' && t.href === 'my-schedule/'; }));
 assert.ok(tools.toolsFor('manager').some(function (t) { return t.id === 'my-schedule-phone'; }));
 assert.ok(tools.toolsFor('manager').some(function (t) { return t.id === 'manager-view'; }));
+assert.ok(tools.toolsFor('manager').some(function (t) { return t.id === 'post-update' && t.href === 'updates/'; }));
+assert.ok(tools.toolsFor('admin').some(function (t) { return t.id === 'post-update'; }));
+assert.strictEqual(tools.toolsFor('cashier').some(function (t) { return t.id === 'post-update'; }), false);
 assert.ok(tools.toolsFor('manager').some(function (t) { return t.id === 'cashier-expenses' && t.href === 'expenses/review.html'; }));
 assert.ok(tools.toolsFor('admin').some(function (t) { return t.id === 'cashier-expenses'; }));
 assert.ok(tools.toolsFor('manager').some(function (t) { return t.id === 'personal-expense'; }));

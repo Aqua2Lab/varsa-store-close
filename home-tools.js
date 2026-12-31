@@ -47,6 +47,7 @@
 
   var MANAGER_TOOLS = [
     { id: 'manager-view', name: 'Manager View', description: 'Scheduling board, Store Support Logs, Cashier Daily Checklist Logs, Daily Deposit, sales checks, orders, tickets, and onboarding.', href: 'manager/', group: 'manager' },
+    { id: 'post-update', name: 'Post Update', description: "Post Today's Updates for Chevron, Outrun, or both stores, and see who has read them.", href: 'updates/', group: 'manager' },
     { id: 'cashier-checklist-logs', name: 'Cashier Daily Checklist Logs', description: 'Review cashier daily checklists and before/after photos.', href: 'cashier-checklist/logs.html', group: 'manager' },
     { id: 'cashier-expenses', name: 'Cashier Expense Reimbursements', description: 'Review cashier out-of-pocket purchases, receipt photos, and reimbursement status.', href: 'expenses/review.html', group: 'manager' },
     { id: 'manager-home', name: 'Manager Tools', description: 'Reports, audits, and daily checks.', href: 'manager-tools/', group: 'manager' },

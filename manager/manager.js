@@ -3,6 +3,7 @@
   var session = ui.requireSession({ manager: true });
   if (!session) return;
   var cards = [
+    ['Post Update', "Post Today's Updates and see who has read them.", '../updates/'],
     ['Scheduling Board', 'Weekly timeline, empty gaps, hours caps, and overlap flags.', '../board/'],
     ['Store Support Logs', 'Review Store Support task logs, completion %, Before/After photos, and Needs repair.', '../support/logs.html'],
     ['Cashier Daily Checklist Logs', 'Review cashier daily checklists and before/after photos.', '../cashier-checklist/logs.html'],
