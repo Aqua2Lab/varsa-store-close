@@ -1168,9 +1168,9 @@
       links = '<p class="muted" style="margin-top:14px"><a href="#signin" id="goto-signin">Back to sign in</a></p>';
     } else if (view === 'forgot') {
       title = 'Forgot password?';
-      lead = state.login.resetReady ? 'Enter the 6-digit code from your email, then choose a new password.' : 'Enter your roster email to get a reset code.';
+      lead = state.login.resetReady ? 'Enter the reset code from your email, then choose a new password.' : 'Enter your roster email to get a reset code.';
       if (state.login.resetReady) {
-        fields += '<label for="login-code">Reset code</label><input id="login-code" type="text" inputmode="numeric" autocomplete="one-time-code">' +
+        fields += '<label for="login-code">Reset code</label><input id="login-code" type="text" inputmode="text" autocomplete="one-time-code" placeholder="ABCD-EFGH">' +
           '<label for="login-password">New password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
           '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + type + '" autocomplete="new-password">';
         button = '<button class="btn big" id="login-submit" type="submit">Save new password</button>';
@@ -1582,14 +1582,14 @@
               return;
             }
             state.login.resetReady = true;
-            state.login.notice = forgot.message || 'Check your email for a 6-digit reset code.';
+            state.login.notice = forgot.message || 'Check your email for a reset code.';
             render();
           });
         });
         return;
       }
       var code = ((document.getElementById('login-code') || {}).value || '').trim();
-      if (!/^\d{6}$/.test(code)) { state.login.error = 'Enter the 6-digit reset code.'; render(); return; }
+      if (!/^(\d{6}|[A-Za-z0-9]{4}-?[A-Za-z0-9]{4})$/.test(code)) { state.login.error = 'Enter the reset code from your email.'; render(); return; }
       if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
       if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
       if (state.demo) {
