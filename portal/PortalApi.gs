@@ -1431,7 +1431,8 @@ function publicBundle_(user, token) {
     weeks: weeks,
     requests: requests,
     punches: hours_(weekStart, ownHoursOnly(user) ? user.email : ''),
-    published: publishedMap_(weeks, requests)
+    published: publishedMap_(weeks, requests),
+    shiftsLive: myShiftsLive_(user)
   };
 }
 function lookup_(email) {
@@ -2785,6 +2786,25 @@ function shiftMatchesUser_(shift, user) {
   var shiftName = String(shift.name || shift.employee || '').trim().toLowerCase();
   return !!(name && shiftName && name === shiftName);
 }
+function publicLiveShift_(s) {
+  return {
+    id: s.id || '',
+    date: String(s.date || '').slice(0, 10),
+    store: supportStoreName_(s.store) || String(s.store || ''),
+    start: normTime(s.start) || String(s.start || ''),
+    end: normTime(s.end) || String(s.end || ''),
+    name: s.name || '',
+    email: s.email || '',
+    hours: s.hours == null ? '' : s.hours
+  };
+}
+function sortLiveShifts_(live) {
+  live.sort(function (a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return String(a.start || '') < String(b.start || '') ? -1 : 1;
+  });
+  return live;
+}
 function myShiftsToday_(user) {
   var today = todayCt_();
   var tomorrow = addDays(today, 1);
@@ -2792,29 +2812,26 @@ function myShiftsToday_(user) {
     if (!shiftMatchesUser_(s, user)) return false;
     var date = String(s.date || '').slice(0, 10);
     return date === today || date === tomorrow;
-  }).map(function (s) {
-    return {
-      id: s.id || '',
-      date: String(s.date || '').slice(0, 10),
-      store: supportStoreName_(s.store) || String(s.store || ''),
-      start: normTime(s.start) || String(s.start || ''),
-      end: normTime(s.end) || String(s.end || ''),
-      name: s.name || '',
-      email: s.email || ''
-    };
-  });
-  live.sort(function (a, b) {
-    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
-    return String(a.start || '') < String(b.start || '') ? -1 : 1;
-  });
+  }).map(publicLiveShift_);
   return {
     ok: true,
     today: today,
     tomorrow: tomorrow,
     now: nowLocal_(),
     timezone: TZ,
-    shifts: live
+    shifts: sortLiveShifts_(live)
   };
+}
+function myShiftsLive_(user) {
+  var today = todayCt_();
+  var weekStart = mondayOf(today);
+  var email = emailKey(user && user.email);
+  var live = (readOps_().shiftsLive || []).filter(function (s) {
+    if (!email || emailKey(s && s.email) !== email) return false;
+    var date = String((s && s.date) || '').slice(0, 10);
+    return !!date && date >= weekStart;
+  }).map(publicLiveShift_);
+  return sortLiveShifts_(live);
 }
 function feedbackEmail_(v) {
   return String(v || '').trim().toLowerCase();

@@ -376,6 +376,8 @@ assert.ok(gs.indexOf('X-Hub-Signature-256') >= 0);
 assert.ok(gs.indexOf('Support_Checklists') >= 0);
 assert.ok(gs.indexOf('Support_Repairs') >= 0);
 assert.ok(gs.indexOf('PORTAL_API_VERSION = 10') >= 0);
+assert.ok(gs.indexOf('shiftsLive: myShiftsLive_(user)') >= 0);
+assert.ok(gs.indexOf('function myShiftsLive_') >= 0);
 assert.ok(gs.indexOf("action === 'feedbackGive'") >= 0);
 assert.ok(gs.indexOf("action === 'feedbackMine'") >= 0);
 assert.ok(gs.indexOf("action === 'feedbackAck'") >= 0);
