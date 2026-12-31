@@ -69,16 +69,19 @@
       back + '</header>';
   }
   function renderList() {
-    var guideCards = guides.map(function (guide) {
+    function guideCard(guide) {
       var extra = guide.external ? ' target="_blank" rel="noopener noreferrer"' : '';
       return '<a class="tool" data-guide="' + h(guide.id) + '" href="' + h(guideHref(guide)) + '"' + extra + '><b>' + h(guide.title) + '</b><small>' + h(guide.description) + '</small></a>';
-    }).join('');
+    }
+    var mandatory = guides.filter(function (guide) { return guide.mandatory; }).map(guideCard).join('');
+    var guideCards = guides.filter(function (guide) { return !guide.mandatory; }).map(guideCard).join('');
     var cards = modules.map(function (mod) {
       return '<a class="tool" data-module="' + h(mod.id) + '" href="#' + h(mod.id) + '"><b>' + h(mod.title) + '</b><small>' + h(mod.description) + '</small></a>';
     }).join('');
     document.getElementById('app').innerHTML =
       header('Training') +
       '<div class="wrap cashier-home"><h1 class="train-title">Training</h1>' +
+      (mandatory ? '<section class="section" data-group="mandatory"><h2>Mandatory Training</h2><div class="cards">' + mandatory + '</div></section>' : '') +
       '<p class="train-intro"><a href="' + h(videosHref()) + '">Training Videos</a> — pump receipt paper, slushie mixing, coffee machine cleaning, and fountain nozzle cleaning.</p>' +
       '<div class="cards">' + (guideCards + cards || '<p class="empty">No training modules yet.</p>') + '</div></div>';
   }

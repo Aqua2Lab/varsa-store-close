@@ -43,6 +43,7 @@
     { id: 'cash-box-handover', name: '$300 Cash Box Handover', description: 'Extra till handover. Count the cash box, then start the shift.', href: 'training/cash-box-handover/', group: 'cashier', enabled: true },
     { id: 'counting-tool', name: 'Counting Tool', description: 'Count inventory with the barcode scanner.', href: COUNTING_TOOL, group: 'cashier', external: true, enabled: true, helpHref: COUNTING_TRAINING, helpLabel: 'Help' },
     { id: 'counting-app-training', name: 'Counting App Training', description: 'How to count stock with the counting app.', href: COUNTING_TRAINING, group: 'cashier', external: true, enabled: true },
+    { id: 'employee-portal-training', name: 'Employee Portal Training', description: 'Step-by-step guide to every cashier screen in the Varsa Group portal.', href: 'training/portal/', group: 'cashier', enabled: true },
     { id: 'my-feedback', name: 'My Feedback', description: 'Notes managers left for you. Acknowledge each one after you read it.', href: 'feedback/', group: 'cashier', enabled: true }
   ];
 
@@ -95,7 +96,7 @@
     { id: 'shift', name: 'My Shift', description: 'Daily Shift Checklist, Till Close, voids, cash box handover, high-value sales, and store paid-outs.', toolIds: ['shift-start', 'till-close', 'void-nosale', 'cash-box-handover', 'high-value', 'expenses-cashier'] },
     { id: 'time', name: 'My Schedule & Hours', description: 'Your assigned shifts and clock hours.', toolIds: ['my-schedule', 'hours'] },
     { id: 'store', name: 'Store Tools', description: 'Counting, BTC Catalog, orders, pricing, supplies, and help requests.', toolIds: ['counting-tool', 'cashier-btc-catalog', 'order-requests', 'pricing-tools', 'supply-request', 'help-tickets'] },
-    { id: 'training', name: 'Training', description: 'Training lessons, videos, counting app training, and the cashier handbook.', toolIds: ['training', 'training-videos', 'counting-app-training', 'handbook'] },
+    { id: 'training', name: 'Training', description: 'Mandatory training, lessons, videos, and the cashier handbook.', toolIds: ['counting-app-training', 'employee-portal-training', 'training', 'training-videos', 'handbook'] },
     { id: 'pay', name: 'My Pay & Documents', description: 'Pay stubs, personal files, and expense reimbursement.', toolIds: ['documents', 'personal-expense'] },
     { id: 'performance', name: 'My Performance', description: 'Monthly Scorecard and feedback from managers.', toolIds: ['scorecard', 'my-feedback'] }
   ];

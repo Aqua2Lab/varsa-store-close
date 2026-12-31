@@ -41,9 +41,10 @@ assert.deepStrictEqual(tools.cashierMenu('time', 'cashier').tools.map(function (
 assert.deepStrictEqual(tools.cashierMenu('performance', 'cashier').tools.map(function (t) { return t.name; }), ['Monthly Scorecard', 'My Feedback']);
 assert.strictEqual(tools.cashierMenu('performance', 'cashier').tools[0].description, 'Your $30+ points, on-time audits, and order requests.');
 assert.deepStrictEqual(tools.cashierMenu('store', 'cashier').tools.map(function (t) { return t.name; }), ['Counting Tool', 'BTC Catalog', 'Order Requests', 'Pricing Tools', 'Supply Request', 'Help & Requests']);
-assert.deepStrictEqual(tools.cashierMenu('training', 'cashier').tools.map(function (t) { return t.name; }), ['Training lessons', 'Training Videos', 'Counting App Training', 'Cashier Employee Handbook']);
-assert.strictEqual(tools.cashierMenu('training', 'cashier').tools[2].href, 'https://aqua2lab.github.io/barcode-scanner/training.html');
-assert.strictEqual(tools.cashierMenu('training', 'cashier').tools[2].external, true);
+assert.deepStrictEqual(tools.cashierMenu('training', 'cashier').tools.map(function (t) { return t.name; }), ['Counting App Training', 'Employee Portal Training', 'Training lessons', 'Training Videos', 'Cashier Employee Handbook']);
+assert.strictEqual(tools.cashierMenu('training', 'cashier').tools[1].href, 'training/portal/');
+assert.strictEqual(tools.cashierMenu('training', 'cashier').tools[0].href, 'https://aqua2lab.github.io/barcode-scanner/training.html');
+assert.strictEqual(tools.cashierMenu('training', 'cashier').tools[0].external, true);
 assert.strictEqual(tools.cashierMenu('store', 'cashier').tools[0].helpHref, 'https://aqua2lab.github.io/barcode-scanner/training.html');
 assert.deepStrictEqual(tools.cashierMenu('pay', 'cashier').tools.map(function (t) { return t.name; }), ['Pay Stubs & Documents', 'Personal Expense Reimbursement']);
 assert.strictEqual(tools.cashierMenu('store', 'cashier').tools[0].href, 'https://aqua2lab.github.io/barcode-scanner/');

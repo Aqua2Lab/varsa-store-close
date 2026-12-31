@@ -1,0 +1,60 @@
+:root {
+  --forest: #14281F;
+  --ink: #1B1914;
+  --muted: #6B655C;
+  --line: #E4DCCE;
+  --bg: #F6F1E7;
+  --card: #fff;
+  --gold: #C5A059;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+.topbar {
+  position: sticky; top: 0; z-index: 20;
+  display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 12px 14px; background: var(--forest); color: #fff;
+}
+.brand { margin: 0; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 800; }
+.brand a { color: inherit; text-decoration: none; }
+.user-line { margin: 2px 0 0; font-weight: 750; }
+.back, .home {
+  background: #fff; color: var(--forest); border: 0; border-radius: 12px;
+  min-height: 48px; padding: 10px 14px; font-weight: 800; text-decoration: none;
+  display: inline-flex; align-items: center;
+}
+.top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.wrap { max-width: 720px; margin: 0 auto; padding: 14px 14px 48px; }
+h1 { margin: 4px 0 8px; font-size: 1.45rem; }
+.intro, .tip, .when { line-height: 1.45; }
+.intro { color: var(--muted); }
+.toc, .lesson, .quiz {
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 14px; margin-top: 12px;
+}
+.toc ol { margin: 8px 0 0; padding-left: 20px; }
+.toc a { color: var(--forest); font-weight: 750; }
+.lesson h2 { margin: 0 0 8px; font-size: 1.08rem; }
+.lesson img {
+  display: block; width: 100%; max-width: 390px; height: auto;
+  margin: 10px auto; border: 1px solid var(--line); border-radius: 16px; background: #fff;
+}
+.steps { margin: 8px 0 0; padding-left: 22px; }
+.steps li { margin: 6px 0; line-height: 1.4; }
+.tip {
+  margin-top: 10px; padding: 10px 12px; border-radius: 12px;
+  background: #FFF9EE; border: 1px solid #C5A059;
+}
+.rule { font-weight: 750; }
+.quiz button {
+  display: block; width: 100%; text-align: left; margin-top: 8px;
+  min-height: 48px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: #fff; font-weight: 750;
+}
+.quiz .ok { background: #eef7f2; border-color: #0e7a43; }
+.quiz .bad { background: #F8EBE4; }
+.muted { color: var(--muted); }
