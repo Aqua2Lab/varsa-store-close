@@ -12,7 +12,7 @@
       if (filter === 'Thomasville Outrun') return o.store === filter;
       return true;
     });
-    document.getElementById('app').innerHTML = ui.header('Order Requests', manager ? ui.href('../manager/') : ui.href('../cashier-ops/')) +
+    document.getElementById('app').innerHTML = ui.header('Order Requests', manager ? ui.href('../manager/') : ui.cashierMenuHref('store')) +
       '<div class="wrap">' + (manager ? '<div class="stores"><button type="button" data-filter="All">All Stores</button><button type="button" data-filter="Thomasville Chevron">Chevron</button><button type="button" data-filter="Thomasville Outrun">Outrun</button></div>' :
         '<div class="card"><label>Item</label><input id="order-item"><label>Note</label><input id="order-note"><button class="btn" id="save-order" type="button">Submit Order Request</button></div>') +
       list.map(function (o) {

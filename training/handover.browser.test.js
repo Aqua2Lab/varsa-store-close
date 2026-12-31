@@ -103,15 +103,15 @@ async function main() {
   await page.fill('#login-email', 'miraclemcrae001@gmail.com');
   await page.fill('#login-password', 'portal-demo');
   await page.click('#login-submit');
-  await page.waitForSelector('[data-tool="training"]');
-  await page.click('[data-tool="training"]');
-  await page.waitForSelector('[data-guide="cash-box-handover"]');
-  await page.click('[data-guide="cash-box-handover"]');
+  await page.waitForSelector('[data-tool="menu-shift"]');
+  await page.click('[data-tool="menu-shift"]');
+  await page.waitForSelector('[data-tool="cash-box-handover"]');
+  await page.click('[data-tool="cash-box-handover"]');
   await page.waitForSelector('.cash-box-photo img');
   assert.ok(page.url().indexOf('/training/cash-box-handover/') >= 0);
   assert.ok(page.url().indexOf('demo=1') >= 0);
   await page.click('#home');
-  await page.waitForSelector('[data-tool="training"]');
+  await page.waitForSelector('[data-tool="menu-shift"]');
   await mobile.close();
 
   var desktop = await browser.newContext({ viewport: { width: 1280, height: 900 } });

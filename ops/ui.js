@@ -57,9 +57,12 @@
     }
     return session;
   }
+  function cashierMenuHref(menuId) {
+    return href('../cashier-ops/?menu=' + menuId);
+  }
   function header(title, backHref) {
     var home = homeHref();
-    var showBack = backHref && backHref !== home;
+    var showBack = !!backHref;
     return '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(home) + '">Varsa Group</a></p><p class="user-line">' + h(title) + '</p></div>' +
       '<div class="toolbar"><a class="help" href="' + h(href('../tickets/')) + '">? Help</a>' +
       (showBack ? '<a class="back" id="back" href="' + h(backHref) + '">Back</a>' : '') +
@@ -77,7 +80,7 @@
 
   root.VARSA_OPS_UI = {
     h: h, qs: qs, demo: demo, homeHref: homeHref, href: href, loadSession: loadSession,
-    requireSession: requireSession, header: header, store: store, setStore: setStore,
+    requireSession: requireSession, header: header, cashierMenuHref: cashierMenuHref, store: store, setStore: setStore,
     storeSwitcher: storeSwitcher, signOut: signOut, touch: touch
   };
 })(typeof window !== 'undefined' ? window : global);

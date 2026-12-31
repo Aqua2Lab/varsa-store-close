@@ -19,6 +19,11 @@
   }
   function demo() { return qs('demo') === '1'; }
   function homeHref() { return demo() ? '../?demo=1' : '../'; }
+  function parentHref() {
+    var nav = window.VARSA_CASHIER_NAV;
+    if (nav && nav.isLeader && nav.isLeader()) return homeHref();
+    return '../cashier-ops/?menu=shift' + (demo() ? '&demo=1' : '');
+  }
   function todayISO() {
     var d = new Date();
     var pad = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -186,7 +191,8 @@
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Complete the Daily Checklist</p></div>' +
       '<div class="top-actions"><a class="back" id="help" href="' + h(demo() ? '../tickets/?demo=1' : '../tickets/') + '">? Help</a> ' +
-      '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></div></header>' +
+      '<a class="back" id="back" href="' + h(parentHref()) + '">Back</a>' +
+      '<a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>' +
       '<div class="sync-bar" id="sync-wrap"><p id="sync-bar">' + h(syncApi.statusText(state.pending, navigator.onLine, syncApi.isSyncing())) + '</p>' +
       '<button type="button" class="sync-now" id="sync-now">Sync Now</button></div>' +
       '<div class="wrap checklist-home">' +

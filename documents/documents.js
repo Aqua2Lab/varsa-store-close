@@ -38,6 +38,11 @@
   };
 
   function homeHref() { return state.demo ? '../?demo=1' : '../'; }
+  function parentHref() {
+    var nav = root.VARSA_CASHIER_NAV;
+    if (nav && nav.isLeader && nav.isLeader()) return homeHref();
+    return '../cashier-ops/?menu=pay' + (state.demo ? '&demo=1' : '');
+  }
   function appConfig() {
     if (typeof PORTAL_CONFIG !== 'undefined') return PORTAL_CONFIG;
     return {};
@@ -91,7 +96,7 @@
   }
   function header() {
     return '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Pay Stubs &amp; Documents</p></div>' +
-      '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></header>';
+      '<div class="top-actions"><a class="back" id="back" href="' + h(parentHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>';
   }
   function docCard(item, kind) {
     return '<article class="doc-card" data-doc-id="' + h(item.id) + '" data-kind="' + h(kind) + '">' +

@@ -35,9 +35,15 @@
   };
 
   function homeHref() { return state.demo ? '../?demo=1' : '../'; }
+  function parentHref() {
+    var nav = root.VARSA_CASHIER_NAV;
+    if (nav && nav.isLeader && nav.isLeader()) return homeHref();
+    return '../cashier-ops/?menu=training' + (state.demo ? '&demo=1' : '');
+  }
   function videosHref() { return state.demo ? '../training-videos/?demo=1' : '../training-videos/'; }
   function guideHref(guide) {
     var href = guide.href || '';
+    if (/^https?:\/\//i.test(href)) return href;
     if (state.demo) return href + (href.indexOf('?') >= 0 ? '&demo=1' : '?demo=1');
     return href;
   }
@@ -57,14 +63,15 @@
     var backHome = showingList() || !hasHub();
     var home = '<a class="back home" id="home" href="' + h(homeHref()) + '">Home</a>';
     var back = backHome
-      ? '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a>'
+      ? '<div class="top-actions"><a class="back" id="back" href="' + h(parentHref()) + '">Back</a>' + home + '</div>'
       : '<div class="top-actions"><a class="back" id="back" href="#list">Back</a>' + home + '</div>';
     return '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">' + h(title) + '</p></div>' +
       back + '</header>';
   }
   function renderList() {
     var guideCards = guides.map(function (guide) {
-      return '<a class="tool" data-guide="' + h(guide.id) + '" href="' + h(guideHref(guide)) + '"><b>' + h(guide.title) + '</b><small>' + h(guide.description) + '</small></a>';
+      var extra = guide.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return '<a class="tool" data-guide="' + h(guide.id) + '" href="' + h(guideHref(guide)) + '"' + extra + '><b>' + h(guide.title) + '</b><small>' + h(guide.description) + '</small></a>';
     }).join('');
     var cards = modules.map(function (mod) {
       return '<a class="tool" data-module="' + h(mod.id) + '" href="#' + h(mod.id) + '"><b>' + h(mod.title) + '</b><small>' + h(mod.description) + '</small></a>';

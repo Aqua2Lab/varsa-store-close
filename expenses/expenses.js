@@ -17,6 +17,11 @@
   }
   function demo() { return qs('demo') === '1'; }
   function homeHref() { return demo() ? '../?demo=1' : '../'; }
+  function parentHref() {
+    var nav = window.VARSA_CASHIER_NAV;
+    if (nav && nav.isLeader && nav.isLeader()) return homeHref();
+    return '../cashier-ops/?menu=pay' + (demo() ? '&demo=1' : '');
+  }
   function loadSession() {
     try {
       var data = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
@@ -48,7 +53,7 @@
 
   function header() {
     return '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">Personal Expense Reimbursement</p></div>' +
-      '<a class="back home" id="back" href="' + h(homeHref()) + '">Home</a></header>';
+      '<div class="top-actions"><a class="back" id="back" href="' + h(parentHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>';
   }
   function expenseCard(row) {
     var src = state.thumbs[row.receiptId] || row.dataUrl || '';

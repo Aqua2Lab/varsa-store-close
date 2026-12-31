@@ -92,9 +92,12 @@ async function main() {
   await page.evaluate(function () { localStorage.clear(); });
   await page.reload();
   await signIn(page, 'miraclemcrae001@gmail.com');
-  await page.waitForSelector('[data-tool="personal-expense"]');
+  await page.waitForSelector('[data-tool="menu-pay"]');
   var cashierTools = await page.locator('.tool b').allTextContents();
-  assert.ok(cashierTools.indexOf('Complete the Daily Checklist') >= 0);
+  assert.ok(cashierTools.indexOf('My Pay & Documents') >= 0);
+  await page.click('[data-tool="menu-pay"]');
+  await page.waitForSelector('[data-tool="personal-expense"]');
+  cashierTools = await page.locator('.tool b').allTextContents();
   assert.ok(cashierTools.indexOf('Personal Expense Reimbursement') >= 0);
   await page.screenshot({ path: path.join(shots, 'expense-cashier-menu-mobile.png'), fullPage: true });
 
@@ -125,6 +128,8 @@ async function main() {
   await page.goto(origin + '/?demo=1');
   await page.click('#logout');
   await signIn(page, 'rich.x0423@gmail.com');
+  await page.waitForSelector('[data-tool="menu-pay"]');
+  await page.click('[data-tool="menu-pay"]');
   await page.waitForSelector('[data-tool="personal-expense"]');
   assert.ok((await page.locator('.tool b').allTextContents()).indexOf('Personal Expense Reimbursement') >= 0);
 
@@ -157,6 +162,8 @@ async function main() {
   await desk.evaluate(function () { localStorage.clear(); });
   await desk.reload();
   await signIn(desk, 'miraclemcrae001@gmail.com');
+  await desk.waitForSelector('[data-tool="menu-pay"]');
+  await desk.click('[data-tool="menu-pay"]');
   await desk.waitForSelector('[data-tool="personal-expense"]');
   await desk.screenshot({ path: path.join(shots, 'expense-cashier-menu-desktop.png'), fullPage: true });
   await desk.click('[data-tool="personal-expense"]');

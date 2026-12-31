@@ -154,7 +154,7 @@ async function main() {
   assert.ok((await page.locator('body').innerText()).indexOf('Training Videos') >= 0);
 
   await page.goto(origin + '/?demo=1');
-  await page.waitForSelector('[data-tool="training-videos"]');
+  await page.waitForSelector('[data-tool="menu-training"]');
   await page.click('#logout');
   await page.goto(origin + '/training-videos/?demo=1');
   await page.waitForSelector('#login-email');
@@ -185,6 +185,8 @@ async function main() {
   await desk.fill('#login-email', 'rich.x0423@gmail.com');
   await desk.fill('#login-password', 'portal-demo');
   await desk.click('#login-submit');
+  await desk.waitForSelector('[data-tool="menu-training"]');
+  await desk.click('[data-tool="menu-training"]');
   await desk.waitForSelector('[data-tool="training-videos"]');
   await desk.click('[data-tool="training-videos"]');
   await desk.waitForSelector('.videos-title');

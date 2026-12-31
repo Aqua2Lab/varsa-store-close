@@ -119,6 +119,11 @@ function cashierReachableFiles() {
   tools.cashierOpsTools().forEach(function (tool) { hrefs.push(tool.href); });
   hrefs.push(
     'cashier-ops/',
+    'cashier-ops/?menu=shift',
+    'cashier-ops/?menu=time',
+    'cashier-ops/?menu=store',
+    'cashier-ops/?menu=training',
+    'cashier-ops/?menu=pay',
     'cashier-tools/',
     'cashier-tools/index.html',
     'training/cash-box-handover/',

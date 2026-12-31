@@ -30,5 +30,6 @@ document.getElementById('pic').addEventListener('change',e=>{const f=e.target.fi
 </script>
 <script src="config.js"></script><script src="app.js"></script>
 <script src="../manager-back.js"></script>
-<script>if(/from=cashier/.test(location.search)){const b=document.querySelector('.back.hub');b.href='../cashier-ops/'+(location.search.indexOf('demo=1')>=0?'?demo=1':'');b.textContent='← Cashier Tools';b.removeAttribute('data-manager-back');b.hidden=false;b.style.display='';}</script>
+<script src="../cashier-nav.js"></script>
+<script>if(/from=cashier/.test(location.search)){const b=document.querySelector('.back.hub');b.href='../cashier-ops/?menu=shift'+(location.search.indexOf('demo=1')>=0?'&demo=1':'');b.textContent='← My Shift';b.removeAttribute('data-manager-back');b.hidden=false;b.style.display='';}</script>
 </body></html>

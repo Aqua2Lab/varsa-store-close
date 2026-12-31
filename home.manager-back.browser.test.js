@@ -57,7 +57,11 @@ function cashierPages() {
   tools.SUPPORT_TOOLS.forEach(function (tool) { hrefs.push(tool.href); });
   tools.cashierOpsTools().forEach(function (tool) { hrefs.push(tool.href); });
   hrefs.push(
-    'cashier-ops/',
+    'cashier-ops/?menu=shift',
+    'cashier-ops/?menu=time',
+    'cashier-ops/?menu=store',
+    'cashier-ops/?menu=training',
+    'cashier-ops/?menu=pay',
     'cashier-tools/',
     'training/cash-box-handover/',
     'store-close/',
@@ -157,7 +161,7 @@ async function main() {
   assert.deepStrictEqual(cashierHits, [], 'cashier session saw a manager back link: ' + cashierHits.join(' | '));
 
   await setSession(page, session('cashier', 'miraclemcrae001@gmail.com', 'Miracle McRae'));
-  await page.goto(origin + '/cashier-ops/?demo=1');
+  await page.goto(origin + '/cashier-ops/?demo=1&menu=shift');
   await page.waitForSelector('.page-title');
   var opsTools = await page.$$eval('.tool b', function (nodes) { return nodes.map(function (n) { return n.textContent; }); });
   assert.ok(opsTools.indexOf('Nightly Store Close') === -1);

@@ -33,7 +33,7 @@
         (st.photoName ? '<div class="ok">Photo saved</div>' : '') +
         '</div></div>';
     }).join('');
-    document.getElementById('app').innerHTML = ui.header(kind === 'end' ? 'End of Shift' : 'Start of Shift', ui.href('../cashier-ops/')) +
+    document.getElementById('app').innerHTML = ui.header(kind === 'end' ? 'End of Shift' : 'Start of Shift', ui.cashierMenuHref('shift')) +
       '<div class="wrap"><p class="banner" id="sync-banner">Saved on phone · pending sync</p>' +
       '<p><b>' + done + ' / ' + list.length + ' Done</b></p>' + rows +
       '<button type="button" class="btn teal" id="submit-shift"' + (done === list.length ? '' : ' disabled') + '>Shift Complete — Submit</button></div>';

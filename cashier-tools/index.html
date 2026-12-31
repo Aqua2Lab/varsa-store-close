@@ -3,16 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="0;url=../cashier-ops/">
-<title>Cashier Tools · Varsa Group</title>
+<meta http-equiv="refresh" content="0;url=../cashier-ops/?menu=shift">
+<title>My Shift · Varsa Group</title>
 <script>
 (function () {
-  location.replace('../cashier-ops/' + (location.search || '') + (location.hash || ''));
+  var search = location.search || '';
+  var join = '?menu=shift';
+  if (search) {
+    join = search.indexOf('menu=') >= 0 ? search : search + '&menu=shift';
+  }
+  location.replace('../cashier-ops/' + join + (location.hash || ''));
 })();
 </script>
 </head>
 <body>
 <p><a class="home" id="home" href="../">Home</a></p>
-<p><a href="../cashier-ops/">Cashier Tools</a></p>
+<p><a href="../cashier-ops/?menu=shift">My Shift</a></p>
 </body>
 </html>

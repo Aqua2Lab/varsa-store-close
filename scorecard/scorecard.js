@@ -16,7 +16,7 @@
   var rows = Object.keys(names).map(function (name) {
     return rules.scorecardRow(name, data.sales, audits, data.orders);
   }).sort(function (a, b) { return b.points - a.points; });
-  document.getElementById('app').innerHTML = ui.header('Monthly Scorecard', manager ? ui.href('../manager/') : ui.href('../cashier-ops/')) +
+  document.getElementById('app').innerHTML = ui.header('Monthly Scorecard', manager ? ui.href('../manager/') : ui.cashierMenuHref('time')) +
     '<div class="wrap">' + (rows.length ? rows.map(function (r, i) {
       return '<article class="card" data-score="' + ui.h(r.name) + '"><b>' + (i + 1) + '. ' + ui.h(r.name) + '</b><p>' + r.points + ' pts · ' + r.onTimePct + '% on-time · ' + r.orders + ' orders</p></article>';
     }).join('') : '<p class="card">No scorecard activity yet.</p>') + '</div>';

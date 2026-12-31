@@ -25,7 +25,7 @@
       return;
     }
     var row = mine();
-    document.getElementById('app').innerHTML = ui.header('Onboarding', ui.href('../cashier-ops/')) +
+    document.getElementById('app').innerHTML = ui.header('Onboarding', ui.homeHref()) +
       '<div class="wrap"><div class="card"><h1>Complete & Submit Your Forms</h1><p class="muted">Forms already received stay Submitted.</p></div>' +
       forms.map(function (f) {
         var st = row.forms[f];
