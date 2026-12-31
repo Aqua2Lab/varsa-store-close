@@ -73,7 +73,7 @@ assert.strictEqual(history.ok, true);
 assert.strictEqual(history.feedback[0].ackAt, acked.ackAt);
 
 var gs = fs.readFileSync(path.join(__dirname, '..', 'portal', 'PortalApi.gs'), 'utf8');
-assert.ok(gs.indexOf('PORTAL_API_VERSION = 9') >= 0);
+assert.ok(gs.indexOf('PORTAL_API_VERSION = 10') >= 0);
 assert.ok(gs.indexOf("action === 'feedbackGive'") >= 0);
 assert.ok(gs.indexOf("action === 'feedbackMine'") >= 0);
 assert.ok(gs.indexOf("action === 'feedbackAck'") >= 0);

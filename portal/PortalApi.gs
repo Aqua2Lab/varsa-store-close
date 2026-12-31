@@ -1,5 +1,5 @@
 /**
- * Varsa Group Employee & Manager Portal API. Version 9.
+ * Varsa Group Employee & Manager Portal API. Version 10.
  * Deploy this file as its OWN Apps Script web app:
  *   New project at script.google.com, paste this file, then
  *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
@@ -18,7 +18,10 @@
  *   Drive folder for cashier daily checklist photos (created on first upload unless CASHIER_PHOTOS_FOLDER_ID is set)
  *   Drive folder for cashier expense receipts (created on first upload unless CASHIER_EXPENSE_RECEIPTS_FOLDER_ID is set)
  *
- * A password is stored as the hex SHA-256 of salt + ":" + password.
+ * Passwords live on the My Hours Users tab of Varsa Attendance - NGTeco Sync.
+ * That tab stores PBKDF2-HMAC-SHA256 with an Iterations column (currently 10000)
+ * and base64 salt and hash. Portal_Users is read-only fallback for an account
+ * that has not signed in since this change. Portal_Sessions stay on Cashier Tools.
  * The five hard rules below match portal/portal.js and run again on every
  * submit, approval, and backup promotion.
  */
@@ -28,7 +31,7 @@ var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
-var PORTAL_API_VERSION = 9;
+var PORTAL_API_VERSION = 10;
 var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
 var SUPPORT_REPAIR_HEADERS = ['Id', 'Store', 'Email', 'Name', 'Text', 'Photo JSON', 'Status', 'Created At', 'Updated At'];
 var SUPPORT_SETTINGS_HEADERS = ['Key', 'Value'];
@@ -726,6 +729,119 @@ function sameHex_(a, b) {
   for (var i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
+var HOURS_PBKDF2_ITERATIONS = 10000;
+var HOURS_PBKDF2_DKLEN = 32;
+var HOURS_SALT_BYTES = 16;
+var HOURS_LOGIN_MAX_FAILED = 8;
+var HOURS_LOGIN_LOCK_MS = 15 * 60 * 1000;
+var HOURS_RESET_TTL_MS = 20 * 60 * 1000;
+var HOURS_RESET_MAX_ATTEMPTS = 8;
+var HOURS_USER_HEADERS = ['Email', 'Emp ID', 'Name', 'NGTeco Person ID', 'Role', 'Salt', 'Password Hash', 'Iterations', 'Created', 'Last Login', 'Failed Attempts', 'Locked Until', 'Reset Hash', 'Reset Expires', 'Reset Attempts', 'Reset Sent At', 'Reset Send Count', 'Reset Window Start'];
+function unsignedByte_(b) {
+  b = Number(b) || 0;
+  return b < 0 ? b + 256 : b;
+}
+function utf8Bytes_(text) {
+  return Utilities.newBlob(String(text == null ? '' : text), 'text/plain').getBytes();
+}
+function hmacSha256Bytes_(keyBytes, valueBytes) {
+  return Utilities.computeHmacSha256Signature(valueBytes, keyBytes);
+}
+function xorBytes_(a, b) {
+  var out = [], i, n = Math.min(a.length, b.length);
+  for (i = 0; i < n; i++) out.push((unsignedByte_(a[i]) ^ unsignedByte_(b[i])) - 256 > -129 ? ((unsignedByte_(a[i]) ^ unsignedByte_(b[i])) & 0xff) : 0);
+  for (i = 0; i < out.length; i++) if (out[i] > 127) out[i] -= 256;
+  return out;
+}
+function concatBytes_(a, b) {
+  var out = [], i;
+  for (i = 0; i < a.length; i++) out.push(a[i]);
+  for (i = 0; i < b.length; i++) out.push(b[i]);
+  return out;
+}
+function int32beBytes_(n) {
+  n = n >>> 0;
+  return [
+    ((n >>> 24) & 0xff) - (((n >>> 24) & 0xff) > 127 ? 256 : 0),
+    ((n >>> 16) & 0xff) - (((n >>> 16) & 0xff) > 127 ? 256 : 0),
+    ((n >>> 8) & 0xff) - (((n >>> 8) & 0xff) > 127 ? 256 : 0),
+    (n & 0xff) - ((n & 0xff) > 127 ? 256 : 0)
+  ];
+}
+function bytesToBase64_(bytes) {
+  return Utilities.base64Encode(bytes);
+}
+function base64ToBytes_(text) {
+  return Utilities.base64Decode(String(text || '').replace(/\s+/g, ''));
+}
+function sameBytes_(a, b) {
+  a = a || [];
+  b = b || [];
+  if (a.length !== b.length) return false;
+  var diff = 0, i;
+  for (i = 0; i < a.length; i++) diff |= unsignedByte_(a[i]) ^ unsignedByte_(b[i]);
+  return diff === 0;
+}
+function pbkdf2Sha256_(password, saltBytes, iterations, dkLen) {
+  iterations = Number(iterations) || HOURS_PBKDF2_ITERATIONS;
+  dkLen = Number(dkLen) || HOURS_PBKDF2_DKLEN;
+  var passwordBytes = typeof password === 'string' ? utf8Bytes_(password) : password;
+  var blocks = Math.ceil(dkLen / 32);
+  var out = [], block, i, j, u, t, saltBlock;
+  for (block = 1; block <= blocks; block++) {
+    saltBlock = concatBytes_(saltBytes, int32beBytes_(block));
+    u = hmacSha256Bytes_(passwordBytes, saltBlock);
+    t = u.slice();
+    for (i = 1; i < iterations; i++) {
+      u = hmacSha256Bytes_(passwordBytes, u);
+      for (j = 0; j < t.length; j++) {
+        var mixed = unsignedByte_(t[j]) ^ unsignedByte_(u[j]);
+        t[j] = mixed > 127 ? mixed - 256 : mixed;
+      }
+    }
+    out = concatBytes_(out, t);
+  }
+  return out.slice(0, dkLen);
+}
+function hoursHashPassword_(password, saltB64, iterations) {
+  return bytesToBase64_(pbkdf2Sha256_(String(password || ''), base64ToBytes_(saltB64), iterations || HOURS_PBKDF2_ITERATIONS, HOURS_PBKDF2_DKLEN));
+}
+function hoursPasswordMatches_(password, saltB64, hashB64, iterations) {
+  if (!saltB64 || !hashB64) return false;
+  var expected, actual;
+  try {
+    expected = base64ToBytes_(hashB64);
+    actual = pbkdf2Sha256_(String(password || ''), base64ToBytes_(saltB64), iterations || HOURS_PBKDF2_ITERATIONS, expected.length || HOURS_PBKDF2_DKLEN);
+  } catch (e) {
+    return false;
+  }
+  return sameBytes_(actual, expected);
+}
+function hoursRandomSaltB64_() {
+  var seed = Utilities.getUuid() + ':' + Utilities.getUuid() + ':' + Date.now() + ':' + Math.random();
+  var digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed, Utilities.Charset.UTF_8);
+  return bytesToBase64_(digest.slice(0, HOURS_SALT_BYTES));
+}
+function hoursNewPasswordRecord_(password) {
+  var salt = hoursRandomSaltB64_();
+  return {
+    salt: salt,
+    hash: hoursHashPassword_(password, salt, HOURS_PBKDF2_ITERATIONS),
+    iterations: HOURS_PBKDF2_ITERATIONS
+  };
+}
+function normalizeResetCode_(code) {
+  return String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function hoursResetCode_() {
+  var alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var raw = '', i, digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + ':' + Math.random(), Utilities.Charset.UTF_8);
+  for (i = 0; i < 8; i++) raw += alphabet.charAt(unsignedByte_(digest[i]) % alphabet.length);
+  return raw.slice(0, 4) + '-' + raw.slice(4);
+}
+function hoursResetHash_(code) {
+  return bytesToBase64_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, normalizeResetCode_(code), Utilities.Charset.UTF_8));
+}
 function nowLocal_() {
   return Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd'T'HH:mm");
 }
@@ -859,6 +975,176 @@ function userByEmail_(email) {
   var key = emailKey(email), users = users_(), i;
   for (i = 0; i < users.length; i++) if (emailKey(users[i].email) === key) return users[i];
   return null;
+}
+function hoursUsersSheet_() {
+  return SpreadsheetApp.openById(ATTENDANCE_SHEET_ID).getSheetByName('Users');
+}
+function hoursHeaderMap_(headerRow) {
+  var map = {}, i;
+  for (i = 0; i < headerRow.length; i++) map[String(headerRow[i] || '').trim()] = i;
+  return map;
+}
+function hoursCell_(row, map, name) {
+  return map[name] == null ? '' : row[map[name]];
+}
+function hoursUsers_() {
+  var sh = hoursUsersSheet_();
+  if (!sh || sh.getLastRow() < 2) return [];
+  var values = sh.getRange(1, 1, sh.getLastRow(), Math.max(sh.getLastColumn(), HOURS_USER_HEADERS.length)).getValues();
+  var map = hoursHeaderMap_(values[0] || []);
+  var out = [], r, row;
+  for (r = 1; r < values.length; r++) {
+    row = values[r];
+    var email = untext_(hoursCell_(row, map, 'Email'));
+    if (!email) continue;
+    out.push({
+      row: r + 1,
+      email: email,
+      empId: untext_(hoursCell_(row, map, 'Emp ID')),
+      name: untext_(hoursCell_(row, map, 'Name')),
+      ngtecoId: untext_(hoursCell_(row, map, 'NGTeco Person ID')),
+      role: untext_(hoursCell_(row, map, 'Role')),
+      salt: untext_(hoursCell_(row, map, 'Salt')),
+      hash: untext_(hoursCell_(row, map, 'Password Hash')),
+      iterations: Number(hoursCell_(row, map, 'Iterations')) || HOURS_PBKDF2_ITERATIONS,
+      created: untext_(hoursCell_(row, map, 'Created')),
+      lastLogin: untext_(hoursCell_(row, map, 'Last Login')),
+      failed: Number(hoursCell_(row, map, 'Failed Attempts')) || 0,
+      lockedUntil: untext_(hoursCell_(row, map, 'Locked Until')),
+      resetHash: untext_(hoursCell_(row, map, 'Reset Hash')),
+      resetExpires: untext_(hoursCell_(row, map, 'Reset Expires')),
+      resetAttempts: Number(hoursCell_(row, map, 'Reset Attempts')) || 0,
+      resetSentAt: untext_(hoursCell_(row, map, 'Reset Sent At')),
+      resetSendCount: Number(hoursCell_(row, map, 'Reset Send Count')) || 0,
+      resetWindowStart: untext_(hoursCell_(row, map, 'Reset Window Start'))
+    });
+  }
+  return out;
+}
+function hoursUserByEmail_(email) {
+  var key = emailKey(email), users = hoursUsers_(), i;
+  for (i = 0; i < users.length; i++) if (emailKey(users[i].email) === key) return users[i];
+  return null;
+}
+function hoursHasPassword_(user) {
+  return !!(user && user.salt && user.hash);
+}
+function hoursEmployeeMeta_(email) {
+  var sh = SpreadsheetApp.openById(ATTENDANCE_SHEET_ID).getSheetByName('Employees');
+  var key = emailKey(email);
+  if (!sh || sh.getLastRow() < 2) return null;
+  var values = sh.getDataRange().getDisplayValues();
+  var map = hoursHeaderMap_(values[0] || []);
+  var r, row, foundEmail;
+  for (r = 1; r < values.length; r++) {
+    row = values[r];
+    foundEmail = untext_(hoursCell_(row, map, 'Email'));
+    if (emailKey(foundEmail) === key) {
+      return {
+        empId: untext_(hoursCell_(row, map, 'Emp ID')),
+        name: untext_(hoursCell_(row, map, 'Full Name')) || untext_(hoursCell_(row, map, 'Name')),
+        ngtecoId: untext_(hoursCell_(row, map, 'NGTeco Person ID'))
+      };
+    }
+  }
+  return null;
+}
+function hoursRoleFor_(person) {
+  if (person && (person.role === 'admin' || person.role === 'manager')) return 'admin';
+  return 'employee';
+}
+function hoursWriteUserRow_(user) {
+  var sh = hoursUsersSheet_();
+  if (!sh) throw new Error('The My Hours Users tab is missing.');
+  var header = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), HOURS_USER_HEADERS.length)).getValues()[0];
+  var map = hoursHeaderMap_(header);
+  var width = Math.max(header.length, HOURS_USER_HEADERS.length);
+  var row = [], i, name;
+  if (user.row) {
+    row = sh.getRange(user.row, 1, 1, width).getValues()[0];
+  } else {
+    for (i = 0; i < width; i++) row.push('');
+  }
+  function set(col, value) {
+    if (map[col] == null) return;
+    row[map[col]] = value;
+  }
+  set('Email', emailKey(user.email));
+  set('Emp ID', user.empId || '');
+  set('Name', user.name || '');
+  set('NGTeco Person ID', user.ngtecoId || '');
+  set('Role', user.role || 'employee');
+  set('Salt', user.salt || '');
+  set('Password Hash', user.hash || '');
+  set('Iterations', user.iterations || HOURS_PBKDF2_ITERATIONS);
+  set('Created', user.created || '');
+  set('Last Login', user.lastLogin || '');
+  set('Failed Attempts', user.failed || 0);
+  set('Locked Until', user.lockedUntil || '');
+  set('Reset Hash', user.resetHash || '');
+  set('Reset Expires', user.resetExpires || '');
+  set('Reset Attempts', user.resetAttempts || 0);
+  set('Reset Sent At', user.resetSentAt || '');
+  set('Reset Send Count', user.resetSendCount || 0);
+  set('Reset Window Start', user.resetWindowStart || '');
+  if (user.row) sh.getRange(user.row, 1, 1, width).setValues([row]);
+  else sh.appendRow(row);
+}
+function hoursLocked_(user) {
+  if (!user || !user.lockedUntil) return false;
+  var until = new Date(user.lockedUntil).getTime();
+  return isFinite(until) && until > Date.now();
+}
+function hoursNoteFailure_(user) {
+  user.failed = (user.failed || 0) + 1;
+  if (user.failed >= HOURS_LOGIN_MAX_FAILED) user.lockedUntil = new Date(Date.now() + HOURS_LOGIN_LOCK_MS).toISOString();
+  hoursWriteUserRow_(user);
+}
+function hoursNoteSuccess_(user) {
+  user.failed = 0;
+  user.lockedUntil = '';
+  user.lastLogin = new Date().toISOString();
+  hoursWriteUserRow_(user);
+}
+function hoursUpsertPassword_(person, password, existing) {
+  var meta = hoursEmployeeMeta_(person.email) || {};
+  var record = hoursNewPasswordRecord_(password);
+  var user = existing || {
+    email: emailKey(person.email),
+    created: new Date().toISOString(),
+    failed: 0,
+    lockedUntil: '',
+    resetHash: '',
+    resetExpires: '',
+    resetAttempts: 0,
+    resetSentAt: '',
+    resetSendCount: 0,
+    resetWindowStart: ''
+  };
+  user.email = emailKey(person.email);
+  user.empId = person.empId || meta.empId || user.empId || '';
+  user.name = person.name || meta.name || user.name || '';
+  user.ngtecoId = meta.ngtecoId || user.ngtecoId || '';
+  user.role = user.role || hoursRoleFor_(person);
+  user.salt = record.salt;
+  user.hash = record.hash;
+  user.iterations = record.iterations;
+  user.failed = 0;
+  user.lockedUntil = '';
+  user.resetHash = '';
+  user.resetExpires = '';
+  user.resetAttempts = 0;
+  user.lastLogin = new Date().toISOString();
+  if (!user.created) user.created = new Date().toISOString();
+  hoursWriteUserRow_(user);
+  return user;
+}
+function accountHasPassword_(email) {
+  var hours = hoursUserByEmail_(email);
+  if (hoursHasPassword_(hours)) return true;
+  if (hours) return false;
+  var portal = userByEmail_(email);
+  return !!(portal && portal.hash);
 }
 function sessions_() {
   return readObjects_('Portal_Sessions', SESSION_HEADERS).map(function (r) {
@@ -1085,9 +1371,19 @@ function syncDecision_(res, weeks, payload) {
 function resetPassword_(actor, email) {
   var person = personByEmail_(email);
   if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
-  var result = resetEmployeePassword(users_(), actor, email);
-  if (!result.ok) return result;
-  writeUsers_(result.users);
+  if (!actor || actor.role !== 'admin') return { ok: false, error: 'Only an admin can reset a password.' };
+  var hours = hoursUserByEmail_(email);
+  if (!hoursHasPassword_(hours) && !userByEmail_(email)) return { ok: false, error: 'That employee does not have a portal password yet.' };
+  if (hours) {
+    hours.salt = '';
+    hours.hash = '';
+    hours.failed = 0;
+    hours.lockedUntil = '';
+    hours.resetHash = '';
+    hours.resetExpires = '';
+    hours.resetAttempts = 0;
+    hoursWriteUserRow_(hours);
+  }
   writeSessions_(sessions_().filter(function (s) { return emailKey(s.email) !== emailKey(email); }));
   return { ok: true, email: person.email, name: person.name };
 }
@@ -1141,42 +1437,37 @@ function publicBundle_(user, token) {
 function lookup_(email) {
   var person = personByEmail_(email);
   if (!person) return { ok: true, found: false };
-  return { ok: true, found: true, hasPassword: !!userByEmail_(email), name: person.name };
+  return { ok: true, found: true, hasPassword: accountHasPassword_(email), name: person.name };
 }
 function register_(email, password) {
   var person = personByEmail_(email);
   if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
-  if (userByEmail_(email)) return { ok: false, error: 'That email already has a password. Sign in.' };
+  if (accountHasPassword_(email)) return { ok: false, error: 'That email already has a password. Sign in.' };
   if (!password || String(password).length < 8) return { ok: false, error: 'Use at least 8 characters.' };
-  var salt = Utilities.getUuid().replace(/-/g, '');
-  var users = users_();
-  users.push({
-    email: person.email, empId: person.empId, name: person.name, salt: salt,
-    hash: sha256Hex_(passwordMaterial(salt, password)), failed: 0, lockedUntil: '', created: new Date().toISOString()
-  });
-  writeUsers_(users);
+  hoursUpsertPassword_(person, password, hoursUserByEmail_(email));
   return publicBundle_(person, issueToken_(person.email));
 }
 function login_(email, password) {
   var person = personByEmail_(email);
   if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
+  var hours = hoursUserByEmail_(email);
+  if (hours && hoursHasPassword_(hours)) {
+    if (hoursLocked_(hours)) return { ok: false, error: 'Too many tries. Wait a few minutes and try again.' };
+    if (!hoursPasswordMatches_(password, hours.salt, hours.hash, hours.iterations)) {
+      hoursNoteFailure_(hours);
+      return { ok: false, error: 'That password does not match. Try again.' };
+    }
+    hoursNoteSuccess_(hours);
+    return publicBundle_(person, issueToken_(person.email));
+  }
+  if (hours && !hoursHasPassword_(hours)) return { ok: false, error: 'Create a password the first time you sign in.', needsPassword: true };
   var user = userByEmail_(email);
   if (!user) return { ok: false, error: 'Create a password the first time you sign in.', needsPassword: true };
   if (user.lockedUntil && new Date(user.lockedUntil).getTime() > Date.now()) return { ok: false, error: 'Too many tries. Wait a few minutes and try again.' };
-  var users = users_();
-  var row = null;
-  users.forEach(function (u) { if (emailKey(u.email) === emailKey(email)) row = u; });
-  if (!row || !sameHex_(sha256Hex_(passwordMaterial(row.salt, password)), row.hash)) {
-    if (row) {
-      row.failed = (row.failed || 0) + 1;
-      if (row.failed >= 8) row.lockedUntil = new Date(Date.now() + 15 * 60 * 1000).toISOString();
-      writeUsers_(users);
-    }
+  if (!sameHex_(sha256Hex_(passwordMaterial(user.salt, password)), user.hash)) {
     return { ok: false, error: 'That password does not match. Try again.' };
   }
-  row.failed = 0;
-  row.lockedUntil = '';
-  writeUsers_(users);
+  hoursUpsertPassword_(person, password, null);
   return publicBundle_(person, issueToken_(person.email));
 }
 function resetStoreKey_(email) {
@@ -1199,64 +1490,117 @@ function clearReset_(email) {
 function forgotPassword_(email) {
   var person = personByEmail_(email);
   if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
-  if (!userByEmail_(email)) return { ok: false, error: 'This email does not have a password yet. Use Create an account.', needsPassword: true };
-  var code = String(Math.floor(100000 + Math.random() * 900000));
-  var salt = Utilities.getUuid().replace(/-/g, '');
-  writeReset_(email, {
-    salt: salt,
-    hash: sha256Hex_(passwordMaterial(salt, code)),
-    until: Date.now() + 30 * 60 * 1000,
-    failed: 0
-  });
+  if (!accountHasPassword_(email)) return { ok: false, error: 'This email does not have a password yet. Use Create an account.', needsPassword: true };
+  var hours = hoursUserByEmail_(email);
+  if (!hours) {
+    var codeOnly = hoursResetCode_();
+    writeReset_(email, {
+      hoursCode: true,
+      hash: hoursResetHash_(codeOnly),
+      until: Date.now() + HOURS_RESET_TTL_MS,
+      failed: 0
+    });
+    try {
+      MailApp.sendEmail(
+        person.email,
+        'Your Varsa Hours reset code',
+        'Someone asked to reset the Varsa Hours password for this email address.\n\nEnter this code:\n\n' + codeOnly + '\n\nIt expires in 20 minutes. If you did not ask, ignore this email. Your password stays the same.\n\n— Varsa Group, Thomasville\n'
+      );
+    } catch (err) {
+      clearReset_(email);
+      return { ok: false, error: 'The reset email could not be sent. Ask an owner to reset your password from Employee Portal Admin.' };
+    }
+    return { ok: true, sent: true, message: 'Check your email for a reset code.' };
+  }
+  var windowStart = hours.resetWindowStart ? new Date(hours.resetWindowStart).getTime() : 0;
+  if (!windowStart || Date.now() - windowStart > 60 * 60 * 1000) {
+    hours.resetWindowStart = new Date().toISOString();
+    hours.resetSendCount = 0;
+  }
+  if ((hours.resetSendCount || 0) >= 5) return { ok: false, error: 'Too many reset emails. Wait and try again.' };
+  var code = hoursResetCode_();
+  hours.resetHash = hoursResetHash_(code);
+  hours.resetExpires = new Date(Date.now() + HOURS_RESET_TTL_MS).toISOString();
+  hours.resetAttempts = 0;
+  hours.resetSentAt = new Date().toISOString();
+  hours.resetSendCount = (hours.resetSendCount || 0) + 1;
+  hoursWriteUserRow_(hours);
   try {
     MailApp.sendEmail(
       person.email,
-      'Varsa Portal password reset',
-      'Your Varsa Group password reset code is ' + code + '.\n\nIt expires in 30 minutes. If you did not ask for this, you can ignore this email.'
+      'Your Varsa Hours reset code',
+      'Someone asked to reset the Varsa Hours password for this email address.\n\nEnter this code:\n\n' + code + '\n\nIt expires in 20 minutes. If you did not ask, ignore this email. Your password stays the same.\n\n— Varsa Group, Thomasville\n'
     );
   } catch (err) {
-    clearReset_(email);
+    hours.resetHash = '';
+    hours.resetExpires = '';
+    hoursWriteUserRow_(hours);
     return { ok: false, error: 'The reset email could not be sent. Ask an owner to reset your password from Employee Portal Admin.' };
   }
-  return { ok: true, sent: true, message: 'Check your email for a 6-digit reset code.' };
+  return { ok: true, sent: true, message: 'Check your email for a reset code.' };
 }
 function resetPasswordWithCode_(email, code, password) {
   var person = personByEmail_(email);
   if (!person) return { ok: false, error: 'That email is not on the active Varsa Group roster.' };
   if (!password || String(password).length < 8) return { ok: false, error: 'Use at least 8 characters.' };
-  var row = readReset_(email);
-  if (!row || !row.until || Date.now() > Number(row.until)) {
+  var hours = hoursUserByEmail_(email);
+  if (!hours) {
+    var pending = readReset_(email);
+    if (!pending || !pending.until || Date.now() > Number(pending.until)) {
+      clearReset_(email);
+      return { ok: false, error: 'That reset code has expired. Request a new one.' };
+    }
+    if ((pending.failed || 0) >= HOURS_RESET_MAX_ATTEMPTS) {
+      clearReset_(email);
+      return { ok: false, error: 'Too many tries. Request a new reset code.' };
+    }
+    var pendingExpected, pendingActual;
+    try {
+      pendingExpected = base64ToBytes_(pending.hash);
+      pendingActual = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, normalizeResetCode_(code), Utilities.Charset.UTF_8);
+    } catch (e) {
+      pendingExpected = [];
+      pendingActual = [1];
+    }
+    if (!sameBytes_(pendingActual, pendingExpected)) {
+      pending.failed = (pending.failed || 0) + 1;
+      writeReset_(email, pending);
+      return { ok: false, error: 'That reset code does not match. Try again.' };
+    }
+    hoursUpsertPassword_(person, password, null);
+    writeSessions_(sessions_().filter(function (s) { return emailKey(s.email) !== emailKey(email); }));
     clearReset_(email);
+    return publicBundle_(person, issueToken_(person.email));
+  }
+  if (!hours || !hours.resetHash || !hours.resetExpires || Date.now() > new Date(hours.resetExpires).getTime()) {
+    if (hours) {
+      hours.resetHash = '';
+      hours.resetExpires = '';
+      hours.resetAttempts = 0;
+      hoursWriteUserRow_(hours);
+    }
     return { ok: false, error: 'That reset code has expired. Request a new one.' };
   }
-  if ((row.failed || 0) >= 8) {
-    clearReset_(email);
+  if ((hours.resetAttempts || 0) >= HOURS_RESET_MAX_ATTEMPTS) {
+    hours.resetHash = '';
+    hours.resetExpires = '';
+    hoursWriteUserRow_(hours);
     return { ok: false, error: 'Too many tries. Request a new reset code.' };
   }
-  if (!sameHex_(sha256Hex_(passwordMaterial(row.salt, String(code || '').trim())), row.hash)) {
-    row.failed = (row.failed || 0) + 1;
-    writeReset_(email, row);
+  var expected, actual;
+  try {
+    expected = base64ToBytes_(hours.resetHash);
+    actual = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, normalizeResetCode_(code), Utilities.Charset.UTF_8);
+  } catch (e) {
+    expected = [];
+    actual = [1];
+  }
+  if (!sameBytes_(actual, expected)) {
+    hours.resetAttempts = (hours.resetAttempts || 0) + 1;
+    hoursWriteUserRow_(hours);
     return { ok: false, error: 'That reset code does not match. Try again.' };
   }
-  var users = users_();
-  var found = false;
-  var salt = Utilities.getUuid().replace(/-/g, '');
-  users = users.map(function (u) {
-    if (emailKey(u.email) !== emailKey(email)) return u;
-    found = true;
-    u.salt = salt;
-    u.hash = sha256Hex_(passwordMaterial(salt, password));
-    u.failed = 0;
-    u.lockedUntil = '';
-    return u;
-  });
-  if (!found) {
-    users.push({
-      email: person.email, empId: person.empId, name: person.name, salt: salt,
-      hash: sha256Hex_(passwordMaterial(salt, password)), failed: 0, lockedUntil: '', created: new Date().toISOString()
-    });
-  }
-  writeUsers_(users);
+  hoursUpsertPassword_(person, password, hours);
   writeSessions_(sessions_().filter(function (s) { return emailKey(s.email) !== emailKey(email); }));
   clearReset_(email);
   return publicBundle_(person, issueToken_(person.email));
