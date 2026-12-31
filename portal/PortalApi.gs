@@ -1422,6 +1422,18 @@ function payStubsFolderId_() {
 function employeeDocsRootId_() {
   return scriptProp_('EMPLOYEE_DOCS_FOLDER_ID');
 }
+// Personal employee documents are not kept in one folder per person in Drive.
+// I-9 forms are flat files named I-9_Last_First.pdf in I-9 Forms > "Blank – to complete".
+// Onboarding uploads (W-4, ID photos) are in "Varsa Group Onboarding" subfolders named
+// "<date> <Last> <First> <code>". Offer letters are First_Last_Offer_Letter.pdf in 06 Hiring & HR.
+var I9_DOCS_FOLDER_ID = '1c5uoI-eNCCd_B35GXzokGcFn6x3inxeI';
+var ONBOARDING_FOLDER_ID = '1Pj0sQJfl1fAHEbLBIGrZTWUbZEV7YBbZ';
+var HIRING_FOLDER_ID = '1bzF9UINBxpwBctHL-BEPOBFBC67lYxPl';
+function personalDocFolderIds_() {
+  var extra = scriptProp_('EMPLOYEE_PERSONAL_DOCS_FOLDER_IDS');
+  if (extra) return extra.split(/[,\s]+/).filter(Boolean);
+  return [I9_DOCS_FOLDER_ID, ONBOARDING_FOLDER_ID, HIRING_FOLDER_ID];
+}
 function normalizeName_(value) {
   return String(value || '').toLowerCase().replace(/['’.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
@@ -1466,6 +1478,49 @@ function folderMatchesEmployee_(folderName, person) {
   if (empId && folder === empId) return true;
   return false;
 }
+// Folder named with the employee's first and last name plus other words,
+// e.g. "2026-12-24 Rich Calvin 0bddc5a9". Test folders never match.
+function folderBelongsToEmployee_(folderName, person) {
+  if (folderMatchesEmployee_(folderName, person)) return true;
+  var raw = String(folderName || '');
+  if (/\btest\b/i.test(raw)) return false;
+  var who = nameParts_(person && person.name);
+  if (!who.first || !who.last || who.first === who.last) return false;
+  var parts = normalizeName_(raw).split(' ').filter(Boolean);
+  return parts.indexOf(who.first) >= 0 && parts.indexOf(who.last) >= 0;
+}
+// A personal document file whose name carries the employee's name as Last_First or First_Last,
+// e.g. I-9_Chapman_Natalie.pdf, Calvin_Rich_W-4_2026_and_2027_Signed.pdf.
+function personalDocMatches_(fileName, fullName) {
+  var who = nameParts_(fullName);
+  if (!who.first || !who.last) return false;
+  var parts = nameTokens_(fileName);
+  var i;
+  for (i = 0; i + 1 < parts.length; i++) {
+    if (parts[i] === who.last && parts[i + 1] === who.first) return true;
+    if (who.first !== who.last && parts[i] === who.first && parts[i + 1] === who.last) return true;
+  }
+  return false;
+}
+// Walk a shared folder. Files inside a subfolder that belongs to this employee are all theirs.
+// Other files are included only when the file name itself carries this employee's name.
+function collectPersonalDocs_(folder, user, insideOwnFolder, add, documents) {
+  var files = folder.getFiles();
+  while (files.hasNext()) {
+    var file = files.next();
+    var name = file.getName();
+    if (/^\d{4}-\d{2}-\d{2}_to_\d{4}-\d{2}-\d{2}_Paystub_/i.test(name)) continue;
+    if (insideOwnFolder || personalDocMatches_(name, user.name)) {
+      add(documents, publicDoc_(file, { kind: 'document', label: name }));
+    }
+  }
+  var subs = folder.getFolders();
+  while (subs.hasNext()) {
+    var sub = subs.next();
+    var own = insideOwnFolder || folderBelongsToEmployee_(sub.getName(), user);
+    collectPersonalDocs_(sub, user, own, add, documents);
+  }
+}
 function publicDoc_(file, extra) {
   var item = {
     id: file.getId(),
@@ -1491,14 +1546,27 @@ function allowedDocs_(user) {
     seen[item.id] = 1;
     list.push(item);
   }
-  try {
-    var stubRoot = DriveApp.getFolderById(payStubsFolderId_());
+  function collectStubs_(folderId) {
+    var stubRoot = DriveApp.getFolderById(folderId);
     listFolderFiles_(stubRoot, function (file, folderName) {
       if (!paystubMatches_(file.getName(), user.name)) return;
       var period = paystubPeriod_(file.getName(), folderName);
       add(payStubs, publicDoc_(file, { kind: 'paystub', label: period.label, start: period.start, end: period.end, paid: period.paid || '' }));
     });
-  } catch (e) {}
+  }
+  var stubFolderId = payStubsFolderId_();
+  try {
+    collectStubs_(stubFolderId);
+  } catch (e) {
+    console.error('allowedDocs_ pay stubs folder ' + stubFolderId + ': ' + (e && e.message ? e.message : e));
+  }
+  // If a script property points somewhere that fails or holds none of this person's stubs,
+  // still read the known Pay Stubs folder.
+  if (!payStubs.length && stubFolderId !== PAY_STUBS_FOLDER_ID) {
+    try { collectStubs_(PAY_STUBS_FOLDER_ID); } catch (e0) {
+      console.error('allowedDocs_ fallback Pay Stubs folder ' + PAY_STUBS_FOLDER_ID + ': ' + (e0 && e0.message ? e0.message : e0));
+    }
+  }
   var folderIds = [];
   if (user.docsFolderId) folderIds.push(user.docsFolderId);
   var rootId = employeeDocsRootId_();
@@ -1510,14 +1578,26 @@ function allowedDocs_(user) {
         var sub = subs.next();
         if (folderMatchesEmployee_(sub.getName(), user)) folderIds.push(sub.getId());
       }
-    } catch (e2) {}
+    } catch (e2) {
+      console.error('allowedDocs_ employee docs root ' + rootId + ': ' + (e2 && e2.message ? e2.message : e2));
+    }
   }
   folderIds.forEach(function (id) {
     try {
       listFolderFiles_(DriveApp.getFolderById(id), function (file) {
         add(documents, publicDoc_(file, { kind: 'document', label: file.getName() }));
       });
-    } catch (e3) {}
+    } catch (e3) {
+      console.error('allowedDocs_ employee docs folder ' + id + ': ' + (e3 && e3.message ? e3.message : e3));
+    }
+  });
+  personalDocFolderIds_().forEach(function (id) {
+    if (!id || folderIds.indexOf(id) >= 0) return;
+    try {
+      collectPersonalDocs_(DriveApp.getFolderById(id), user, false, add, documents);
+    } catch (e4) {
+      console.error('allowedDocs_ personal docs folder ' + id + ': ' + (e4 && e4.message ? e4.message : e4));
+    }
   });
   payStubs.sort(function (a, b) {
     var ae = a.end || a.start || '';
@@ -2330,6 +2410,12 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) { body = {}; }
   return json_(handle_(body.action, body.payload || {}));
+}
+/** Run from the Apps Script editor as the owner to re-authorize Drive access. */
+function authorizeDrive() {
+  var name = DriveApp.getFolderById(PAY_STUBS_FOLDER_ID).getName();
+  console.log(name);
+  return name;
 }
 /** Run once from the editor to create the portal tabs. */
 function setupPortal() {
