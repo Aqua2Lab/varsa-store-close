@@ -28,6 +28,7 @@
     { id: 'cooler-temps', section: SECTIONS[2].title, title: 'Check cooler temperatures', hint: 'Coolers should hold about 33–40°F. Tell the manager if a cooler is warm.', photo: 'optional' },
     { id: 'cooler-glass', section: SECTIONS[2].title, title: 'Clean cooler glass and shelves', hint: 'Wipe spills and fingerprints so the doors and shelves look clean.', photo: 'before-after' },
     { id: 'beer-cave', section: SECTIONS[2].title, title: 'Restock and tidy the beer cave', hint: 'Face the beer, pick up cardboard, and keep the cave walkable.', photo: 'before-after' },
+    { id: 'ice-box', section: SECTIONS[2].title, title: 'Ice box stocked with ice bags', hint: 'Open the ice box / ice merchandiser and confirm ice bags are stocked. Restock if it is empty or low.', photo: 'before-after' },
 
     { id: 'coffee', section: SECTIONS[3].title, title: 'Brew or check the coffee', hint: 'Make a fresh pot if the coffee is low, old, or empty.', photo: 'before-after' },
     { id: 'cups-lids', section: SECTIONS[3].title, title: 'Restock cups, lids, and condiments', hint: 'Fill cups, lids, stirrers, sugar, and creamer.', photo: 'before-after' },

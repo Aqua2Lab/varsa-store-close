@@ -5,7 +5,7 @@
    kind "photo" is a required photo. photo "issue" means a photo is required only for Not OK or Fixed.
    photo "required" on a check item means a photo is required for every answer, OK included.
    locator "pump" or "door" asks for the number when something is wrong.
-   cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. The auditor can change it. Scores follow the saved choice. */
+   cashier "prev", "opening", or "both" is the default Responsible chip. Omit it and the chip starts on Previous. The auditor can change it to Previous, Current, Both, Support Staff, or None. Scores follow the saved choice. Support Staff and None do not count against either cashier. */
 (function (root, factory) {
   var api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -133,8 +133,8 @@
           { id: 'cooler-stocked', cashier: 'prev', prompt: 'Every cooler door fully stocked and faced, drink labels turned to the front', locator: 'door' },
           { id: 'cooler-rotate', prompt: 'Back stock rotated: older product to front' },
           { id: 'cooler-rack', prompt: 'No broken rack causing drinks to fall (write door # if broken)', locator: 'door' },
-          { id: 'cooler-empty', cashier: 'prev', prompt: 'No empty cooler spot while that item is in the cooler room', locator: 'door' },
-          { id: 'cooler-ice', cashier: 'prev', prompt: 'Ice bags stocked in the ice cooler' },
+          { id: 'cooler-empty', cashier: 'prev', prompt: 'No empty cooler spot while that item is in the cooler room' },
+          { id: 'cooler-ice', cashier: 'prev', prompt: 'Ice box stocked with ice bags', detail: 'Open the ice box / ice merchandiser and confirm ice bags are stocked. Mark Not OK if the ice box is empty or low.' },
           { id: 'cooler-oos', prompt: 'Items out of stock listed for order' }
         ]
       },
@@ -146,7 +146,7 @@
           { id: 'fountain-co2', prompt: 'CO2 cylinder sealed, secured, no leak' },
           { id: 'fountain-test', cashier: 'prev', prompt: 'Fountain tested' },
           { id: 'fountain-flavors', cashier: 'prev', photo: 'issue', prompt: 'Every fountain drink flavor checked and pouring; any empty/out flavor replaced right away', detail: 'Test each fountain valve. If any flavor is out or pouring water or weak, replace the syrup box immediately. Mark Fixed if you replaced it, or Not OK if it cannot be replaced (report it in the Varsa Management Group).' },
-          { id: 'coffee-level', cashier: 'prev', photo: 'required', prompt: 'Coffee urn level at or above the middle mark on the sight glass (not near empty)', detail: 'Check the coffee level on the sight glass. If it is below the middle mark, brew more coffee. Take a photo of the gauge.' },
+          { id: 'coffee-level', cashier: 'prev', photo: 'required', prompt: 'Coffee urn level at or above the middle mark on the sight glass (not near empty)', detail: 'Check the coffee level on the sight glass. If it is below the middle mark, brew more coffee. Add a photo of the gauge.' },
           { id: 'fountain-cups', cashier: 'prev', prompt: 'Cups/straws stocked; peanut box and water filled' },
           { id: 'fountain-clean', cashier: 'prev', prompt: 'Station clean' }
         ]

@@ -71,24 +71,70 @@
     return carry.concat(base);
   }
 
+  function hasPhoto(answer) {
+    return !!(answer && ((answer.photoIds && answer.photoIds.length) || answer.photo1 || answer.photo2));
+  }
+
+  function hasNote(answer) {
+    return !!String((answer && answer.note) || '').trim();
+  }
+
+  function locatorPicked(item, answer) {
+    if (!item || !item.locator || item.locatorOptional) return true;
+    var picked = item.locator === 'door' ? (answer && answer.doors) : (answer && answer.pumps);
+    return !!(picked && picked.length);
+  }
+
   function canAdvance(item, answer) {
     if (!item || !answer) return false;
-    var photos = answer.photoIds || [];
-    if (item.kind === 'photo') return photos.length > 0;
+    if (item.kind === 'photo') return hasPhoto(answer);
     if (item.kind === 'temp') {
       if (answer.tempF === '' || answer.tempF == null) return false;
-      return photos.length > 0;
+      return hasPhoto(answer);
     }
     if (!answer.result) return false;
-    if (item.photo === 'required' && !photos.length) return false;
+    if (item.photo === 'required' && !hasPhoto(answer)) return false;
     if (answer.result === 'ok') return true;
-    if (!String(answer.note || '').trim()) return false;
-    if (item.photo === 'issue' && !photos.length) return false;
-    if (item.locator && !item.locatorOptional) {
-      var picked = item.locator === 'door' ? answer.doors : answer.pumps;
-      if (!picked || !picked.length) return false;
-    }
+    if (!hasNote(answer) && !hasPhoto(answer)) return false;
+    if (!locatorPicked(item, answer)) return false;
     return true;
+  }
+
+  function advanceHint(item, answer) {
+    if (canAdvance(item, answer)) return '';
+    if (!item || !answer) return 'Finish this question to continue.';
+    if (item.kind === 'photo') return 'Add a photo to continue.';
+    if (item.kind === 'temp') {
+      if (answer.tempF === '' || answer.tempF == null) return 'Enter the cooler temperature to continue.';
+      return 'Add a photo of the reading to continue.';
+    }
+    if (!answer.result) return 'Choose OK, Not OK, or Fixed to continue.';
+    if (item.photo === 'required' && !hasPhoto(answer)) return 'Add a photo to continue.';
+    var missing = [];
+    if ((answer.result === 'not_ok' || answer.result === 'fixed') && !hasNote(answer) && !hasPhoto(answer)) {
+      missing.push('Add a short note or photo');
+    }
+    if (!locatorPicked(item, answer)) {
+      missing.push(item.locator === 'door' ? 'select the door #' : 'select the pump #');
+    }
+    if (!missing.length) return 'Finish this question to continue.';
+    var text = missing.join(', and ');
+    return text.charAt(0).toUpperCase() + text.slice(1) + ' to continue.';
+  }
+
+  function nextHintHtml(item, answer) {
+    var text = advanceHint(item, answer);
+    return '<div class="hint" id="nextHint"' + (text ? '' : ' hidden') + '>' + (text ? icon('alert') + ' ' + Fmt.esc(text) : '') + '</div>';
+  }
+
+  function refreshNextGate(item, answer) {
+    var btn = $('nextBtn');
+    if (btn) btn.disabled = !canAdvance(item, answer);
+    var box = $('nextHint');
+    if (!box) return;
+    var text = advanceHint(item, answer);
+    box.hidden = !text;
+    box.innerHTML = text ? icon('alert') + ' ' + Fmt.esc(text) : '';
   }
 
   function recount() {
@@ -466,7 +512,8 @@
   }
 
   function shownResponsible(item, answer) {
-    if (answer && (answer.responsible === 'prev' || answer.responsible === 'current' || answer.responsible === 'both')) return answer.responsible;
+    var saved = answer && Fmt.normalizeResponsible(answer.responsible);
+    if (saved) return saved;
     return Fmt.defaultResponsible(item);
   }
 
@@ -475,7 +522,25 @@
     function chip(value, label) {
       return '<button type="button" class="resp' + (current === value ? ' on' : '') + '" data-act="responsible" data-value="' + value + '">' + label + '</button>';
     }
-    return '<div class="resp-row"><span>Responsible</span>' + chip('prev', 'Previous') + chip('current', 'Current') + chip('both', 'Both') + '</div>';
+    return '<div class="resp-row"><span>Responsible</span>' + chip('prev', 'Previous') + chip('current', 'Current') + chip('both', 'Both') + chip('support', 'Support Staff') + chip('none', 'None') + '</div>';
+  }
+
+  function photoInputs() {
+    return '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment">' +
+      '<input id="lib" class="hidden-file" type="file" accept="image/*">';
+  }
+
+  function photoButtons(src, removable) {
+    var thumb = '';
+    if (src) {
+      thumb = '<div class="thumb"><img alt="Attached photo" src="' + Fmt.esc(src) + '">' +
+        (removable ? '<button class="x" type="button" data-act="clear-photo" aria-label="Remove photo">×</button>' : '') +
+        '</div>';
+    }
+    return '<div class="photo-row">' +
+      '<button class="cam-btn" type="button" data-act="pick">' + icon('camera') + (src ? 'Retake' : 'Take photo') + '</button>' +
+      '<button class="cam-btn" type="button" data-act="library">' + icon('photo') + 'Choose from library</button>' +
+      thumb + '</div>';
   }
 
   function navRow() {
@@ -494,9 +559,9 @@
   function hint(item) {
     if (item.locator === 'pump') return "Tap one answer. If something is wrong, you'll be asked for a note, the pump # and a photo.";
     if (item.locator === 'door') return "Tap one answer. If something is wrong, you'll be asked for a note, the door # and a photo.";
-    if (item.photo === 'required') return "Tap one answer, then take the required photo. Next unlocks once the photo is saved.";
-    if (item.photo === 'issue') return "Tap one answer. If a shelf is empty or something still needs a photo, you'll be asked for a note and a photo.";
-    return "Tap one answer. If something is wrong, you'll be asked for a note and a photo.";
+    if (item.photo === 'required') return "Tap one answer, then add the required photo. Next unlocks once the photo is saved.";
+    if (item.photo === 'issue') return "Tap one answer. If a shelf is empty or something still needs a photo, you'll be asked for a note or a photo.";
+    return "Tap one answer. If something is wrong, you'll be asked for a note or a photo.";
   }
 
   function followHtml(item, answer) {
@@ -513,13 +578,11 @@
       '<button class="mic" type="button" data-act="mic" aria-label="Speak">' + icon('mic') + '</button></div>' +
       locatorHtml(item, answer) +
       '<div class="field-lbl"><span>Photo' + (item.photo === 'issue' || item.photo === 'required' ? '' : ' (optional)') + '</span><span class="muted">' + ((answer.photoIds || []).length ? '1 attached' : '') + '</span></div>' +
-      '<div class="photo-row"><button class="cam-btn" type="button" data-act="pick">' + icon('camera') + 'Add photo</button>' +
-      (src ? '<div class="thumb"><img alt="Attached photo" src="' + Fmt.esc(src) + '"><button class="x" type="button" data-act="clear-photo" aria-label="Remove photo">×</button></div>' : '') +
-      '</div>' +
-      ((item.photo === 'issue' || item.photo === 'required') && !(answer.photoIds || []).length ? '<div class="hint">' + icon('camera') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' : '') +
+      photoButtons(src, true) +
+      nextHintHtml(item, answer) +
       '<div class="stack-bottom"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (canAdvance(item, answer) ? '' : ' disabled') + '>Next ›</button>' +
       navRow() + '</div>' +
-      '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
+      photoInputs() + '</div>';
   }
 
   function sel(kind, label, answer) {
@@ -554,18 +617,17 @@
       '<div class="qmeta"><span>Question ' + (state.index + 1) + ' of ' + state.items.length + '</span><span>' + Math.round(((state.index + 1) / state.items.length) * 100) + '%</span></div>' +
       '<h3 class="prompt" style="margin-top:14px">' + Fmt.esc(item.prompt) + '</h3>' +
       (item.detail ? '<div class="sub">' + Fmt.esc(item.detail) + '</div>' : '') +
-      '<div class="vf">' + (src ? '<img alt="Photo you took" src="' + Fmt.esc(src) + '">' : '') +
+      '<div class="vf">' + (src ? '<img alt="Photo you added" src="' + Fmt.esc(src) + '">' : '') +
       '<div class="corner c1"></div><div class="corner c2"></div><div class="corner c3"></div><div class="corner c4"></div></div>' +
       '<div class="shutter-row"><button class="round-ic" type="button" data-act="library" aria-label="Choose a photo">' + icon('photo') + '</button>' +
       '<button class="shutter" type="button" data-act="pick" aria-label="Take photo"></button>' +
       '<button class="round-ic" type="button" data-act="flip" aria-label="Flip camera">' + icon('flip') + '</button></div>' +
       (item.locator ? locatorHtml(item, answer) : '') +
       responsibleChips(item, answer) +
-      '<div class="hint">' + icon('alert') + ' Take a photo to continue. Next unlocks once the photo is saved.</div>' +
+      nextHintHtml(item, answer) +
       '<div style="margin-top:12px"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (ready ? '' : ' disabled') + '>Next ›</button></div>' +
       navRow() +
-      '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment">' +
-      '<input id="lib" class="hidden-file" type="file" accept="image/*"></div>';
+      photoInputs() + '</div>';
   }
 
   function tempHtml(item, answer) {
@@ -583,13 +645,12 @@
       '<input id="timeIn" type="time" aria-label="Time in" value="' + Fmt.esc(answer.timeIn || '') + '">' +
       '<input id="timeOut" type="time" aria-label="Time out" value="' + Fmt.esc(answer.timeOut || '') + '"></div></div>' +
       '<div class="field-lbl"><span>Photo of the temperature reading</span><span class="req">Photo required</span></div>' +
-      '<div class="photo-row"><button class="cam-btn" type="button" data-act="pick">' + icon('camera') + (src ? 'Retake' : 'Add photo') + '</button>' +
-      (src ? '<div class="thumb"><img alt="Temperature reading" src="' + Fmt.esc(src) + '"></div>' : '') + '</div>' +
+      photoButtons(src, false) +
       responsibleChips(item, answer) +
-      '<div class="hint">' + icon('alert') + ' Take a photo of the reading to continue.</div>' +
+      nextHintHtml(item, answer) +
       '<div class="stack-bottom"><button class="btn navy" type="button" id="nextBtn" data-act="next"' + (ready ? '' : ' disabled') + '>Next ›</button>' +
       navRow() + '</div>' +
-      '<input id="cam" class="hidden-file" type="file" accept="image/*" capture="environment"></div>';
+      photoInputs() + '</div>';
   }
 
   function ringHtml(scored) {
@@ -649,8 +710,10 @@
     if (busy) return;
     var item = itemNow();
     var answer = answerNow(item);
-    if (answer.responsible !== 'prev' && answer.responsible !== 'current' && answer.responsible !== 'both') {
+    if (!Fmt.isResponsible(answer.responsible)) {
       answer.responsible = Fmt.defaultResponsible(item);
+    } else {
+      answer.responsible = Fmt.normalizeResponsible(answer.responsible);
     }
     answer.result = result;
     answer.updatedAt = new Date().toISOString();
@@ -928,7 +991,9 @@
     if (act === 'responsible') {
       var picked = itemNow();
       var chosen = answerNow(picked);
-      chosen.responsible = el.getAttribute('data-value');
+      var nextRole = Fmt.normalizeResponsible(el.getAttribute('data-value'));
+      if (!nextRole) return;
+      chosen.responsible = nextRole;
       chosen.updatedAt = new Date().toISOString();
       if (chosen.result || (chosen.photoIds && chosen.photoIds.length)) persist().then(paint);
       else paint();
@@ -998,8 +1063,7 @@
       answer.note = event.target.value;
       answer.updatedAt = new Date().toISOString();
       AuditDB.put('answers', answer);
-      var btn = $('nextBtn');
-      if (btn) btn.disabled = !canAdvance(item, answer);
+      refreshNextGate(item, answer);
       clearTimeout(noteTimer);
       noteTimer = setTimeout(function () { persist(); }, 400);
     }
@@ -1021,8 +1085,7 @@
           ? '<div class="flag" id="tempFlag">Outside ' + CL.cooler.min + '–' + CL.cooler.max + '°F. This will show as an issue.</div>'
           : '<div class="flag good" id="tempFlag">In the ' + CL.cooler.min + '–' + CL.cooler.max + '°F range.</div>');
       }
-      var nextBtn = $('nextBtn');
-      if (nextBtn) nextBtn.disabled = !canAdvance(item, answer);
+      refreshNextGate(item, answer);
       clearTimeout(noteTimer);
       noteTimer = setTimeout(function () { persist(); }, 400);
     }

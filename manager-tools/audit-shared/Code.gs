@@ -637,7 +637,7 @@ function upsertAnswer_(audit, answer, photo) {
     'Source Audit': text_(answer.sourceAuditId),
     'Source Item': text_(answer.sourceItemId),
     'Updated': text_(answer.updatedAt),
-    'Responsible': text_(answer.responsible) || (existing ? text_(existing.Responsible) : '')
+    'Responsible': knownResponsible_(answer.responsible) || text_(answer.responsible) || (existing ? text_(existing.Responsible) : '')
   }, 'Answers');
   return { photo1: photo1, photo2: photo2 };
 }
@@ -1265,9 +1265,19 @@ function cashierPeople_(audit) {
   return Object.keys(map).map(function (key) { return map[key]; });
 }
 
+function knownResponsible_(value) {
+  var saved = text_(value).toLowerCase().replace(/\s+/g, ' ');
+  if (saved === 'prev' || saved === 'previous') return 'prev';
+  if (saved === 'current' || saved === 'opening') return 'current';
+  if (saved === 'both') return 'both';
+  if (saved === 'support' || saved === 'support staff') return 'support';
+  if (saved === 'none') return 'none';
+  return '';
+}
+
 function responsibleOf_(answer, itemId) {
-  var saved = text_(answer && answer.responsible);
-  if (saved === 'prev' || saved === 'current' || saved === 'both') return saved;
+  var saved = knownResponsible_(answer && answer.responsible);
+  if (saved) return saved;
   var tag = CASHIER_TAGS[itemId];
   if (tag === 'opening' || tag === 'current') return 'current';
   if (tag === 'both') return 'both';

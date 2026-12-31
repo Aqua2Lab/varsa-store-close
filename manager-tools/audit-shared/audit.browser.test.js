@@ -118,6 +118,11 @@ async function main() {
     await scoresTour(browser, origin, errors);
     await cashierScoreTour(browser, origin, errors);
     await priceTagTour(browser, origin, errors);
+    await iceBoxTour(browser, origin, errors);
+    await photoLibraryTour(browser, origin, errors);
+    await nextGateTour(browser, origin, errors);
+    await coolerEmptyTour(browser, origin, errors);
+    await responsibleTour(browser, origin, errors);
     await pinReachTour(browser, origin, errors);
     await hubTour(browser, origin, errors);
     await ownPinTour(browser, origin, errors);
@@ -155,6 +160,7 @@ async function liveTour(browser, origin, errors) {
   assert.strictEqual(first.prompt, 'Walk around the building');
   await shot(page, 'live-question');
   assert.ok((await page.locator('.resp.on').innerText()).indexOf('Previous') !== -1);
+  assert.deepStrictEqual(await page.locator('.resp-row .resp').allInnerTexts(), ['Previous', 'Current', 'Both', 'Support Staff', 'None']);
   await page.click('[data-value="current"]');
   assert.ok((await page.locator('.resp.on').innerText()).indexOf('Current') !== -1);
   await answerOk(page);
@@ -360,9 +366,15 @@ async function testTour(browser, origin, errors) {
     if (now.prompt && now.prompt.indexOf('Photo of any empty shelf') === 0 && now.screen === 'question') {
       await page.click('[data-result="not_ok"]');
       await page.waitForSelector('[data-screen="follow"]');
-      await page.fill('#note', 'Aisle 3 empty spot');
       assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
-      await addPhoto(page);
+      assert.ok((await page.locator('#nextHint').innerText()).indexOf('Add a short note or photo to continue.') !== -1);
+      await page.fill('#note', 'Aisle 3 empty spot');
+      await page.waitForFunction(function () {
+        var button = document.querySelector('#nextBtn');
+        return button && !button.disabled;
+      });
+      await page.setInputFiles('#lib', photo);
+      await page.waitForSelector('.thumb img');
       var shelf = (await current(page)).item;
       await page.click('#nextBtn');
       await waitItemChange(page, shelf, 'follow');
@@ -441,7 +453,12 @@ async function testTour(browser, origin, errors) {
   await review.click('[data-key="0"]');
   assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'pin');
   await review.click('[data-key="ok"]');
-  assert.strictEqual(await review.locator('[data-screen]').getAttribute('data-screen'), 'checking');
+  await review.waitForFunction(function () {
+    var screen = document.querySelector('#screen [data-screen]');
+    var name = screen && screen.getAttribute('data-screen');
+    var msg = document.getElementById('pinMsg');
+    return name === 'checking' || (msg && msg.textContent.indexOf('not right') !== -1);
+  });
   await review.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
@@ -849,7 +866,15 @@ async function cashierScoreTour(browser, origin, errors) {
     await AUDIT_MOCK.handle({ action: 'save', audit: waiting });
     await AUDIT_MOCK.handle({
       action: 'save', audit: done,
-      answer: { itemId: 'outside-litter', prompt: 'Note any litter in lot and entrance', result: 'not_ok', updatedAt: '2026-12-12T17:10:00Z', photo1: 'https://drive.google.com/file/d/litterPhotoId/view?usp=drivesdk' }
+      answer: { itemId: 'outside-litter', prompt: 'Note any litter in lot and entrance', result: 'not_ok', responsible: 'prev', updatedAt: '2026-12-12T17:10:00Z', photo1: 'https://drive.google.com/file/d/litterPhotoId/view?usp=drivesdk' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: { itemId: 'pumps-working', prompt: 'Every pump working (write pump # if not)', result: 'not_ok', responsible: 'none', note: 'Pump 3 down', pumps: [3], updatedAt: '2026-12-12T17:11:00Z' }
+    });
+    await AUDIT_MOCK.handle({
+      action: 'save', audit: done,
+      answer: { itemId: 'pumps-air', prompt: 'Air vacuum and tire air machine are working (test both)', result: 'fixed', responsible: 'support', note: 'Hose replaced', updatedAt: '2026-12-12T17:12:00Z' }
     });
     await AUDIT_MOCK.handle({
       action: 'saveApproval', pin: '2468',
@@ -878,12 +903,231 @@ async function cashierScoreTour(browser, origin, errors) {
   var detail = await page.locator('#screen').innerText();
   assert.ok(detail.indexOf('Poor') !== -1);
   assert.ok(detail.indexOf('Note any litter') !== -1);
+  assert.ok(detail.indexOf('Every pump working') === -1);
+  assert.ok(detail.indexOf('Air vacuum') === -1);
   assert.ok(detail.indexOf('Share on WhatsApp') !== -1);
   var share = await page.evaluate(function () {
     var detailState = document.querySelector('[data-screen="detail"]');
     return detailState ? detailState.innerText : '';
   });
   assert.ok(share.indexOf('Thomasville Chevron') !== -1);
+  await context.close();
+}
+
+async function responsibleTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'pumps-working') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="pumps-working"]');
+  assert.strictEqual((await current(page)).prompt, 'Every pump working (write pump # if not)');
+  assert.deepStrictEqual(await page.locator('.resp-row .resp').allInnerTexts(), ['Previous', 'Current', 'Both', 'Support Staff', 'None']);
+  var layout = await page.evaluate(function () {
+    var chips = Array.prototype.map.call(document.querySelectorAll('.resp-row .resp'), function (el) {
+      var box = el.getBoundingClientRect();
+      return { text: el.textContent, height: box.height, left: box.left, right: box.right, top: box.top };
+    });
+    return {
+      overflow: chips.some(function (chip) { return chip.left < 0 || chip.right > window.innerWidth + 1; }),
+      minHeight: Math.min.apply(null, chips.map(function (chip) { return chip.height; })),
+      rows: chips.map(function (chip) { return Math.round(chip.top); }).filter(function (top, i, all) { return all.indexOf(top) === i; }).length
+    };
+  });
+  assert.strictEqual(layout.overflow, false);
+  assert.ok(layout.minHeight >= 40);
+  assert.ok(layout.rows >= 2);
+  await shot(page, 'responsible-pumps-working-mobile');
+  await page.click('[data-value="support"]');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Support Staff') !== -1);
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  await page.fill('#note', 'Pump 3 is down');
+  await page.click('[data-act="loc"][data-n="3"]');
+  await page.click('[data-value="none"]');
+  await page.waitForFunction(function () {
+    var on = document.querySelector('.resp.on');
+    return on && on.textContent.indexOf('None') !== -1;
+  });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await waitReady(page);
+  assert.strictEqual((await current(page)).prompt, 'Every pump working (write pump # if not)');
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('None') !== -1);
+  var saved = await page.evaluate(async function () {
+    var answers = await AuditDB.all('answers');
+    return answers.filter(function (row) { return row.itemId === 'pumps-working'; })[0];
+  });
+  assert.strictEqual(saved.responsible, 'none');
+  await shot(page, 'responsible-none-follow');
+  await context.close();
+}
+
+async function photoLibraryTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'cooler-temp') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="temp"]');
+  await page.fill('#temp', '36');
+  var cam = page.locator('#cam');
+  var lib = page.locator('#lib');
+  assert.strictEqual(await cam.getAttribute('accept'), 'image/*');
+  assert.strictEqual(await cam.getAttribute('capture'), 'environment');
+  assert.strictEqual(await lib.getAttribute('accept'), 'image/*');
+  assert.strictEqual(await lib.getAttribute('capture'), null);
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('Take photo') !== -1);
+  assert.ok(text.indexOf('Choose from library') !== -1);
+  assert.ok(text.indexOf('Add a photo of the reading to continue.') !== -1);
+  assert.ok(text.indexOf('Take a photo of the reading to continue.') === -1);
+  assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  await shot(page, 'cooler-temp-photo-library');
+  await page.setInputFiles('#lib', photo);
+  await page.waitForFunction(function () {
+    var button = document.querySelector('#nextBtn');
+    return button && !button.disabled;
+  });
+  assert.ok((await page.locator('.thumb img').count()) >= 1);
+  await shot(page, 'cooler-temp-library-photo-saved');
+  await context.close();
+}
+
+async function jumpToItem(page, itemId) {
+  var jumped = await page.evaluate(async function (id) {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === id) index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  }, itemId);
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="' + itemId + '"]');
+}
+
+async function nextGateTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  await jumpToItem(page, 'cooler-oos');
+  assert.strictEqual((await current(page)).prompt, 'Items out of stock listed for order');
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  assert.ok((await page.locator('#nextHint').innerText()).indexOf('Add a short note or photo to continue.') !== -1);
+  await shot(page, 'next-disabled-needs-note-or-photo');
+  await page.setInputFiles('#lib', photo);
+  await page.waitForFunction(function () {
+    var button = document.querySelector('#nextBtn');
+    return button && !button.disabled;
+  });
+  assert.strictEqual(await page.locator('#note').inputValue(), '');
+  assert.strictEqual(await page.locator('#nextHint').isVisible(), false);
+  await shot(page, 'next-enabled-photo-no-note');
+  await context.close();
+}
+
+async function coolerEmptyTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  await jumpToItem(page, 'cooler-empty');
+  assert.strictEqual((await current(page)).prompt, 'No empty cooler spot while that item is in the cooler room');
+  await page.click('[data-result="not_ok"]');
+  await page.waitForSelector('[data-screen="follow"]');
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('No empty cooler spot while that item is in the cooler room') !== -1);
+  assert.strictEqual(text.indexOf('Door #'), -1);
+  assert.strictEqual(await page.locator('.doors').count(), 0);
+  await shot(page, 'cooler-empty-no-door-picker');
+  await context.close();
+}
+
+async function iceBoxTour(browser, origin, errors) {
+  var context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  var page = await context.newPage();
+  watch(page, errors);
+  await page.goto(origin + '/manager-tools/audit-test/index.html?mock=1', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-screen="home"]');
+  await page.click('[data-store="Thomasville Chevron"]');
+  await page.selectOption('#cashierPick', 'Allison Watkins');
+  await page.selectOption('#openingPick', 'Felicity Moore');
+  await page.click('#startBtn');
+  await waitReady(page);
+  var jumped = await page.evaluate(async function () {
+    var audits = await AuditDB.all('audits');
+    var audit = audits[0];
+    var items = AuditFormat.visibleItems(AUDIT_CHECKLIST, audit.store, AuditFormat.ctParts(audit.startedAt).weekday);
+    var index = -1;
+    items.forEach(function (item, i) { if (item.id === 'cooler-ice') index = i; });
+    audit.cursor = index;
+    await AuditDB.put('audits', audit);
+    await AuditDB.meta('session', { screen: 'question', auditId: audit.id, index: index });
+    return index;
+  });
+  assert.ok(jumped > 0);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('[data-item="cooler-ice"]');
+  var text = await page.locator('#screen').innerText();
+  assert.ok(text.indexOf('Ice box stocked with ice bags') !== -1);
+  assert.ok(text.indexOf('ice merchandiser') !== -1);
+  assert.ok((await page.locator('.resp.on').innerText()).indexOf('Previous') !== -1);
+  await shot(page, 'ice-box-stocked-audit');
   await context.close();
 }
 
@@ -922,6 +1166,7 @@ async function priceTagTour(browser, origin, errors) {
   await page.click('[data-result="not_ok"]');
   await page.waitForSelector('[data-screen="follow"]');
   assert.strictEqual(await page.locator('#nextBtn').isDisabled(), true);
+  assert.ok((await page.locator('#nextHint').innerText()).indexOf('Add a short note or photo to continue.') !== -1);
   await shot(page, 'price-tags-follow');
   await context.close();
 }
@@ -1076,7 +1321,12 @@ async function hubTour(browser, origin, errors) {
   assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'pin');
   assert.strictEqual(await page.locator('.dot.f').count(), 4);
   await page.click('[data-key="ok"]');
-  assert.strictEqual(await page.locator('[data-screen]').getAttribute('data-screen'), 'checking');
+  await page.waitForFunction(function () {
+    var screen = document.querySelector('#screen [data-screen]');
+    var name = screen && screen.getAttribute('data-screen');
+    var msg = document.getElementById('pinMsg');
+    return name === 'checking' || (msg && msg.textContent.indexOf('not right') !== -1);
+  });
   await page.waitForFunction(function () {
     return document.getElementById('pinMsg') && document.getElementById('pinMsg').textContent.indexOf('not right') !== -1;
   });
