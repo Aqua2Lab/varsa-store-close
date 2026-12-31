@@ -1,6 +1,7 @@
 /* Training video list. Add a video here to show it on /training-videos/.
    Use file for a clip in this folder, or url for an external MP4 / Google Drive link.
-   Optional note is plain text shown under that video. */
+   Optional note is plain text shown under that video.
+   Optional parts is an ordered list of clips shown together in the same card. */
 (function (root) {
   'use strict';
 
@@ -22,11 +23,27 @@
     },
     {
       id: 'coffee-canister-cleaning',
-      title: 'Community Coffee Canister: Dismantle & Clean Plastic Pipe',
-      description: 'How to carefully dismantle the delicate clear plastic pipe on the front of the Community Coffee canister, clean it, and snap it back into place.',
+      title: 'Community Coffee Machine Cleaning',
+      description: 'Clean the canister pipe, then run the nightly cleaning pouch on the BUNN machine. Part 2 is night shift only.',
       file: 'media/training_coffee_canister_cleaning.mp4',
       poster: 'media/training_coffee_canister_cleaning.jpg',
-      note: 'Handle gently — the clear plastic pipe on the front of the Community Coffee canister is delicate. Locate the small black plastic piece at the top of the clear plastic pipe. Press and hold that top black plastic piece downward to release the top of the pipe. With your other hand, pinch the lower part of the plastic pipe and pull it outward to remove the pipe completely. Use the cleaning brush/tool to clean inside the plastic pipe. To put it back, insert the bottom of the pipe into its lower slot first, then angle the top back into the upper housing and push in until the black plastic piece snaps back up and locks.'
+      note: 'Handle gently — the clear plastic pipe on the front of the Community Coffee canister is delicate. Locate the small black plastic piece at the top of the clear plastic pipe. Press and hold that top black plastic piece downward to release the top of the pipe. With your other hand, pinch the lower part of the plastic pipe and pull it outward to remove the pipe completely. Use the cleaning brush/tool to clean inside the plastic pipe. To put it back, insert the bottom of the pipe into its lower slot first, then angle the top back into the upper housing and push in until the black plastic piece snaps back up and locks.',
+      parts: [
+        {
+          id: 'canister-pipe',
+          title: 'Part 1: Dismantle & clean the plastic pipe on the canister',
+          file: 'media/training_coffee_canister_cleaning.mp4',
+          poster: 'media/training_coffee_canister_cleaning.jpg',
+          note: 'Handle gently — the clear plastic pipe on the front of the Community Coffee canister is delicate. Locate the small black plastic piece at the top of the clear plastic pipe. Press and hold that top black plastic piece downward to release the top of the pipe. With your other hand, pinch the lower part of the plastic pipe and pull it outward to remove the pipe completely. Use the cleaning brush/tool to clean inside the plastic pipe. To put it back, insert the bottom of the pipe into its lower slot first, then angle the top back into the upper housing and push in until the black plastic piece snaps back up and locks.'
+        },
+        {
+          id: 'cleaning-pouch',
+          title: 'Part 2: Nightly cleaning pouch (0:54, night shift only)',
+          file: 'media/coffee-machine-cleaning-pouch.mp4',
+          poster: 'media/coffee-machine-cleaning-pouch.jpg',
+          note: '1. Night shift only, do this at the end of the night.\n2. Pull out the black brew funnel from the BUNN coffee machine.\n3. Put ONE vendor-provided cleaning pouch in the funnel in place of the filter and coffee.\n4. Slide the funnel back into its slot.\n5. Press Brew on any button (A, B or C, it doesn\'t matter which), with the coffee pot/carafe under the funnel.\n6. Let it brew all the way through; the machine cleans itself.\n7. When it finishes, rinse out the coffee pot/carafe.'
+        }
+      ]
     },
     {
       id: 'fountain-nozzle-cleaning',
@@ -65,12 +82,18 @@
     return src;
   }
 
+  function clipsOf(video) {
+    if (video && video.parts && video.parts.length) return video.parts;
+    return video ? [video] : [];
+  }
+
   var API = {
     VIDEOS: VIDEOS,
     driveFileId: driveFileId,
     sourceOf: sourceOf,
     playerKind: playerKind,
-    playerSrc: playerSrc
+    playerSrc: playerSrc,
+    clipsOf: clipsOf
   };
   root.VARSA_TRAINING_VIDEOS = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

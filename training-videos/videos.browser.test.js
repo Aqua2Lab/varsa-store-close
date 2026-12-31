@@ -93,7 +93,7 @@ async function main() {
   assert.strictEqual(await page.locator('video').count(), 0);
   assert.ok((await page.locator('body').innerText()).indexOf('Pump Receipt Paper Reload') === -1);
   assert.ok((await page.locator('body').innerText()).indexOf('Slushie Mixing') === -1);
-  assert.ok((await page.locator('body').innerText()).indexOf('Community Coffee Canister: Dismantle & Clean Plastic Pipe') === -1);
+  assert.ok((await page.locator('body').innerText()).indexOf('Community Coffee Machine Cleaning') === -1);
   assert.ok((await page.locator('body').innerText()).indexOf('Fountain Machine: Remove & Reinstall Nozzles for Cleaning') === -1);
   await page.screenshot({ path: path.join(shots, 'training-videos-signed-out-mobile.png'), fullPage: true });
 
@@ -106,19 +106,27 @@ async function main() {
   assert.ok(body.indexOf('Slushie Mixing') >= 0);
   assert.ok(body.indexOf('How to mix the slushie machine product.') >= 0);
   assert.ok(body.indexOf('Frazil bag: one bag per mixing jug. Half warm water, add the bag, shake, top up with cold water to the arrow. Slush Puppie 1-gallon base: 1 part base to 5 parts water. Do not pour a whole base jug into one mixing jug.') >= 0);
-  assert.ok(body.indexOf('Community Coffee Canister: Dismantle & Clean Plastic Pipe') >= 0);
-  assert.ok(body.indexOf('How to carefully dismantle the delicate clear plastic pipe on the front of the Community Coffee canister, clean it, and snap it back into place.') >= 0);
+  assert.ok(body.indexOf('Community Coffee Machine Cleaning') >= 0);
+  assert.ok(body.indexOf('Clean the canister pipe, then run the nightly cleaning pouch on the BUNN machine. Part 2 is night shift only.') >= 0);
+  assert.ok(body.indexOf('Part 1: Dismantle & clean the plastic pipe on the canister') >= 0);
   assert.ok(body.indexOf('Handle gently') >= 0);
   assert.ok(body.indexOf('snaps back up and locks') >= 0);
+  assert.ok(body.indexOf('Part 2: Nightly cleaning pouch (0:54, night shift only)') >= 0);
+  assert.ok(body.indexOf('Night shift only, do this at the end of the night.') >= 0);
+  assert.ok(body.indexOf('Put ONE vendor-provided cleaning pouch in the funnel in place of the filter and coffee.') >= 0);
+  assert.ok(body.indexOf('When it finishes, rinse out the coffee pot/carafe.') >= 0);
+  assert.strictEqual(await page.locator('[data-video="coffee-canister-cleaning"]').count(), 1);
+  assert.strictEqual(await page.locator('[data-video="coffee-canister-cleaning"] video').count(), 2);
   assert.ok(body.indexOf('Fountain Machine: Remove & Reinstall Nozzles for Cleaning') >= 0);
   assert.ok(body.indexOf('How to remove the fountain drink machine black outer nozzle and white inner diffuser for cleaning, and put them back so the dispenser runs cleanly.') >= 0);
   assert.ok(body.indexOf('twist the black outer nozzle to the left') >= 0);
   assert.ok(body.indexOf('twist to the right (clockwise) until it locks') >= 0);
-  assert.strictEqual(await page.locator('video').count(), 4);
+  assert.strictEqual(await page.locator('video').count(), 5);
   await videoReady(page, 0);
   await videoReady(page, 1);
   await videoReady(page, 2);
   await videoReady(page, 3);
+  await videoReady(page, 4);
   await page.locator('video').nth(0).evaluate(function (video) { return video.play(); });
   await page.waitForFunction(function () {
     var video = document.querySelectorAll('video')[0];
@@ -143,6 +151,12 @@ async function main() {
     return video && !video.paused && video.currentTime > 0 && !video.error;
   });
   await page.locator('video').nth(3).evaluate(function (video) { video.pause(); });
+  await page.locator('video').nth(4).evaluate(function (video) { return video.play(); });
+  await page.waitForFunction(function () {
+    var video = document.querySelectorAll('video')[4];
+    return video && !video.paused && video.currentTime > 0 && !video.error;
+  });
+  await page.locator('video').nth(4).evaluate(function (video) { video.pause(); });
   await page.screenshot({ path: path.join(shots, 'training-videos-cashier-mobile.png'), fullPage: true });
 
   var session = await page.evaluate(function () { return JSON.parse(localStorage.getItem('varsa.portal.session.v1') || 'null'); });
@@ -162,7 +176,7 @@ async function main() {
 
   await signIn(page, 'danellj22@gmail.com');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Jonathan Cowan');
-  assert.strictEqual(await page.locator('video').count(), 4);
+  assert.strictEqual(await page.locator('video').count(), 5);
   await page.screenshot({ path: path.join(shots, 'training-videos-manager-mobile.png'), fullPage: true });
 
   await page.goto(origin + '/training-videos/?demo=1');
@@ -170,7 +184,7 @@ async function main() {
   await page.reload();
   await signIn(page, 'varun.shah@gmail.com');
   assert.strictEqual(await page.locator('.user-name').textContent(), 'Varun Shah');
-  assert.strictEqual(await page.locator('video').count(), 4);
+  assert.strictEqual(await page.locator('video').count(), 5);
 
   await mobile.close();
 
@@ -191,7 +205,7 @@ async function main() {
   await desk.click('[data-tool="training-videos"]');
   await desk.waitForSelector('.videos-title');
   assert.strictEqual(await desk.locator('.user-name').textContent(), 'Calvin Rich');
-  assert.strictEqual(await desk.locator('video').count(), 4);
+  assert.strictEqual(await desk.locator('video').count(), 5);
   await desk.screenshot({ path: path.join(shots, 'training-videos-support-desktop.png'), fullPage: true });
   await desktop.close();
 

@@ -207,11 +207,27 @@
     var poster = video.poster ? ' poster="' + h(video.poster) + '"' : '';
     return '<div class="video-frame"><video controls playsinline webkit-playsinline preload="metadata"' + poster + ' src="' + h(src) + '">Your phone can play this video from the player controls.</video></div>';
   }
+  function noteHtml(text) {
+    return text ? '<p class="video-note">' + h(text) + '</p>' : '';
+  }
+  function clipsOf(video) {
+    if (catalog.clipsOf) return catalog.clipsOf(video);
+    if (video && video.parts && video.parts.length) return video.parts;
+    return video ? [video] : [];
+  }
+  function lessonBody(video) {
+    var clips = clipsOf(video);
+    if (clips.length < 2) return playerHtml(video) + noteHtml(video.note);
+    return clips.map(function (clip) {
+      return '<section class="video-part" data-part="' + h(clip.id || '') + '">' +
+        (clip.title ? '<h3>' + h(clip.title) + '</h3>' : '') +
+        playerHtml(clip) + noteHtml(clip.note) + '</section>';
+    }).join('');
+  }
   function renderList() {
     var cards = videos.map(function (video) {
-      var note = video.note ? '<p class="video-note">' + h(video.note) + '</p>' : '';
       return '<article class="video-card" data-video="' + h(video.id) + '"><h2>' + h(video.title) + '</h2>' +
-        '<p class="video-desc">' + h(video.description) + '</p>' + playerHtml(video) + note + '</article>';
+        '<p class="video-desc">' + h(video.description) + '</p>' + lessonBody(video) + '</article>';
     }).join('');
     document.getElementById('app').innerHTML =
       brandHeader('<div class="who"><a class="back" id="hours-link" href="' + h(hoursHref()) + '">My Hours</a><a class="back" id="back" href="' + h(parentHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div>') +

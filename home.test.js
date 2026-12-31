@@ -264,7 +264,7 @@ var trainingVideos = require('./training-videos/videos.js');
 assert.strictEqual(trainingVideos.VIDEOS.length, 4);
 assert.strictEqual(trainingVideos.VIDEOS[0].title, 'Pump Receipt Paper Reload');
 assert.strictEqual(trainingVideos.VIDEOS[1].title, 'Slushie Mixing');
-assert.strictEqual(trainingVideos.VIDEOS[2].title, 'Community Coffee Canister: Dismantle & Clean Plastic Pipe');
+assert.strictEqual(trainingVideos.VIDEOS[2].title, 'Community Coffee Machine Cleaning');
 assert.strictEqual(trainingVideos.VIDEOS[3].title, 'Fountain Machine: Remove & Reinstall Nozzles for Cleaning');
 assert.ok(trainingVideos.VIDEOS[1].note.indexOf('Frazil bag: one bag per mixing jug.') >= 0);
 assert.ok(trainingVideos.VIDEOS[2].note.indexOf('Handle gently') >= 0);
