@@ -41,6 +41,14 @@ https://portal.varsagroupllc.com/training/cash-box-handover/
 
 The page shows the cash box photo and the four extra-till steps: the incoming cashier counts the $300 cash box, the outgoing cashier closes the register, the incoming cashier loads $300 and starts working, then the outgoing cashier refills the extra till and makes a Safe Drop. The Training Videos page links here as well.
 
+## Employee Portal Training
+
+Cashiers open **Training**, then **Mandatory Training**, then **Employee Portal Training**. The same player is at `/training/portal/` after the portal sign-in.
+
+The lesson is a phone player like Counting App Training: one screen per cashier tool, a phone screenshot, a spoken voice-over, Play / Pause, Replay, Mute, Back, Next, and a progress bar. After the last step it gives 15 questions. Pass is 12 or more. The score screen shows the cashier name, score, pass or fail, and the date and time so they can screenshot it and send it in. Retry starts the quiz again.
+
+Checks: `node training/portal/portal.test.js` and `node training/portal/portal.browser.test.js`.
+
 ## Training Videos
 
 Cashiers, Store Support, managers, and owners open **Training Videos** from the portal home screen after the same email-and-password sign-in used for My Hours. `/training-videos/` reads the shared `varsa.portal.session.v1` session. Signed-out visitors see the sign-in form and not the video list. The hours page footer also links here.
