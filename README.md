@@ -51,7 +51,7 @@ The clips live in `training-videos/media/` and play inline on a phone. Add anoth
 { id: 'new-clip', title: 'Title', description: 'One line.', file: 'media/new-clip.mp4' }
 ```
 
-Use `url` instead of `file` for an external MP4 or a Google Drive link. Drive links open in a preview player. Optional `poster` is a still image shown before play. Optional `note` is plain text under that video.
+Use `url` instead of `file` for an external MP4 or a Google Drive link. Drive links open in a preview player. Optional `poster` is a still image shown before play. Optional `note` is plain text under that video. Optional `parts` is an ordered list of clips shown together in the same card, each with its own `title`, `file` or `url`, `poster`, and `note`. The Community Coffee Machine Cleaning lesson uses two parts: canister pipe cleaning, then the nightly cleaning pouch.
 
 ## BTC Catalog
 
