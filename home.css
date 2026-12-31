@@ -357,6 +357,8 @@ input:focus { outline: none; border-color: var(--forest); box-shadow: 0 0 0 3px 
 .shift-day { margin: 0; font-weight: 800; font-size: 1.05rem; }
 .shift-store, .shift-time, .shift-hours { margin: 4px 0 0; }
 .shift-hours { font-weight: 800; }
+.not-scheduled { margin: 4px 0 0; color: var(--muted); }
+.empty-day { background: #F7F5F0; }
 .section { margin-top: 18px; }
 .section h2 { font-size: 1.05rem; color: var(--forest); }
 .cards { display: flex; flex-direction: column; gap: 8px; }

@@ -210,10 +210,12 @@ async function main() {
   assert.ok((await page.locator('body').innerText()).indexOf('Pick Shift') === -1);
   assert.ok((await page.locator('body').innerText()).indexOf('Backup') === -1);
   assert.ok(await page.locator('.shift-card').count() >= 1);
-  var firstShift = await page.locator('.shift-card').first().innerText();
+  assert.ok((await page.locator('body').innerText()).indexOf('Not scheduled') >= 0);
+  var firstShift = await page.locator('.shift-card:not(.empty-day)').first().innerText();
   assert.ok(/Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday/.test(firstShift));
   assert.ok(firstShift.indexOf('Thomasville Chevron') >= 0 || firstShift.indexOf('Thomasville Outrun') >= 0);
   assert.ok(/h/.test(firstShift));
+  assert.ok(firstShift.indexOf('0h') === -1);
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');

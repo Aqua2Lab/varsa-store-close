@@ -228,20 +228,16 @@ assert.ok(fs.existsSync(path.join(root, 'support', 'logs.html')));
 var sched = require('./my-schedule/schedule.js');
 var demoUser = { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae' };
 var demoShifts = sched.assignedShifts({
-  weeks: [{ slots: [
-    { id: 'a', date: '2026-12-07', store: 'Thomasville Chevron', name: '6 AM-2 PM', start: '06:00', end: '14:00' },
-    { id: 'b', date: '2026-12-09', store: 'Thomasville Chevron', name: '2 PM-10 PM', start: '14:00', end: '22:00' }
-  ] }],
-  requests: [
-    { email: demoUser.email, kind: 'primary', status: 'approved', slotId: 'a' },
-    { email: demoUser.email, kind: 'primary', status: 'submitted', slotId: 'b' },
-    { email: 'other@example.com', kind: 'primary', status: 'approved', slotId: 'a' }
-  ],
-  published: {}
+  shiftsLive: [
+    { date: '2026-12-02', store: 'Thomasville Chevron', name: 'Miracle McRae', email: demoUser.email, start: '06:00', end: '14:00', hours: '' },
+    { date: '2026-12-03', store: 'Thomasville Chevron', name: 'Miracle McRae', email: 'other@example.com', start: '14:00', end: '22:00', hours: 8 },
+    { date: '2026-11-20', store: 'Thomasville Chevron', name: 'Miracle McRae', email: demoUser.email, start: '06:00', end: '14:00', hours: 8 }
+  ]
 }, demoUser, '2026-12-02');
 assert.strictEqual(demoShifts.length, 1);
-assert.strictEqual(demoShifts[0].date, '2026-12-07');
+assert.strictEqual(demoShifts[0].date, '2026-12-02');
 assert.strictEqual(demoShifts[0].hours, 8);
+assert.strictEqual(sched.fmtHours('', '22:00', '06:00'), '8h');
 assert.strictEqual(sched.storeLabel('Thomasville OutRun'), 'Thomasville Outrun');
 
 var training = require('./training/modules.js');

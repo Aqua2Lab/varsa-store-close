@@ -80,7 +80,7 @@ assert.ok(gs.indexOf("ensureTab_('Updates'") >= 0);
 assert.ok(gs.indexOf("ensureTab_('Update_Reads'") >= 0);
 assert.ok(gs.indexOf('Only a manager or owner can post an update.') >= 0);
 assert.ok(gs.indexOf('readOps_().shiftsLive') >= 0);
-assert.ok(gs.indexOf('PORTAL_API_VERSION = 10') >= 0);
+assert.ok(gs.indexOf('PORTAL_API_VERSION = 11') >= 0);
 assert.ok(gs.indexOf('Week_Slots') >= 0);
 assert.ok(home.indexOf("Today\\'s Updates") >= 0);
 assert.ok(home.indexOf('Mark as read') >= 0);
