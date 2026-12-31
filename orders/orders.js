@@ -16,7 +16,7 @@
       '<div class="wrap">' + (manager ? '<div class="stores"><button type="button" data-filter="All">All Stores</button><button type="button" data-filter="Thomasville Chevron">Chevron</button><button type="button" data-filter="Thomasville Outrun">Outrun</button></div>' :
         '<div class="card"><label>Item</label><input id="order-item"><label>Note</label><input id="order-note"><button class="btn" id="save-order" type="button">Submit Order Request</button></div>') +
       list.map(function (o) {
-        return '<article class="card" data-order="' + ui.h(o.id) + '"><b>' + ui.h(o.item) + '</b><p class="muted">' + ui.h(o.store) + ' · ' + ui.h(o.cashier) + ' · ' + ui.h(o.status) + '</p>' +
+        return '<article class="card" data-order="' + ui.h(o.id) + '" data-employee-name="' + ui.h(o.cashier) + '"><b>' + ui.h(o.item) + '</b><p class="muted">' + ui.h(o.store) + ' · ' + ui.h(o.cashier) + ' · ' + ui.h(o.status) + '</p>' +
           (manager && o.status !== 'Received' ? '<button class="btn teal" data-advance="' + ui.h(o.id) + '" type="button">Mark as ' + ui.h(rules.nextOrderStatus(o.status)) + '</button>' : '') + '</article>';
       }).join('') + '</div>';
   }

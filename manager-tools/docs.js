@@ -115,7 +115,7 @@
   function card(r) {
     const links = String(r._file || '').split('\n').filter(Boolean).map((u, i, a) => `<a href="${esc(u)}" target="_blank" rel="noopener">📎 ${a.length > 1 ? 'File ' + (i + 1) : 'Open file'}</a>`).join(' ');
     const coms = String(r._comments || '').split('\n').filter(Boolean).map(c => `<li>${esc(c)}</li>`).join('');
-    return `<div class="entry" data-id="${esc(r._id)}"><div class="e-top"><b>${D.title(r)}</b><span class="badge ${r._status === 'Open' ? 'warn' : 'ok'}">${esc(r._status || '')}</span></div>
+    return `<div class="entry" data-id="${esc(r._id)}" data-employee-name="${esc(r.cashier || r.issued_by || '')}"><div class="e-top"><b>${D.title(r)}</b><span class="badge ${r._status === 'Open' ? 'warn' : 'ok'}">${esc(r._status || '')}</span></div>
 <div class="e-meta">${D.meta(r)}</div><div class="e-meta"><small>${esc(r._id)} · ${esc(String(r._ts).replace(/:\d\d$/, ''))} · ${esc(String(r.store).replace('Thomasville ', ''))}</small></div>
 ${links ? `<div class="e-files">${links}</div>` : ''}<div class="e-com"><b>💬 Comments</b>${coms ? `<ul>${coms}</ul>` : '<div class="muted">No comments yet.</div>'}
 <div class="e-add"><input type="text" class="c-by" placeholder="Your name" value="${esc(localStorage.getItem(D.nameKey) || '')}"><textarea class="c-txt" placeholder="Add a comment…"></textarea><button type="button" class="mini c-go">Add comment</button></div></div></div>`;

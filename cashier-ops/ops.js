@@ -77,6 +77,12 @@
     }
     return '<a class="tool" data-tool="' + h(tool.id) + '" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
   }
+  function vendorTools() {
+    return [
+      { id: 'delivery-intake', name: 'Delivery Intake', description: 'Check the invoice while the vendor rep is still here.', href: 'manager-tools/delivery_intake.html', group: 'cashier' },
+      { id: 'check-upload', name: 'Check Upload', description: 'Photo of a vendor check, with the amount and invoice it pays.', href: 'manager-tools/check_upload.html', group: 'cashier' }
+    ];
+  }
   function render() {
     var role = state.user && state.user.role === 'support' ? 'support' : 'cashier';
     var menu = catalog.cashierMenu ? catalog.cashierMenu(state.menuId, role) : null;
@@ -85,10 +91,13 @@
       return;
     }
     var cards = menu.tools.map(cashierTool).map(toolCard).join('');
+    var vendor = menu.id === 'store'
+      ? '<section class="section" data-group="vendor"><h2>Vendor Deliveries</h2><div class="cards">' + vendorTools().map(toolCard).join('') + '</div></section>'
+      : '';
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div class="identity"><p class="brand"><a class="brand-home" href="' + h(homeHref()) + '">Varsa Group</a></p><p class="user-line">' + h(menu.name) + '</p></div>' +
       '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="back home" id="home" href="' + h(homeHref()) + '">Home</a></div></header>' +
-      '<div class="wrap cashier-home"><h1 class="page-title">' + h(menu.name) + '</h1><div class="cards">' + cards + '</div></div>';
+      '<div class="wrap cashier-home"><h1 class="page-title">' + h(menu.name) + '</h1><div class="cards">' + cards + '</div>' + vendor + '</div>';
   }
 
   state.demo = qs('demo') === '1';

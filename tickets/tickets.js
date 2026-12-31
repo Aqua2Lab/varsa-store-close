@@ -17,7 +17,7 @@
         return '<button type="button" data-cat="' + c + '">' + c + '</button>';
       }).join('') + '</div><label>Details</label><textarea id="ticket-text"></textarea><div id="sched-fields" hidden><label>Dates / Shifts</label><input id="ticket-dates"><label>Preference</label><input id="ticket-pref"></div><button class="btn" id="save-ticket" type="button">Submit to Management</button></div>') +
       list.map(function (t) {
-        return '<article class="card" data-ticket="' + ui.h(t.id) + '"><b>' + ui.h(t.category) + '</b> · ' + ui.h(t.status) + '<p>' + ui.h(t.text) + '</p>' +
+        return '<article class="card" data-ticket="' + ui.h(t.id) + '" data-employee-name="' + ui.h(t.name) + '" data-employee-email="' + ui.h(t.email) + '"><b>' + ui.h(t.category) + '</b> · ' + ui.h(t.status) + '<p>' + ui.h(t.text) + '</p>' +
           (manager && t.status !== 'Resolved' ? '<button class="btn secondary" data-progress="' + ui.h(t.id) + '" type="button">In Progress</button> <button class="btn teal" data-resolve="' + ui.h(t.id) + '" type="button">Resolve</button>' : '') + '</article>';
       }).join('') + '</div>';
   }

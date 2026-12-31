@@ -149,6 +149,41 @@ a { color: var(--link); }
   color: var(--muted);
   font-size: .82rem;
 }
+.manager-updates {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 12px;
+  margin: 0 0 14px;
+}
+.manager-updates .see-all {
+  font-size: .82rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+.mgr-update { padding: 8px 0; border-top: 1px solid var(--line); }
+.mgr-update:first-of-type { border-top: 0; padding-top: 0; }
+.mgr-update-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: baseline;
+}
+.mgr-update-top b { font-size: .92rem; line-height: 1.25; }
+.mgr-update-count { color: var(--muted); font-size: .75rem; font-weight: 800; white-space: nowrap; }
+.mgr-update-list { margin: 4px 0 0; font-size: .78rem; line-height: 1.4; color: var(--ink); }
+.mgr-update-list span { color: var(--muted); font-weight: 800; }
+.seen-name {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--link);
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.seen-name .seen-time { display: none; margin-left: 4px; color: var(--muted); font-weight: 650; text-decoration: none; }
+.seen-name.show-time .seen-time, .seen-name:hover .seen-time, .seen-name:focus .seen-time { display: inline; }
 .role-badge {
   display: inline-block;
   background: var(--gold);

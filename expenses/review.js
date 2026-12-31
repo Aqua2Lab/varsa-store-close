@@ -54,7 +54,7 @@
       ? '<button class="btn" type="button" data-advance="' + h(row.id) + '" data-status="' + h(next) + '"' +
         (state.busyId === row.id ? ' disabled' : '') + '>' + (next === 'Approved' ? 'Approve' : 'Mark Reimbursed') + '</button>'
       : '';
-    return '<article class="expense" data-expense="' + h(row.id) + '" data-store="' + h(row.store) + '" data-status="' + h(row.status) + '">' +
+    return '<article class="expense" data-expense="' + h(row.id) + '" data-store="' + h(row.store) + '" data-status="' + h(row.status) + '" data-employee-name="' + h(row.name) + '" data-employee-email="' + h(row.email) + '">' +
       '<div class="expense-top"><div><b>' + h(row.name) + '</b><p class="meta">' + h(row.date) + ' · ' + h(row.store) + ' · ' + h(row.vendor) + '</p></div>' +
       '<div><div class="amount">' + h(api.moneyLabel(row.amount)) + '</div><span class="badge ' + h(row.status) + '">' + h(row.status) + '</span></div></div>' +
       '<p>' + h(row.details) + '</p>' +

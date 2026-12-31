@@ -70,7 +70,7 @@ async function main() {
   await page.reload();
   await signIn(page, 'miraclemcrae001@gmail.com');
   await page.waitForSelector('[data-tool="menu-shift"]');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents', 'My Performance']);
   assert.ok(await page.locator('#help').count() === 1);
   await page.screenshot({ path: path.join(shots, 'ops-cashier-home-mobile.png'), fullPage: true });
 

@@ -91,4 +91,5 @@ const session=VarsaAuth.session();
 if(session && session.role==='manager') openTools();
 else VarsaAuth.mount(document.getElementById('gate'), { allowed:['manager'], onSuccess: openTools });
 </script>
+<script src="../manager-view-back.js"></script>
 </body></html>

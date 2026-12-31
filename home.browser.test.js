@@ -108,9 +108,9 @@ async function main() {
   assert.ok((await page.locator('#todays-updates').innerText()).indexOf("Today's Updates") >= 0);
   assert.ok((await page.locator('#sched-today').textContent()).indexOf('Today:') === 0);
   var cashierTools = await toolNames(page);
-  assert.deepStrictEqual(cashierTools, ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
+  assert.deepStrictEqual(cashierTools, ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents', 'My Performance']);
   assert.ok((await page.locator('[data-tool="menu-shift"]').getAttribute('class')).indexOf('primary') >= 0);
-  assert.strictEqual(await page.locator('.tool').count(), 5);
+  assert.strictEqual(await page.locator('.tool').count(), 6);
   assert.ok(cashierTools.indexOf('Nightly Store Close') === -1);
   assert.ok(cashierTools.indexOf('Cashier Audit') === -1);
   assert.ok(cashierTools.indexOf('Complete the Daily Checklist') === -1);
@@ -181,7 +181,7 @@ async function main() {
   assert.ok((await page.locator('#progress-count').textContent()).indexOf('1 of') >= 0);
   await page.click('#home');
   await page.waitForSelector('[data-tool="menu-shift"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
+  assert.deepStrictEqual(await toolNames(page), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents', 'My Performance']);
 
   await page.evaluate(function () {
     var data = JSON.parse(localStorage.getItem('varsa.ops.v1') || '{}');
@@ -217,7 +217,7 @@ async function main() {
   await page.screenshot({ path: path.join(shots, 'portal-my-schedule-mobile.png'), fullPage: true });
   await page.click('#back');
   await page.waitForSelector('[data-tool="hours"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Schedule', 'My Hours', 'Monthly Scorecard']);
+  assert.deepStrictEqual(await toolNames(page), ['My Schedule', 'My Hours']);
   await page.click('#home');
   await page.waitForSelector('[data-tool="menu-training"]');
 
@@ -315,7 +315,8 @@ async function main() {
   assert.ok(await page.locator('#home').count() === 1);
   assert.ok(await page.locator('#login-email').count() === 0);
   var opsTools = await toolNames(page);
-  assert.deepStrictEqual(opsTools, ['Counting Tool', 'BTC Catalog', 'Order Requests', 'Item Not Scanning', 'Supply Request', 'Help & Requests']);
+  assert.deepStrictEqual(opsTools, ['Counting Tool', 'BTC Catalog', 'Order Requests', 'Item Not Scanning', 'Supply Request', 'Help & Requests', 'Delivery Intake', 'Check Upload']);
+  assert.strictEqual(await page.locator('section[data-group="vendor"] h2').textContent(), 'Vendor Deliveries');
   assert.ok(opsTools.indexOf('Pricing Tools') === -1);
   assert.ok(opsTools.indexOf('Nightly Store Close') === -1);
   assert.ok(opsTools.indexOf('End of Shift') === -1);
@@ -333,6 +334,8 @@ async function main() {
   assert.strictEqual(await page.locator('[data-tool="item-not-scanning"] small').textContent(), "Item won't scan? Add photo, barcode and name.");
   assert.strictEqual(await page.locator('[data-tool="cashier-btc-catalog"]').getAttribute('href'), '../cashier-tools/btc-catalog.html?demo=1');
   assert.strictEqual(await page.locator('[data-tool="supply-request"]').getAttribute('href'), '../cashier-tools/supply_request.html?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="delivery-intake"]').getAttribute('href'), '../manager-tools/delivery_intake.html?demo=1');
+  assert.strictEqual(await page.locator('[data-tool="check-upload"]').getAttribute('href'), '../manager-tools/check_upload.html?demo=1');
   await page.screenshot({ path: path.join(shots, 'portal-cashier-store-menu-mobile.png'), fullPage: true });
   await page.click('#home');
   await page.waitForSelector('[data-tool="menu-shift"]');
@@ -366,7 +369,7 @@ async function main() {
   await page.waitForSelector('[data-tool="till-close"]');
   await page.click('#back');
   await page.waitForSelector('[data-tool="menu-shift"]');
-  assert.deepStrictEqual(await toolNames(page), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
+  assert.deepStrictEqual(await toolNames(page), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents', 'My Performance']);
 
   await page.click('[data-tool="menu-time"]');
   await page.waitForSelector('[data-tool="hours"]');
@@ -489,7 +492,7 @@ async function main() {
   await desk.reload();
   await signIn(desk, 'rich.x0423@gmail.com');
   assert.strictEqual(await desk.locator('.role-badge').textContent(), 'Store Support & Stocking');
-  assert.deepStrictEqual(await toolNames(desk), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents']);
+  assert.deepStrictEqual(await toolNames(desk), ['My Shift', 'My Schedule & Hours', 'Store Tools', 'Training', 'My Pay & Documents', 'My Performance']);
   await desk.screenshot({ path: path.join(shots, 'portal-support-desktop.png'), fullPage: true });
   await desktop.close();
 

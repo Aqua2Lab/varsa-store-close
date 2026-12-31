@@ -1,7 +1,7 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Check Upload · Varsa Manager Tools</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="docs.css">
 <style>:root{--a1:#4f46e5;--a2:#0ea5e9}</style></head><body><div class="wrap">
-<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back hub" href="index.html">← Manager Tools</a></span><span class="brand">Varsa Group LLC</span></div>
+<header class="hero"><div class="top"><span class="navs"><a class="home" id="home" href="../">Home</a><a class="back" id="back" data-cashier-back href="../cashier-ops/?menu=store">← Store Tools</a><a class="back hub" data-manager-back hidden href="index.html">← Manager Tools</a></span><span class="brand">Varsa Group LLC</span></div>
 <h1><span class="emo">🏦</span>Check Upload</h1><p>Snap or upload each check written to a vendor. The image goes to Drive › Varsa Group LLC › Checks and the details go to the Checks tab of the log.</p></header>
 <div class="note warn" style="margin:0 0 4px">🔒 Photo the front of the check only. Don't type bank account numbers anywhere on this page.</div>
 <form id="docForm" novalidate autocomplete="off">
@@ -11,7 +11,7 @@
 <div id="fileList"></div><div class="err" id="fileErr"></div></section>
 <section class="card"><h2><span class="dot"></span>Who &amp; where</h2>
 <label>Store *</label><select name="store" data-stores required></select>
-<label>Issued by * <small>(person who wrote / signed the check)</small></label><input type="text" name="issued_by" required list="mgrs" placeholder="Your name"><datalist id="mgrs"><option>Varun</option><option>Sanchari</option><option>Jonathan</option></datalist>
+<label>Issued by * <small>(person who wrote / signed the check)</small></label><input type="text" name="issued_by" required placeholder="Your name">
 </section>
 <section class="card"><h2><span class="dot"></span>Check details</h2>
 <div class="grid"><div><label>Check # *</label><input type="text" name="check_no" required inputmode="numeric"></div><div><label>Check date *</label><input type="date" name="check_date" required data-today></div></div>
@@ -42,4 +42,24 @@ window.DOC={kind:'check',pre:'CHK',who:'issued_by',nameKey:'vm_name',storeKey:'v
    const v=document.querySelector('[name=vendor]');if(!v.value)v.value=m.vendor;const a=document.querySelector('[name=amount]');if(!a.value)a.value=String(m.total).replace(/[$,]/g,'');
    const s=document.querySelector('[name=store]');if(!s.value)s.value=m.store;});}};
 </script><script src="docs.js"></script>
+<script src="../manager-back.js"></script>
+<script src="../cashier-nav.js"></script>
+<script src="../manager-view-back.js"></script>
+<script>
+(function () {
+  var nav = window.VARSA_CASHIER_NAV;
+  var back = document.querySelector('[data-cashier-back]');
+  var leader = nav && nav.isLeader && nav.isLeader();
+  if (back) {
+    if (leader) { back.hidden = true; back.style.display = 'none'; }
+    else back.hidden = false;
+  }
+  var session = nav && nav.loadSession && nav.loadSession();
+  var name = session && session.user && session.user.name;
+  var field = document.querySelector('[name=issued_by]');
+  if (name && field && !field.value) field.value = name;
+})();
+</script>
+<script src="../feedback/store.js"></script>
+<script src="../feedback/review-link.js"></script>
 </body></html>
