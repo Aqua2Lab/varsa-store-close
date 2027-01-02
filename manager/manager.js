@@ -81,7 +81,7 @@
       cards: [
         ['Scheduling Board', 'Weekly timeline, empty gaps, hours caps, and overlap flags.', '../board/'],
         ['Staff Schedule', 'Plan any week, month, or year, with the labor budget.', '../manager-tools/schedule.html'],
-        ['Store Support Logs', 'Review Store Support task logs, completion %, Before/After photos, and Needs repair.', '../support/logs.html'],
+        ['Store Support Logs', 'Set the weekly assigned task and review Store Support ticks, Before/After photos, and Needs repair / Notes.', '../support/logs.html'],
         ['Daily Deposit', 'Cashier drops, denominations, Modisoft variance, and bank deposit.', '../deposit/'],
         ['Monthly Scorecard', '$30+ points, on-time audits, and order requests.', '../scorecard/'],
         ['Nightly Store Close', 'Fill or review the nightly store close.', '../store-close/'],

@@ -1,4 +1,4 @@
-/* Manager review of Store Support & Stocking shift reports and Needs repair. */
+/* Manager review of Store Support Daily Checklist reports, weekly assigned task, and Needs repair. */
 (function () {
   'use strict';
 
@@ -24,6 +24,11 @@
       return data;
     } catch (e) { return null; }
   }
+  function todayISO() {
+    var d = new Date();
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
 
   var session = loadSession();
   if (!session) { location.replace(demo() ? '../?demo=1' : '../'); return; }
@@ -35,13 +40,20 @@
   var state = {
     store: '',
     date: demo() ? '2026-12-24' : '',
+    weekDate: demo() ? '2026-12-24' : todayISO(),
     reports: [],
     repairs: [],
     settings: storeApi.settingsOf(),
+    weeklyDraft: '',
+    weeklyPick: '',
     error: '',
     flash: ''
   };
 
+  function weekKey() { return defaults.weekStart(state.weekDate); }
+  function currentWeekly() {
+    return defaults.weeklyTaskFor(state.settings, state.weekDate);
+  }
   function photoFigure(label, photo, key) {
     var src = photo && photo.dataUrl ? photo.dataUrl : '';
     return '<figure><figcaption>' + h(label) + '</figcaption><img alt="' + h(label) + '" data-log-photo="' + h(key) + '" src="' + h(src) + '"></figure>';
@@ -72,8 +84,27 @@
     }).join('') || '<p class="muted">No Needs repair items for this filter.</p>';
     return '<section class="card" id="needs-repair"><h2>Needs repair</h2><p class="muted">Open and resolved items from Store Support. Visible to the owner and to Calvin Rich.</p>' + rows + '</section>';
   }
+  function weeklyHtml() {
+    var assigned = currentWeekly();
+    var pick = state.weeklyPick || (defaults.WEEKLY_SUGGESTIONS.indexOf(assigned) >= 0 ? assigned : (assigned ? '__custom' : ''));
+    var text = state.weeklyDraft || assigned;
+    return '<section class="card" id="weekly-task-admin"><h2>Weekly assigned task</h2>' +
+      '<p class="muted">Varun sets this each week. Calvin sees it read-only on the daily checklist. Thursday uses it for the 3rd-hour prep task.</p>' +
+      '<label for="weekly-week">Week of</label><input id="weekly-week" type="date" value="' + h(state.weekDate) + '">' +
+      '<p class="muted">Week starting ' + h(weekKey()) + '</p>' +
+      '<label for="weekly-pick">Suggestion</label><select id="weekly-pick">' +
+      '<option value="">Choose a suggestion</option>' +
+      defaults.WEEKLY_SUGGESTIONS.map(function (item) {
+        return '<option value="' + h(item) + '"' + (pick === item ? ' selected' : '') + '>' + h(item) + '</option>';
+      }).join('') +
+      '<option value="__custom"' + (pick === '__custom' ? ' selected' : '') + '>Free text</option></select>' +
+      '<label for="weekly-text">Weekly assigned task</label>' +
+      '<textarea id="weekly-text" placeholder="Type the task for this week">' + h(text) + '</textarea>' +
+      '<p id="weekly-current"><b>Saved for this week:</b> ' + h(assigned || 'Not set yet') + '</p>' +
+      '<button type="button" class="btn" id="save-weekly">Save weekly assigned task</button></section>';
+  }
   function settingsHtml() {
-    return '<section class="card" id="pump-settings"><h2>Pump count by store</h2><p class="muted">Each pump is numbered 1 to N on the Store Support checklist.</p>' +
+    return '<section class="card" id="pump-settings"><h2>Pump count by store</h2><p class="muted">Kept for store records. The daily checklist asks Calvin to clean every pump, starting at #1.</p>' +
       defaults.STORES.map(function (name) {
         var n = defaults.pumpCount(name, state.settings);
         return '<label for="pumps-' + h(name) + '">' + h(name) + '</label><input id="pumps-' + h(name) + '" data-pumps="' + h(name) + '" type="number" min="1" max="24" value="' + n + '">';
@@ -84,32 +115,35 @@
     var filters = '<div class="filters">' +
       '<button type="button" data-store="" aria-pressed="' + (!state.store ? 'true' : 'false') + '">Both stores</button>' +
       defaults.STORES.map(function (name) {
-        return '<button type="button" data-store="' + h(name) + '" aria-pressed="' + (state.store === name ? 'true' : 'false') + '">' + h(name) + '</button>';
+        return '<button type="button" data-store="' + h(name) + '" aria-pressed="' + (state.store === name ? 'true' : 'false') + '">' + h(defaults.storeShort(name)) + '</button>';
       }).join('') + '</div>' +
       '<label for="log-date">Shift Date</label><input id="log-date" type="date" value="' + h(state.date) + '">';
     var body = (state.reports || []).map(function (report) {
       var pct = report.pct != null ? report.pct : defaults.completionPct(report.done, report.total);
+      var weekly = report.weeklyTask || defaults.weeklyTaskFor(state.settings, report.date);
       var tasks = (report.tasks || []).map(function (task) {
         return '<article class="task"><p><b>' + (task.done ? 'Done' : 'Open') + ':</b> ' + h(task.title) +
-          (task.weekly ? ' <span class="weekly">Weekly</span>' : '') + '</p>' +
+          (task.slot ? ' <span class="muted">' + h(task.slot) + '</span>' : '') +
+          (task.weekly ? ' <span class="weekly">Day task</span>' : '') + '</p>' +
           (task.completedAt ? '<p class="muted">Completed ' + h(task.completedAt) + '</p>' : '') +
           (task.note ? '<p>Note: ' + h(task.note) + '</p>' : '') +
           (task.confirm && task.confirmed ? '<p class="ok">Wet-floor sign confirmed</p>' : '') +
           pairHtml(report, task) + '</article>';
       }).join('');
       return '<section class="report" data-report="' + h(report.id) + '"><h2>' + h(report.name) + '</h2>' +
-        '<p>' + h(report.role || defaults.ROLE_LABEL) + ' · ' + h(report.store) + ' · ' + h(report.date) + '</p>' +
+        '<p>' + h(report.role || defaults.ROLE_LABEL) + ' · ' + h(defaults.storeShort(report.store) || report.store) + ' · ' + h(report.date) + ' · ' + h(defaults.dayLabel(report.date)) + '</p>' +
         '<p class="counter">' + h(String(report.done)) + ' / ' + h(String(report.total)) + ' tasks done · ' + h(String(pct)) + '%</p>' +
-        '<p><b>Shift Notes / Supply Alerts:</b> ' + h(report.notes || 'None') + '</p>' + tasks + '</section>';
-    }).join('') || '<p class="card">No Store Support & Stocking shift reports for this filter.</p>';
+        '<p><b>Weekly assigned task:</b> ' + h(weekly || 'Not set') + '</p>' +
+        '<p><b>Needs repair / Notes:</b> ' + h(report.notes || 'None') + '</p>' + tasks + '</section>';
+    }).join('') || '<p class="card">No Store Support Daily Checklist reports for this filter.</p>';
     document.getElementById('app').innerHTML =
       '<header class="topbar"><div><p class="brand"><a class="brand-home" href="' + h(demo() ? '../?demo=1' : '../') + '">Varsa Group</a></p><p class="user-line">Store Support Logs</p></div>' +
       '<div class="top-actions"><a class="back" id="back" href="' + h(homeHref()) + '">Back</a><a class="home" id="home" href="' + h(demo() ? '../?demo=1' : '../') + '">Home</a></div></header>' +
-      '<div class="wrap"><section class="card"><h1>Store Support Logs</h1><p class="muted">Submitted Store Support & Stocking task logs for Thomasville Chevron and Thomasville Outrun. Filter by date and store. Each task shows completion and Before / After photos.</p>' +
+      '<div class="wrap"><section class="card"><h1>Store Support Logs</h1><p class="muted">Submitted Store Support daily checklist ticks, Before / After photos, weekly assigned task, and Needs repair / Notes for OutRun and Chevron.</p>' +
       filters + '</section>' +
       (state.error ? '<div class="banner">' + h(state.error) + '</div>' : '') +
       (state.flash ? '<div class="flash">' + h(state.flash) + '</div>' : '') +
-      settingsHtml() + repairsHtml() + body + '</div>';
+      weeklyHtml() + settingsHtml() + repairsHtml() + body + '</div>';
     fillPhotos();
   }
   function fillPhotos() {
@@ -150,6 +184,7 @@
       }
       state.repairs = (repairs && repairs.repairs) || [];
       if (settings && settings.settings) state.settings = settings.settings;
+      if (!state.weeklyDraft) state.weeklyDraft = currentWeekly();
       render();
     });
   }
@@ -159,6 +194,23 @@
     if (store != null && ev.target.tagName === 'BUTTON') {
       state.store = store;
       load();
+    }
+    if (ev.target.id === 'save-weekly') {
+      var textEl = document.getElementById('weekly-text');
+      var text = textEl ? String(textEl.value || '').trim() : '';
+      if (!text) {
+        state.flash = 'Enter the weekly assigned task.';
+        render();
+        return;
+      }
+      var weeklyTasks = {};
+      weeklyTasks[weekKey()] = text.slice(0, 500);
+      storeApi.saveSettings({ weeklyTasks: weeklyTasks }).then(function (res) {
+        state.flash = res && res.ok ? 'Weekly assigned task saved for the week of ' + weekKey() + '.' : ((res && res.error) || 'Could not save the weekly assigned task.');
+        if (res && res.settings) state.settings = res.settings;
+        state.weeklyDraft = text;
+        render();
+      });
     }
     if (ev.target.id === 'save-pumps') {
       var pumpCounts = {};
@@ -186,6 +238,23 @@
     if (ev.target.id === 'log-date') {
       state.date = ev.target.value;
       load();
+    }
+    if (ev.target.id === 'weekly-week') {
+      state.weekDate = ev.target.value;
+      state.weeklyDraft = defaults.weeklyTaskFor(state.settings, state.weekDate);
+      state.weeklyPick = '';
+      render();
+    }
+    if (ev.target.id === 'weekly-pick') {
+      state.weeklyPick = ev.target.value;
+      if (ev.target.value && ev.target.value !== '__custom') state.weeklyDraft = ev.target.value;
+      render();
+    }
+  });
+  document.getElementById('app').addEventListener('input', function (ev) {
+    if (ev.target.id === 'weekly-text') {
+      state.weeklyDraft = ev.target.value;
+      state.weeklyPick = defaults.WEEKLY_SUGGESTIONS.indexOf(ev.target.value) >= 0 ? ev.target.value : '__custom';
     }
   });
 

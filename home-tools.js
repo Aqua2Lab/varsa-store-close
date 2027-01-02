@@ -84,7 +84,7 @@
   ];
 
   var SUPPORT_TOOLS = [
-    { id: 'support-checklist', name: 'Shift Checklist & Photos', description: 'Tick each task, add Before and After photos, and keep the Needs repair list.', href: 'support/', group: 'support' },
+    { id: 'support-checklist', name: 'Shift Checklist & Photos', description: 'Daily checklist for OutRun and Chevron: tick each task, add Before and After photos, and keep Needs repair / Notes.', href: 'support/', group: 'support' },
     { id: 'hours', name: 'My Hours', description: 'Clock hours for this week. Review by Monday 8:00 AM.', href: 'portal/#hours', group: 'support' },
     { id: 'my-schedule', name: 'My Schedule', description: 'Your assigned shifts: day, store, time, and hours.', href: 'my-schedule/', group: 'support' },
     { id: 'training-videos', name: 'Training Videos', description: 'Pump receipt paper, slushie mixing, coffee canister, and fountain nozzle cleaning clips for your shift.', href: 'training-videos/', group: 'support' },
