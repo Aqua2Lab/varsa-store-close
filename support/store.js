@@ -48,10 +48,35 @@
     var s = session();
     return !!(s && s.demo);
   }
-  function token() {
+  function sessionLive() {
     var s = session();
-    if (!s || s.demo || !s.token) return '';
-    return s.token;
+    if (!s || s.demo || !s.token) return false;
+    if (s.exp && Date.now() > s.exp) return false;
+    return true;
+  }
+  function token() {
+    return sessionLive() ? session().token : '';
+  }
+  function authError() {
+    return { ok: false, unauthorized: true, error: 'Sign in again.' };
+  }
+  function isAuthError(res) {
+    return !!(res && (res.unauthorized || /sign in again/i.test(String(res.error || ''))));
+  }
+  function failMessage(res, fallback) {
+    if (isAuthError(res)) return 'Your sign-in expired. Please sign in again, then save.';
+    return (res && res.error) || fallback || 'Could not save.';
+  }
+  function goSignIn() {
+    try { localStorage.removeItem('varsa.portal.session.v1'); } catch (e) {}
+    var next = '';
+    try { next = location.pathname + location.search; } catch (e2) { next = ''; }
+    var home = '../';
+    try {
+      if (typeof location !== 'undefined' && /[?&]demo=1(?:&|$)/.test(location.search || '')) home = '../?demo=1';
+    } catch (e3) {}
+    var join = home.indexOf('?') >= 0 ? '&' : '?';
+    try { location.replace(home + (next ? join + 'next=' + encodeURIComponent(next) : '')); } catch (e4) {}
   }
   function apiUrl() {
     try { return (typeof PORTAL_CONFIG !== 'undefined' && PORTAL_CONFIG.WEB_APP_URL) || ''; } catch (e) { return ''; }
@@ -123,9 +148,10 @@
   }
   function uploadPhoto(draft, taskId, side, dataUrl, store) {
     store = store || (draft && draft.store) || defaults.STORES[0];
-    if (demo() || !token()) {
+    if (demo()) {
       return Promise.resolve({ ok: true, id: 'local-' + Date.now(), dataUrl: dataUrl });
     }
+    if (!token()) return Promise.resolve(authError());
     return post('supportPhoto', {
       token: token(),
       store: store,
@@ -162,7 +188,7 @@
       return Promise.resolve({ ok: false, error: check.missing[0] || 'Finish every task with Before and After photos.' });
     }
     var stores = draft.stores ? defaults.STORES : [draft.store];
-    if (demo() || !token()) {
+    if (demo()) {
       var data = load();
       var saved = [];
       stores.forEach(function (store) {
@@ -179,6 +205,7 @@
       save(data);
       return Promise.resolve({ ok: true, reports: saved, report: saved[0] });
     }
+    if (!token()) return Promise.resolve(authError());
     var chain = Promise.resolve({ ok: true, reports: [] });
     stores.forEach(function (store) {
       chain = chain.then(function (prev) {
@@ -199,7 +226,8 @@
     });
   }
   function list(filter) {
-    if (demo() || !token()) return Promise.resolve({ ok: true, reports: localReports(filter) });
+    if (demo()) return Promise.resolve({ ok: true, reports: localReports(filter) });
+    if (!token()) return Promise.resolve(authError());
     return post('supportList', { token: token(), store: filter && filter.store, date: filter && filter.date });
   }
   function photoSrc(photo) {
@@ -212,7 +240,8 @@
     });
   }
   function loadSettings() {
-    if (demo() || !token()) return Promise.resolve({ ok: true, settings: settingsOf(demo() ? seedDemo(load()) : load()) });
+    if (demo()) return Promise.resolve({ ok: true, settings: settingsOf(seedDemo(load())) });
+    if (!token()) return Promise.resolve(authError());
     return post('supportSettings', { token: token() }).then(function (res) {
       if (res && res.ok && res.settings) {
         var data = load();
@@ -220,22 +249,46 @@
         save(data);
         return { ok: true, settings: data.settings };
       }
-      return { ok: true, settings: settingsOf() };
+      return {
+        ok: false,
+        unauthorized: isAuthError(res),
+        error: (res && res.error) || 'Could not load Store Support settings.',
+        settings: null
+      };
     });
   }
   function saveSettings(settings) {
-    var data = load();
-    var current = settingsOf(data);
-    data.settings = {
+    var current = settingsOf();
+    var next = {
       pumpCounts: Object.assign({}, current.pumpCounts, (settings && settings.pumpCounts) || {}),
-      weeklyTasks: Object.assign({}, current.weeklyTasks, (settings && settings.weeklyTasks) || {})
+      weeklyTasks: settings && settings.weeklyTasks
+        ? Object.assign({}, settings.weeklyTasks)
+        : Object.assign({}, current.weeklyTasks)
     };
-    save(data);
-    if (demo() || !token()) return Promise.resolve({ ok: true, settings: data.settings });
-    return post('supportSettingsSave', { token: token(), settings: data.settings });
+    if (demo()) {
+      var data = load();
+      data.settings = next;
+      save(data);
+      return Promise.resolve({ ok: true, settings: data.settings });
+    }
+    if (!token()) return Promise.resolve(authError());
+    return post('supportSettingsSave', { token: token(), settings: next }).then(function (res) {
+      if (res && res.ok && res.settings) {
+        var data = load();
+        data.settings = normalizeSettings(res.settings);
+        save(data);
+        return { ok: true, settings: data.settings };
+      }
+      return {
+        ok: false,
+        unauthorized: isAuthError(res),
+        error: (res && res.error) || 'Could not save Store Support settings.'
+      };
+    });
   }
   function listRepairs(filter) {
-    if (demo() || !token()) return Promise.resolve({ ok: true, repairs: localRepairs(filter) });
+    if (demo()) return Promise.resolve({ ok: true, repairs: localRepairs(filter) });
+    if (!token()) return Promise.resolve(authError());
     return post('supportRepairList', { token: token(), store: filter && filter.store, status: filter && filter.status });
   }
   function saveRepair(item) {
@@ -251,12 +304,13 @@
       updatedAt: new Date().toISOString().slice(0, 16)
     };
     if (!row.text) return Promise.resolve({ ok: false, error: 'Describe the repair.' });
-    if (demo() || !token()) {
+    if (demo()) {
       var data = load();
       data.repairs = (data.repairs || []).filter(function (r) { return r.id !== row.id; }).concat([row]);
       save(data);
       return Promise.resolve({ ok: true, repair: row });
     }
+    if (!token()) return Promise.resolve(authError());
     return post('supportRepairSave', {
       token: token(),
       repair: {
@@ -287,7 +341,11 @@
     loadSettings: loadSettings,
     saveSettings: saveSettings,
     listRepairs: listRepairs,
-    saveRepair: saveRepair
+    saveRepair: saveRepair,
+    isAuthError: isAuthError,
+    failMessage: failMessage,
+    goSignIn: goSignIn,
+    sessionLive: sessionLive
   };
   root.VARSA_SUPPORT_STORE = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

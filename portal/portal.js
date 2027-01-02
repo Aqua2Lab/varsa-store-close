@@ -784,7 +784,7 @@
   var state = {
     demo: false, now: DEMO_NOW, token: '', user: null, db: null, view: 'hours',
     weekStart: FIRST_WEEK, hoursWeek: '',
-    login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
+    login: { view: 'signin', email: '', password: '', error: '', notice: '', showPassword: false, resetReady: false, busy: false },
     flash: null, resetOpen: false, dialog: '', overviewOpen: true
   };
 
@@ -1157,29 +1157,29 @@
     var title = 'Sign in';
     var lead = 'Chevron and Outrun. Sign in with your email and password.';
     var fields = '<label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '">';
-    var button = '<button class="btn big" id="login-submit" type="submit">Sign in</button>';
+    var button = '<button class="btn big" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Signing in...' : 'Sign in') + '</button>';
     var links = '<p class="muted" style="display:flex;justify-content:space-between;gap:12px;margin-top:14px"><a href="#create" id="goto-create">Create an account</a><a href="#forgot" id="goto-forgot">Forgot password?</a></p>';
     if (view === 'create') {
       title = 'Create an account';
       lead = 'Use the email on the Varsa Group roster, then choose a password.';
-      fields += '<label for="login-password">Password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
+      fields += '<label for="login-password">Password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password" value="' + h(state.login.password || '') + '"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
         '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + type + '" autocomplete="new-password">';
-      button = '<button class="btn big" id="login-submit" type="submit">Create account</button>';
+      button = '<button class="btn big" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Creating account...' : 'Create account') + '</button>';
       links = '<p class="muted" style="margin-top:14px"><a href="#signin" id="goto-signin">Back to sign in</a></p>';
     } else if (view === 'forgot') {
       title = 'Forgot password?';
       lead = state.login.resetReady ? 'Enter the reset code from your email, then choose a new password.' : 'Enter your roster email to get a reset code.';
       if (state.login.resetReady) {
         fields += '<label for="login-code">Reset code</label><input id="login-code" type="text" inputmode="text" autocomplete="one-time-code" placeholder="ABCD-EFGH">' +
-          '<label for="login-password">New password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
+          '<label for="login-password">New password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="new-password" value="' + h(state.login.password || '') + '"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>' +
           '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + type + '" autocomplete="new-password">';
-        button = '<button class="btn big" id="login-submit" type="submit">Save new password</button>';
+        button = '<button class="btn big" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Saving...' : 'Save new password') + '</button>';
       } else {
-        button = '<button class="btn big" id="login-submit" type="submit">Send reset code</button>';
+        button = '<button class="btn big" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Sending...' : 'Send reset code') + '</button>';
       }
       links = '<p class="muted" style="display:flex;justify-content:space-between;gap:12px;margin-top:14px"><a href="#signin" id="goto-signin">Back to sign in</a><a href="#create" id="goto-create">Create an account</a></p>';
     } else {
-      fields += '<label for="login-password">Password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="current-password"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>';
+      fields += '<label for="login-password">Password</label><div class="row"><input id="login-password" type="' + type + '" autocomplete="current-password" value="' + h(state.login.password || '') + '"><button type="button" class="btn secondary" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>';
     }
     var err = state.login.error ? '<div class="flash warn" role="alert">' + h(state.login.error) + '</div>' : '';
     var notice = !state.login.error && state.login.notice ? '<div class="flash ok" role="status">' + h(state.login.notice) + '</div>' : '';
@@ -1369,9 +1369,16 @@
     var t = ev.target.closest('button');
     if (!t) return;
     if (t.id === 'logout') { state.user = null; state.token = ''; state.dialog = ''; saveSession(); render(); return; }
+    if (t.id === 'login-submit') {
+      var form = document.getElementById('login-form');
+      if (form && typeof form.requestSubmit === 'function') {
+        ev.preventDefault();
+        form.requestSubmit();
+      }
+      return;
+    }
     if (t.id === 'toggle-password') {
-      var emailField = document.getElementById('login-email');
-      if (emailField) state.login.email = emailField.value.trim();
+      readLoginFields();
       state.login.showPassword = !state.login.showPassword;
       render();
       return;
@@ -1512,7 +1519,19 @@
     }
   }
   function emptyLogin(view) {
-    return { view: view || 'signin', email: state.login.email || '', error: '', notice: '', showPassword: false, resetReady: false };
+    return { view: view || 'signin', email: state.login.email || '', password: '', error: '', notice: '', showPassword: false, resetReady: false, busy: false };
+  }
+  function readLoginFields() {
+    var emailEl = document.getElementById('login-email');
+    var passEl = document.getElementById('login-password');
+    if (emailEl) state.login.email = emailEl.value.trim();
+    if (passEl) state.login.password = passEl.value;
+  }
+  function startLoginBusy() {
+    state.login.busy = true;
+    state.login.error = '';
+    state.login.notice = '';
+    render();
   }
   function saveDemoPassword(email, password) {
     return sha256Hex(P.passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
@@ -1532,27 +1551,29 @@
     var form = ev.target;
     if (!form || form.id !== 'login-form') return;
     ev.preventDefault();
-    var emailEl = document.getElementById('login-email');
-    var email = emailEl ? emailEl.value.trim() : state.login.email;
-    state.login.email = email;
+    if (state.login.busy) return;
+    readLoginFields();
+    var email = state.login.email;
     state.login.error = '';
     state.login.notice = '';
     if (!email) { state.login.error = 'Enter your email.'; render(); return; }
-    var password = (document.getElementById('login-password') || {}).value || '';
+    var password = state.login.password || '';
     var password2 = (document.getElementById('login-password2') || {}).value || '';
     var view = state.login.view || 'signin';
     if (view === 'create') {
       if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
       if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
+      startLoginBusy();
       call('lookup', { email: email }).then(function (res) {
-        if (!res.ok) { state.login.error = res.error; render(); return; }
-        if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
-        if (res.hasPassword) { state.login.error = 'That email already has a password. Sign in, or use Forgot password.'; render(); return; }
+        if (!res.ok) { state.login.busy = false; state.login.error = res.error; render(); return; }
+        if (!res.found) { state.login.busy = false; state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+        if (res.hasPassword) { state.login.busy = false; state.login.error = 'That email already has a password. Sign in, or use Forgot password.'; render(); return; }
         if (state.demo) {
-          saveDemoPassword(email, password).then(function () { signIn(personByEmail(state.db, email)); });
+          saveDemoPassword(email, password).then(function () { state.login.busy = false; signIn(personByEmail(state.db, email)); });
           return;
         }
         postJson('register', { email: email, password: password }).then(function (reg) {
+          state.login.busy = false;
           if (!reg.ok) { state.login.error = reg.error; render(); return; }
           applyBundle(reg);
           state.view = defaultView(state.user.role);
@@ -1563,10 +1584,12 @@
     }
     if (view === 'forgot') {
       if (!state.login.resetReady) {
+        startLoginBusy();
         call('lookup', { email: email }).then(function (res) {
-          if (!res.ok) { state.login.error = res.error; render(); return; }
-          if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+          if (!res.ok) { state.login.busy = false; state.login.error = res.error; render(); return; }
+          if (!res.found) { state.login.busy = false; state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
           if (!res.hasPassword) {
+            state.login.busy = false;
             state.login.view = 'create';
             state.login.notice = 'This email does not have a password yet. Create an account to get started.';
             render();
@@ -1574,6 +1597,7 @@
           }
           var send = state.demo ? call('forgotPassword', { email: email }) : postJson('forgotPassword', { email: email });
           send.then(function (forgot) {
+            state.login.busy = false;
             if (!forgot || !forgot.ok) {
               var msg = (forgot && forgot.error) || 'The reset email could not be sent.';
               if (/unknown action/i.test(msg)) msg = 'Ask an owner to reset your password from Employee Portal Admin. After that, use Create an account.';
@@ -1597,7 +1621,9 @@
         saveDemoPassword(email, password).then(function () { signIn(personByEmail(state.db, email)); });
         return;
       }
+      startLoginBusy();
       postJson('resetPasswordWithCode', { email: email, code: code, password: password }).then(function (reset) {
+        state.login.busy = false;
         if (!reset.ok) { state.login.error = reset.error; render(); return; }
         applyBundle(reset);
         state.view = defaultView(state.user.role);
@@ -1606,18 +1632,21 @@
       return;
     }
     if (!password) { state.login.error = 'Enter your password.'; render(); return; }
+    startLoginBusy();
     if (state.demo) {
       var user = userByEmail(state.db, email);
       var who = personByEmail(state.db, email);
-      if (!who) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
-      if (!user) { state.login.error = 'This email does not have a password yet. Use Create an account.'; render(); return; }
+      if (!who) { state.login.busy = false; state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+      if (!user) { state.login.busy = false; state.login.error = 'This email does not have a password yet. Use Create an account.'; render(); return; }
       sha256Hex(P.passwordMaterial(user.salt, password)).then(function (hex) {
-        if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
+        if (!sameHex(hex, user.hash)) { state.login.busy = false; state.login.error = 'That password does not match. Try again.'; render(); return; }
+        state.login.busy = false;
         signIn(who);
       });
       return;
     }
     postJson('login', { email: email, password: password }).then(function (res) {
+      state.login.busy = false;
       if (!res.ok) {
         state.login.error = res.needsPassword ? 'This email does not have a password yet. Use Create an account.' : (res.error || 'Sign in failed. Try again.');
         render();
@@ -1643,6 +1672,9 @@
   document.getElementById('app').addEventListener('click', onAuthLink);
   document.getElementById('app').addEventListener('change', onChange);
   document.getElementById('app').addEventListener('submit', onSubmit);
+  document.getElementById('app').addEventListener('input', function (ev) {
+    if (ev.target && (ev.target.id === 'login-email' || ev.target.id === 'login-password')) readLoginFields();
+  });
   state.demo = qs('demo') === '1';
   state.now = state.demo ? ((appConfig().DEMO_NOW) || DEMO_NOW) : localToday();
   state.weekStart = P.upcomingWeekStart(state.now);

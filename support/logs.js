@@ -46,9 +46,25 @@
     settings: storeApi.settingsOf(),
     weeklyDraft: '',
     weeklyPick: '',
+    weeklySaved: false,
     error: '',
     flash: ''
   };
+  function handleAuth(res) {
+    if (!storeApi.isAuthError(res)) return false;
+    state.flash = '';
+    state.error = storeApi.failMessage(res, 'Your sign-in expired. Please sign in again, then save.');
+    render();
+    setTimeout(function () { storeApi.goSignIn(); }, 800);
+    return true;
+  }
+  function failSave(res, fallback) {
+    state.flash = '';
+    state.error = storeApi.failMessage(res, fallback);
+    state.weeklySaved = false;
+    if (handleAuth(res)) return;
+    render();
+  }
 
   function weekKey() { return defaults.weekStart(state.weekDate); }
   function currentWeekly() {
@@ -101,6 +117,7 @@
       '<label for="weekly-text">Weekly assigned task</label>' +
       '<textarea id="weekly-text" placeholder="Type the task for this week">' + h(text) + '</textarea>' +
       '<p id="weekly-current"><b>Saved for this week:</b> ' + h(assigned || 'Not set yet') + '</p>' +
+      (state.weeklyDraft && state.weeklyDraft !== assigned ? '<p id="weekly-unsaved" class="banner">Not saved</p>' : '') +
       '<button type="button" class="btn" id="save-weekly">Save weekly assigned task</button></section>';
   }
   function settingsHtml() {
@@ -175,6 +192,7 @@
       storeApi.loadSettings()
     ]).then(function (rows) {
       var reports = rows[0], repairs = rows[1], settings = rows[2];
+      if (handleAuth(reports) || handleAuth(repairs) || handleAuth(settings)) return;
       if (!reports || !reports.ok) {
         state.error = (reports && reports.error) || 'Could not load Store Support Logs.';
         state.reports = [];
@@ -182,9 +200,15 @@
         state.error = '';
         state.reports = reports.reports || [];
       }
-      state.repairs = (repairs && repairs.repairs) || [];
-      if (settings && settings.settings) state.settings = settings.settings;
-      if (!state.weeklyDraft) state.weeklyDraft = currentWeekly();
+      state.repairs = (repairs && repairs.ok && repairs.repairs) || [];
+      if (settings && settings.ok && settings.settings) {
+        state.settings = settings.settings;
+      } else {
+        state.settings = { pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS), weeklyTasks: {} };
+        state.error = storeApi.failMessage(settings, 'Could not load the weekly assigned task.');
+      }
+      state.weeklyDraft = currentWeekly();
+      state.weeklySaved = true;
       render();
     });
   }
@@ -203,12 +227,22 @@
         render();
         return;
       }
-      var weeklyTasks = {};
-      weeklyTasks[weekKey()] = text.slice(0, 500);
-      storeApi.saveSettings({ weeklyTasks: weeklyTasks }).then(function (res) {
-        state.flash = res && res.ok ? 'Weekly assigned task saved for the week of ' + weekKey() + '.' : ((res && res.error) || 'Could not save the weekly assigned task.');
-        if (res && res.settings) state.settings = res.settings;
-        state.weeklyDraft = text;
+      var weeklyMap = Object.assign({}, (state.settings && state.settings.weeklyTasks) || {});
+      weeklyMap[weekKey()] = text.slice(0, 500);
+      state.weeklyDraft = text;
+      storeApi.saveSettings({
+        pumpCounts: (state.settings && state.settings.pumpCounts) || {},
+        weeklyTasks: weeklyMap
+      }).then(function (res) {
+        if (!res || !res.ok || !res.settings) {
+          failSave(res, 'Could not save the weekly assigned task.');
+          return;
+        }
+        state.settings = res.settings;
+        state.weeklyDraft = currentWeekly();
+        state.weeklySaved = true;
+        state.error = '';
+        state.flash = 'Weekly assigned task saved for the week of ' + weekKey() + '.';
         render();
       });
     }
@@ -218,9 +252,17 @@
         var input = document.querySelector('[data-pumps="' + name + '"]');
         pumpCounts[name] = input ? Number(input.value) : defaults.DEFAULT_PUMP_COUNTS[name];
       });
-      storeApi.saveSettings({ pumpCounts: pumpCounts }).then(function (res) {
-        state.flash = res && res.ok ? 'Pump counts saved.' : ((res && res.error) || 'Could not save pump counts.');
-        if (res && res.settings) state.settings = res.settings;
+      storeApi.saveSettings({
+        pumpCounts: pumpCounts,
+        weeklyTasks: (state.settings && state.settings.weeklyTasks) || {}
+      }).then(function (res) {
+        if (!res || !res.ok || !res.settings) {
+          failSave(res, 'Could not save pump counts.');
+          return;
+        }
+        state.settings = res.settings;
+        state.error = '';
+        state.flash = 'Pump counts saved.';
         render();
       });
     }
@@ -231,7 +273,13 @@
       var item = (state.repairs || []).filter(function (r) { return r.id === id; })[0];
       if (!item) return;
       item.status = resolve ? 'resolved' : 'open';
-      storeApi.saveRepair(item).then(load);
+      storeApi.saveRepair(item).then(function (res) {
+        if (!res || !res.ok) {
+          failSave(res, 'Could not update the Needs repair item.');
+          return;
+        }
+        load();
+      });
     }
   });
   document.getElementById('app').addEventListener('change', function (ev) {
@@ -255,6 +303,7 @@
     if (ev.target.id === 'weekly-text') {
       state.weeklyDraft = ev.target.value;
       state.weeklyPick = defaults.WEEKLY_SUGGESTIONS.indexOf(ev.target.value) >= 0 ? ev.target.value : '__custom';
+      state.weeklySaved = state.weeklyDraft === currentWeekly();
     }
   });
 

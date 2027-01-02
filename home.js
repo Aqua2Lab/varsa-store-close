@@ -103,7 +103,7 @@
     loading: true,
     tab: 'manager',
     q: '',
-    login: { view: 'signin', email: '', error: '', notice: '', showPassword: false, resetReady: false },
+    login: { view: 'signin', email: '', password: '', error: '', notice: '', showPassword: false, resetReady: false, busy: false },
     demoUsers: [],
     updates: { status: 'idle', items: [], unread: 0 },
     managerUpdates: { status: 'idle', items: [] },
@@ -214,7 +214,7 @@
   function passwordField(id, label, autocomplete) {
     var type = state.login.showPassword ? 'text' : 'password';
     return '<label for="' + id + '">' + label + '</label><div class="password-row">' +
-      '<input id="' + id + '" type="' + type + '" autocomplete="' + autocomplete + '">' +
+      '<input id="' + id + '" type="' + type + '" autocomplete="' + autocomplete + '" value="' + h(id === 'login-password' ? (state.login.password || '') : '') + '">' +
       '<button type="button" class="toggle-pass" id="toggle-password">' + (state.login.showPassword ? 'Hide' : 'Show') + '</button></div>';
   }
   function authBanner() {
@@ -227,14 +227,14 @@
     var title = 'Sign in';
     var lead = 'Chevron and Outrun. Sign in to open your menu.';
     var fields = '<label for="login-email">Email</label><input id="login-email" type="email" autocomplete="username" value="' + h(state.login.email) + '">';
-    var button = '<button class="btn" id="login-submit" type="submit">Sign in</button>';
+    var button = '<button class="btn" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Signing in...' : 'Sign in') + '</button>';
     var links = '<div class="auth-links"><a href="#create" id="goto-create">Create an account</a><a href="#forgot" id="goto-forgot">Forgot password?</a></div>';
     if (view === 'create') {
       title = 'Create an account';
       lead = 'Use the email on the Varsa Group roster, then choose a password.';
       fields += passwordField('login-password', 'Password', 'new-password') +
         '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + (state.login.showPassword ? 'text' : 'password') + '" autocomplete="new-password">';
-      button = '<button class="btn" id="login-submit" type="submit">Create account</button>';
+      button = '<button class="btn" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Creating account...' : 'Create account') + '</button>';
       links = '<div class="auth-links"><a href="#signin" id="goto-signin">Back to sign in</a></div>';
     } else if (view === 'forgot') {
       title = 'Forgot password?';
@@ -245,9 +245,9 @@
         fields += '<label for="login-code">Reset code</label><input id="login-code" type="text" inputmode="text" autocomplete="one-time-code" placeholder="ABCD-EFGH">' +
           passwordField('login-password', 'New password', 'new-password') +
           '<label for="login-password2">Confirm password</label><input id="login-password2" type="' + (state.login.showPassword ? 'text' : 'password') + '" autocomplete="new-password">';
-        button = '<button class="btn" id="login-submit" type="submit">Save new password</button>';
+        button = '<button class="btn" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Saving...' : 'Save new password') + '</button>';
       } else {
-        button = '<button class="btn" id="login-submit" type="submit">Send reset code</button>';
+        button = '<button class="btn" id="login-submit" type="submit"' + (state.login.busy ? ' disabled' : '') + '>' + (state.login.busy ? 'Sending...' : 'Send reset code') + '</button>';
       }
       links = '<div class="auth-links"><a href="#signin" id="goto-signin">Back to sign in</a><a href="#create" id="goto-create">Create an account</a></div>';
     } else {
@@ -539,17 +539,45 @@
     if (!res || !res.ok) {
       var err = (res && res.error) || 'Sign in failed. Try again.';
       if (res && res.needsPassword) err = 'This email does not have a password yet. Use Create an account.';
+      state.login.busy = false;
       state.login.error = err;
       state.login.notice = '';
       render();
       return;
     }
+    state.login.busy = false;
     applyUser(res.user, res.token);
+    goAfterLogin();
+  }
+  function safeNext() {
+    var next = qs('next');
+    if (!next || next.charAt(0) !== '/' || next.indexOf('//') !== -1 || next.indexOf(':') !== -1) return '';
+    return next;
+  }
+  function goAfterLogin() {
+    var next = safeNext();
+    if (next) {
+      if (state.demo && next.indexOf('demo=1') < 0) next += (next.indexOf('?') >= 0 ? '&' : '?') + 'demo=1';
+      location.replace(next);
+      return;
+    }
     render();
     loadHomeExtras();
   }
   function emptyLogin(view) {
-    return { view: view || 'signin', email: state.login.email || '', error: '', notice: '', showPassword: false, resetReady: false };
+    return { view: view || 'signin', email: state.login.email || '', password: '', error: '', notice: '', showPassword: false, resetReady: false, busy: false };
+  }
+  function readLoginFields() {
+    var emailEl = document.getElementById('login-email');
+    var passEl = document.getElementById('login-password');
+    if (emailEl) state.login.email = emailEl.value.trim();
+    if (passEl) state.login.password = passEl.value;
+  }
+  function startLoginBusy() {
+    state.login.busy = true;
+    state.login.error = '';
+    state.login.notice = '';
+    render();
   }
   function saveDemoPassword(email, password) {
     return sha256Hex(passwordMaterial('reg-' + emailKey(email), password)).then(function (hex) {
@@ -567,29 +595,30 @@
     var form = ev.target;
     if (!form || form.id !== 'login-form') return;
     ev.preventDefault();
-    var emailEl = document.getElementById('login-email');
-    var email = emailEl ? emailEl.value.trim() : state.login.email;
-    state.login.email = email;
+    if (state.login.busy) return;
+    readLoginFields();
+    var email = state.login.email;
     state.login.error = '';
     state.login.notice = '';
     if (!email) { state.login.error = 'Enter your email.'; render(); return; }
-    var password = (document.getElementById('login-password') || {}).value || '';
+    var password = state.login.password || '';
     var password2 = (document.getElementById('login-password2') || {}).value || '';
     var view = state.login.view || 'signin';
 
     if (view === 'create') {
       if (password.length < 8) { state.login.error = 'Use at least 8 characters.'; render(); return; }
       if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
+      startLoginBusy();
       lookupEmail(email).then(function (res) {
-        if (!res.ok) { state.login.error = res.error; render(); return; }
-        if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
-        if (res.hasPassword) { state.login.error = 'That email already has a password. Sign in, or use Forgot password.'; render(); return; }
+        if (!res.ok) { state.login.busy = false; state.login.error = res.error; render(); return; }
+        if (!res.found) { state.login.busy = false; state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+        if (res.hasPassword) { state.login.busy = false; state.login.error = 'That email already has a password. Sign in, or use Forgot password.'; render(); return; }
         if (state.demo) {
           saveDemoPassword(email, password).then(function () {
             var person = personByEmail(email);
+            state.login.busy = false;
             applyUser(person, 'demo:' + person.email);
-            render();
-            loadHomeExtras();
+            goAfterLogin();
           });
           return;
         }
@@ -600,16 +629,19 @@
 
     if (view === 'forgot') {
       if (!state.login.resetReady) {
+        startLoginBusy();
         lookupEmail(email).then(function (res) {
-          if (!res.ok) { state.login.error = res.error; render(); return; }
-          if (!res.found) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+          if (!res.ok) { state.login.busy = false; state.login.error = res.error; render(); return; }
+          if (!res.found) { state.login.busy = false; state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
           if (!res.hasPassword) {
+            state.login.busy = false;
             state.login.view = 'create';
             state.login.notice = 'This email does not have a password yet. Create an account to get started.';
             render();
             return;
           }
           if (state.demo) {
+            state.login.busy = false;
             state.login.resetReady = true;
             state.login.demoCode = '246800';
             state.login.notice = 'Demo reset code: 246800';
@@ -617,6 +649,7 @@
             return;
           }
           postJson('forgotPassword', { email: email }).then(function (forgot) {
+            state.login.busy = false;
             if (!forgot || !forgot.ok) {
               var msg = (forgot && forgot.error) || 'The reset email could not be sent.';
               if (/unknown action/i.test(msg)) {
@@ -639,29 +672,32 @@
       if (password !== password2) { state.login.error = 'Those passwords do not match.'; render(); return; }
       if (state.demo) {
         if (code !== state.login.demoCode) { state.login.error = 'That reset code does not match. Try again.'; render(); return; }
+        startLoginBusy();
         saveDemoPassword(email, password).then(function () {
           var person = personByEmail(email);
+          state.login.busy = false;
           applyUser(person, 'demo:' + person.email);
-          render();
-          loadHomeExtras();
+          goAfterLogin();
         });
         return;
       }
+      startLoginBusy();
       postJson('resetPasswordWithCode', { email: email, code: code, password: password }).then(finishLogin);
       return;
     }
 
     if (!password) { state.login.error = 'Enter your password.'; render(); return; }
+    startLoginBusy();
     if (state.demo) {
       var user = userByEmail(email);
       var who = personByEmail(email);
-      if (!who) { state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
-      if (!user) { state.login.error = 'This email does not have a password yet. Use Create an account.'; render(); return; }
+      if (!who) { state.login.busy = false; state.login.error = 'That email is not on the active Varsa Group roster.'; render(); return; }
+      if (!user) { state.login.busy = false; state.login.error = 'This email does not have a password yet. Use Create an account.'; render(); return; }
       sha256Hex(passwordMaterial(user.salt, password)).then(function (hex) {
-        if (!sameHex(hex, user.hash)) { state.login.error = 'That password does not match. Try again.'; render(); return; }
+        if (!sameHex(hex, user.hash)) { state.login.busy = false; state.login.error = 'That password does not match. Try again.'; render(); return; }
+        state.login.busy = false;
         applyUser(who, 'demo:' + who.email);
-        render();
-        loadHomeExtras();
+        goAfterLogin();
       });
       return;
     }
@@ -681,7 +717,16 @@
     }
     var t = ev.target.closest('button');
     if (!t) return;
+    if (t.id === 'login-submit') {
+      var form = document.getElementById('login-form');
+      if (form && typeof form.requestSubmit === 'function') {
+        ev.preventDefault();
+        form.requestSubmit();
+      }
+      return;
+    }
     if (t.id === 'toggle-password') {
+      readLoginFields();
       var emailField = document.getElementById('login-email');
       if (emailField) state.login.email = emailField.value.trim();
       state.login.showPassword = !state.login.showPassword;
@@ -730,6 +775,10 @@
     if (tab) { state.tab = tab; render(); }
   }
   function onInput(ev) {
+    if (ev.target && (ev.target.id === 'login-email' || ev.target.id === 'login-password')) {
+      readLoginFields();
+      return;
+    }
     if (ev.target && ev.target.id === 'q') {
       state.q = ev.target.value.trim().toLowerCase();
       var pos = ev.target.selectionStart;
