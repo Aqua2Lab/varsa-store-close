@@ -266,6 +266,54 @@ async function main() {
   assert.ok((await dpage.locator('body').innerText()).indexOf('Split shift') >= 0);
   await dpage.screenshot({ path: path.join(shots, 'board_support_chevron_timeline.png'), fullPage: true });
 
+  var live = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  var lpage = await live.newPage();
+  watch(lpage, errors);
+  await lpage.route('https://script.google.com/**', async function (route) {
+    var body = {};
+    try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+    var action = body.action;
+    var json = { ok: true };
+    if (action === 'supportSettings') json = { ok: true, settings: { pumpCounts: { 'Thomasville Chevron': 8, 'Thomasville Outrun': 4 }, weeklyTasks: {} } };
+    if (action === 'supportList') json = { ok: true, reports: [] };
+    if (action === 'supportRepairList') json = { ok: true, repairs: [] };
+    if (action === 'supportSettingsSave') json = { ok: false, error: 'Sign in again.' };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(json) });
+  });
+  await lpage.goto(origin + '/support/logs.html');
+  await lpage.evaluate(function () {
+    localStorage.clear();
+    localStorage.setItem('varsa.portal.session.v1', JSON.stringify({
+      demo: false, token: 'live-token', exp: Date.now() + 3600000,
+      user: { email: 'varun.shah@gmail.com', name: 'Varun Shah', role: 'admin', title: 'Service Delivery Leader' }
+    }));
+    localStorage.setItem('varsa.support.v1', JSON.stringify({
+      drafts: {}, reports: [], repairs: [],
+      settings: { pumpCounts: { 'Thomasville Chevron': 8, 'Thomasville Outrun': 4 }, weeklyTasks: { '2026-12-28': 'Pressure wash pump islands, sidewalk and trash cans' } }
+    }));
+  });
+  await lpage.goto(origin + '/support/logs.html');
+  await lpage.waitForSelector('#weekly-task-admin');
+  assert.ok((await lpage.locator('#weekly-current').innerText()).indexOf('Not set yet') >= 0);
+  await lpage.fill('#weekly-week', '2026-12-28');
+  await lpage.dispatchEvent('#weekly-week', 'change');
+  await lpage.selectOption('#weekly-pick', 'Pressure wash pump islands, sidewalk and trash cans');
+  await lpage.click('#save-weekly');
+  await lpage.waitForFunction(function () {
+    return document.body && document.body.innerText.indexOf('Your sign-in expired. Please sign in again, then save.') >= 0;
+  });
+  var failText = await lpage.locator('body').innerText();
+  assert.ok(failText.indexOf('Your sign-in expired. Please sign in again, then save.') >= 0);
+  assert.ok((await lpage.locator('#weekly-current').innerText()).indexOf('Not set yet') >= 0);
+  assert.ok((await lpage.locator('#weekly-current').innerText()).indexOf('Pressure wash') === -1);
+  assert.ok(failText.indexOf('Not saved') >= 0);
+  var cached = await lpage.evaluate(function () {
+    return JSON.parse(localStorage.getItem('varsa.support.v1') || '{}');
+  });
+  assert.ok(!cached.settings || !cached.settings.weeklyTasks || cached.settings.weeklyTasks['2026-12-28'] !== 'Pressure wash pump islands, sidewalk and trash cans' || (await lpage.locator('#weekly-current').innerText()).indexOf('Not set yet') >= 0);
+  await lpage.waitForSelector('#login-email');
+  await live.close();
+
   await browser.close();
   server.close();
   var real = errors.filter(function (e) { return !/favicon|net::ERR|404 .*favicon/i.test(e); });

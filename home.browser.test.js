@@ -502,6 +502,54 @@ async function main() {
   await desk.screenshot({ path: path.join(shots, 'portal-support-desktop.png'), fullPage: true });
   await desktop.close();
 
+  var liveCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  var livePage = await liveCtx.newPage();
+  watch(livePage, errors);
+  var loginCalls = 0;
+  await livePage.route('https://script.google.com/**', async function (route) {
+    var body = {};
+    try { body = JSON.parse(route.request().postData() || '{}'); } catch (e) {}
+    if (body.action === 'login') {
+      loginCalls += 1;
+      await new Promise(function (resolve) { setTimeout(resolve, 900); });
+      if ((body.payload && body.payload.password) !== 'good-pass') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'That password does not match. Try again.' }) });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          token: 'live-token',
+          user: { email: 'miraclemcrae001@gmail.com', name: 'Miracle McRae', role: 'cashier', title: 'Cashier', store: 'Thomasville Chevron' }
+        })
+      });
+      return;
+    }
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, updates: [], unread: 0, shifts: [] }) });
+  });
+  await livePage.goto(origin + '/');
+  await livePage.evaluate(function () { localStorage.clear(); });
+  await livePage.reload();
+  await livePage.waitForSelector('#login-email');
+  await livePage.fill('#login-email', 'miraclemcrae001@gmail.com');
+  await livePage.fill('#login-password', 'bad-pass');
+  await livePage.click('#login-submit');
+  await livePage.waitForSelector('.flash');
+  assert.ok((await livePage.locator('.flash').textContent()).indexOf('password') >= 0);
+  await livePage.fill('#login-password', 'good-pass');
+  await livePage.click('#login-submit');
+  await livePage.waitForFunction(function () {
+    var btn = document.getElementById('login-submit');
+    return btn && btn.textContent.indexOf('Signing in...') >= 0;
+  });
+  assert.ok((await livePage.locator('#login-submit').textContent()).indexOf('Signing in...') >= 0);
+  await livePage.waitForSelector('.user-name');
+  assert.strictEqual(await livePage.locator('.user-name').textContent(), 'Miracle McRae');
+  assert.strictEqual(loginCalls, 2);
+  await liveCtx.close();
+
   await browser.close();
   server.close();
   if (errors.length) {

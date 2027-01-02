@@ -238,6 +238,10 @@
         return photosApi.compressFile(file).then(function (out) {
           return photosApi.blobToDataUrl(out.blob).then(function (dataUrl) {
             return storeApi.uploadPhoto(state.draft, taskId, side, dataUrl, store).then(function (saved) {
+              if (storeApi.isAuthError(saved)) {
+                setTimeout(function () { storeApi.goSignIn(); }, 800);
+                throw new Error(storeApi.failMessage(saved, 'Could not save the photo.'));
+              }
               if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'Could not save the photo.');
               block.photos[taskId] = block.photos[taskId] || { before: [], after: [] };
               block.photos[taskId][side] = [{ id: saved.id, name: file.name || (taskId + '-' + side + '.jpg'), dataUrl: dataUrl, width: out.width, height: out.height, size: out.size, type: 'image/jpeg' }];
@@ -261,6 +265,10 @@
     photosApi.compressFile(file).then(function (out) {
       return photosApi.blobToDataUrl(out.blob).then(function (dataUrl) {
         return storeApi.uploadPhoto(state.draft, 'repair', 'photo', dataUrl, state.repairStore).then(function (saved) {
+          if (storeApi.isAuthError(saved)) {
+            setTimeout(function () { storeApi.goSignIn(); }, 800);
+            throw new Error(storeApi.failMessage(saved, 'Could not save the photo.'));
+          }
           if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'Could not save the photo.');
           state.repairPhoto = { id: saved.id, name: file.name || 'repair.jpg', dataUrl: dataUrl };
           render();
@@ -274,13 +282,24 @@
   function submit() {
     persist();
     storeApi.submit(state.draft).then(function (res) {
+      if (storeApi.isAuthError(res)) {
+        state.flash = storeApi.failMessage(res, 'Could not submit the shift report.');
+        render();
+        setTimeout(function () { storeApi.goSignIn(); }, 800);
+        return;
+      }
       state.flash = res && res.ok ? 'Shift report submitted for OutRun and Chevron.' : ((res && res.error) || 'Could not submit the shift report.');
       render();
     });
   }
   function loadRepairs() {
     return storeApi.listRepairs({}).then(function (res) {
-      state.repairs = (res && res.repairs) || [];
+      if (storeApi.isAuthError(res)) {
+        state.flash = storeApi.failMessage(res, 'Could not load Needs repair.');
+        setTimeout(function () { storeApi.goSignIn(); }, 800);
+        return;
+      }
+      state.repairs = (res && res.ok && res.repairs) || [];
     });
   }
 
@@ -345,6 +364,12 @@
         photo: state.repairPhoto,
         status: 'open'
       }).then(function (res) {
+        if (storeApi.isAuthError(res)) {
+          state.flash = storeApi.failMessage(res, 'Could not save the repair item.');
+          render();
+          setTimeout(function () { storeApi.goSignIn(); }, 800);
+          return;
+        }
         state.flash = res && res.ok ? 'Needs repair item saved.' : ((res && res.error) || 'Could not save the repair item.');
         if (res && res.ok) { state.repairText = ''; state.repairPhoto = null; }
         return loadRepairs();
@@ -357,13 +382,32 @@
       var item = (state.repairs || []).filter(function (r) { return r.id === id; })[0];
       if (!item) return;
       item.status = resolve ? 'resolved' : 'open';
-      storeApi.saveRepair(item).then(loadRepairs).then(render);
+      storeApi.saveRepair(item).then(function (res) {
+        if (!res || !res.ok) {
+          state.flash = storeApi.failMessage(res, 'Could not update the Needs repair item.');
+          if (storeApi.isAuthError(res)) { setTimeout(function () { storeApi.goSignIn(); }, 800); return; }
+          render();
+          return;
+        }
+        return loadRepairs().then(render);
+      });
     }
   });
 
   storeApi.loadSettings().then(function (res) {
-    if (res && res.settings) state.settings = res.settings;
+    if (storeApi.isAuthError(res)) {
+      state.flash = storeApi.failMessage(res, 'Could not load the weekly assigned task.');
+      setTimeout(function () { storeApi.goSignIn(); }, 800);
+      return;
+    }
+    if (res && res.ok && res.settings) state.settings = res.settings;
+    else {
+      state.settings = { pumpCounts: {}, weeklyTasks: {} };
+      state.flash = storeApi.failMessage(res, 'Could not load the weekly assigned task.');
+    }
     loadDraft();
     return loadRepairs();
-  }).then(render);
+  }).then(function () {
+    if (state.draft) render();
+  });
 })();
