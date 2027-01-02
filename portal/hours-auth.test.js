@@ -280,7 +280,7 @@ assert.strictEqual(locked.ok, false);
 assert.ok(/Too many tries/.test(locked.error));
 
 var gs = fs.readFileSync(path.join(__dirname, 'PortalApi.gs'), 'utf8');
-assert.ok(gs.indexOf('PORTAL_API_VERSION = 11') >= 0);
+assert.ok(gs.indexOf('PORTAL_API_VERSION = 12') >= 0);
 assert.strictEqual(gs.indexOf('writeUsers_(') , gs.lastIndexOf('writeUsers_('));
 assert.ok(gs.indexOf('function writeUsers_') >= 0);
 assert.strictEqual(/console\.log\([^)]*password/i.test(gs), false);

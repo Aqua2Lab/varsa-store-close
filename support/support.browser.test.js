@@ -1,4 +1,4 @@
-/* Headless checks for Store Support & Stocking. Run: node support/support.browser.test.js */
+/* Headless checks for Store Support Daily Checklist. Run: node support/support.browser.test.js */
 'use strict';
 
 var assert = require('assert');
@@ -51,6 +51,11 @@ function watch(page, errors) {
     errors.push(msg.text() + ' ' + loc);
   });
 }
+async function setDate(page, iso) {
+  await page.fill('#shift-date', iso);
+  await page.dispatchEvent('#shift-date', 'change');
+  await page.waitForSelector('#shift-day');
+}
 
 async function main() {
   fs.mkdirSync(shots, { recursive: true });
@@ -79,18 +84,39 @@ async function main() {
   await page.waitForSelector('[data-tool="support-checklist"]');
   await page.click('[data-tool="support-checklist"]');
   await page.waitForSelector('#done-count');
+  assert.ok((await page.locator('#checklist-head').innerText()).indexOf('Calvin Rich - Store Support Daily Checklist') >= 0);
   assert.strictEqual(await page.locator('#employee-name').innerText(), 'Calvin Rich');
-  assert.ok((await page.locator('#done-count').textContent()).indexOf('tasks done') >= 0);
-  assert.ok((await page.locator('#done-count').textContent()).indexOf('%') >= 0);
-  assert.ok((await page.locator('[data-section="surroundings"]').innerText()).indexOf('Building surroundings and dumpster area') >= 0);
-  assert.ok((await page.locator('[data-section="pumps"]').innerText()).indexOf('Each pump, numbered 1 to N') >= 0);
-  assert.ok((await page.locator('[data-section="washroom"]').innerText()).indexOf('Weekly washroom deep clean') >= 0);
-  assert.ok(await page.locator('[data-section="cooler-weekly"]').count() === 0);
-  assert.ok(await page.locator('[data-task="surr-leaf"] img').count() >= 2);
-  assert.ok(await page.locator('[data-task="pump-1-nozzles"] img').count() >= 2);
-  await page.locator('[data-section="surroundings"]').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(shots, 'support_dashboard_and_forecourt.png'), fullPage: true });
+  assert.strictEqual((await page.locator('#shift-day').innerText()).trim(), 'Thu');
+  assert.ok((await page.locator('#weekly-assigned').innerText()).indexOf('Deep clean floor edges') >= 0);
+  assert.ok((await page.locator('#shift-schedule').innerText()).indexOf('OutRun 8:30-11:30 PM') >= 0);
+  assert.ok((await page.locator('#shift-schedule').innerText()).indexOf('Chevron 11:45 PM-2:45 AM') >= 0);
+  assert.ok((await page.locator('#rules-box').innerText()).indexOf('Thursday can go up to 6 hours') >= 0);
+  assert.ok((await page.locator('#done-count').textContent()).indexOf('store ticks done') >= 0);
+  assert.ok((await page.locator('[data-section="every-visit"]').innerText()).indexOf('Every visit, at each store') >= 0);
+  assert.ok((await page.locator('[data-section="day-specific"]').innerText()).indexOf('Weekly cooler stocking and labeling') >= 0);
+  assert.ok((await page.locator('[data-section="thursday-prep"]').innerText()).indexOf('Thursday only') >= 0);
+  assert.ok(await page.locator('[data-store-tick="OutRun-punch-in"]').count() === 1);
+  assert.ok(await page.locator('[data-store-tick="Chevron-punch-in"]').count() === 1);
+  assert.ok(await page.locator('[data-task="outside"] img').count() >= 2);
+  await page.screenshot({ path: path.join(shots, 'calvin_thursday_checklist.png'), fullPage: true });
 
+  await setDate(page, '2026-12-28');
+  assert.strictEqual((await page.locator('#shift-day').innerText()).trim(), 'Mon');
+  assert.ok((await page.locator('#shift-schedule').innerText()).indexOf('OutRun 8:30-10:30 PM') >= 0);
+  assert.ok((await page.locator('#shift-schedule').innerText()).indexOf('Chevron 10:45 PM-12:45 AM') >= 0);
+  assert.ok((await page.locator('[data-section="day-specific"]').innerText()).indexOf('Dust counter and shelves') >= 0);
+  assert.strictEqual(await page.locator('[data-section="thursday-prep"]').count(), 0);
+  assert.ok((await page.locator('[data-section="day-specific"]').innerText()).indexOf('Washroom deep clean') === -1);
+  await page.screenshot({ path: path.join(shots, 'calvin_monday_checklist.png'), fullPage: true });
+
+  await setDate(page, '2026-12-26');
+  assert.strictEqual((await page.locator('#shift-day').innerText()).trim(), 'Sat');
+  assert.ok((await page.locator('[data-section="day-specific"]').innerText()).indexOf('Washroom deep clean') >= 0);
+  assert.ok((await page.locator('[data-section="day-specific"]').innerText()).indexOf('fountain machine') >= 0);
+  assert.strictEqual(await page.locator('[data-section="thursday-prep"]').count(), 0);
+  await page.screenshot({ path: path.join(shots, 'calvin_saturday_checklist.png'), fullPage: true });
+
+  await setDate(page, '2026-12-24');
   var compressed = await page.evaluate(async function () {
     var canvas = document.createElement('canvas');
     canvas.width = 2000;
@@ -109,56 +135,53 @@ async function main() {
   assert.ok(compressed.size < 280 * 1024, 'compressed size ' + compressed.size);
 
   var pngPath = path.join(shots, 'support-upload-source.png');
-  await page.evaluate(async function () {
-    var canvas = document.createElement('canvas');
-    canvas.width = 640;
-    canvas.height = 480;
-    var ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#0f766e';
-    ctx.fillRect(0, 0, 640, 480);
-  });
   var buf = await page.evaluate(async function () {
     var canvas = document.createElement('canvas');
     canvas.width = 640;
     canvas.height = 480;
     var ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#1F2A44';
+    ctx.fillStyle = '#14284b';
     ctx.fillRect(0, 0, 640, 480);
     var blob = await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });
     var bytes = new Uint8Array(await blob.arrayBuffer());
     return Array.from(bytes);
   });
   fs.writeFileSync(pngPath, Buffer.from(buf));
-  var openTask = await page.evaluate(function () {
+  var openTick = await page.evaluate(function () {
     var boxes = Array.prototype.slice.call(document.querySelectorAll('[data-check]'));
     var open = boxes.filter(function (el) { return !el.checked; })[0];
-    return open ? open.getAttribute('data-check') : '';
+    return open ? { task: open.getAttribute('data-check'), store: open.getAttribute('data-store') } : null;
   });
-  assert.ok(openTask);
-  await page.setInputFiles('[data-task="' + openTask + '"] input[data-side="before"]', pngPath);
-  await page.waitForSelector('[data-task="' + openTask + '"] [data-side-block="' + openTask + '-before"] img');
-  await page.setInputFiles('[data-task="' + openTask + '"] input[data-side="after"]', pngPath);
-  await page.waitForSelector('[data-task="' + openTask + '"] [data-side-block="' + openTask + '-after"] img');
-  var uploaded = await page.locator('[data-task="' + openTask + '"] [data-side-block="' + openTask + '-after"] img').last().getAttribute('src');
+  assert.ok(openTick && openTick.task);
+  var fileSel = '[data-store="' + openTick.store + '"][data-task="' + openTick.task + '"]';
+  await page.setInputFiles(fileSel + '[data-side="before"]', pngPath);
+  await page.waitForSelector('[data-side-block="' + (openTick.store.indexOf('Outrun') >= 0 ? 'OutRun' : 'Chevron') + '-' + openTick.task + '-before"] img');
+  await page.setInputFiles(fileSel + '[data-side="after"]', pngPath);
+  await page.waitForSelector('[data-side-block="' + (openTick.store.indexOf('Outrun') >= 0 ? 'OutRun' : 'Chevron') + '-' + openTick.task + '-after"] img');
+  var uploaded = await page.locator('[data-side-block="' + (openTick.store.indexOf('Outrun') >= 0 ? 'OutRun' : 'Chevron') + '-' + openTick.task + '-after"] img').last().getAttribute('src');
   assert.ok(uploaded.indexOf('data:image/jpeg') === 0, uploaded.slice(0, 40));
-  await page.locator('[data-check="' + openTask + '"]').check();
+  await page.locator('[data-store="' + openTick.store + '"][data-check="' + openTick.task + '"]').check();
 
-  await page.fill('#shift-notes', 'Washer fluid is low on island 2. One squeegee is cracked. Vanilla syrup BIB is out of stock.');
-  await page.locator('[data-section="stock"]').scrollIntoViewIfNeeded();
-  await page.screenshot({ path: path.join(shots, 'support_stockroom_and_beverages.png'), fullPage: true });
+  await page.fill('#shift-notes', 'Pump 3 display is dim at Chevron. Cooler door closer sticks at OutRun.');
+  await page.locator('[data-section="notes"]').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(shots, 'calvin_notes_and_repair.png'), fullPage: true });
   await page.click('#submit-bottom');
   await page.waitForSelector('#flash');
   assert.ok((await page.locator('#flash').textContent()).indexOf('still open') >= 0 || (await page.locator('#flash').textContent()).indexOf('Needs') >= 0 || (await page.locator('#flash').textContent()).indexOf('needs') >= 0);
 
   await page.evaluate(function () {
-    var draft = VARSA_SUPPORT_STORE.getDraft({ email: 'rich.x0423@gmail.com', name: 'Calvin Rich' }, 'Thomasville Chevron', '2026-12-24');
-    VARSA_SUPPORT_DEFAULTS.allTasks('Thomasville Chevron', '2026-12-24').forEach(function (task) {
-      draft.tasks[task.id] = true;
-      draft.photos[task.id] = draft.photos[task.id] || { before: [], after: [] };
-      if (!draft.photos[task.id].before.length) draft.photos[task.id].before = [{ id: task.id + '-b', dataUrl: VARSA_SUPPORT_DEFAULTS.placeholderPhoto('BEFORE', '#8a5a2b') }];
-      if (!draft.photos[task.id].after.length) draft.photos[task.id].after = [{ id: task.id + '-a', dataUrl: VARSA_SUPPORT_DEFAULTS.placeholderPhoto('AFTER', '#0f766e') }];
-      if (task.confirm) draft.confirms[task.confirm] = true;
+    var settings = VARSA_SUPPORT_STORE.settingsOf();
+    var draft = VARSA_SUPPORT_STORE.getDraft({ email: 'rich.x0423@gmail.com', name: 'Calvin Rich' }, 'Thomasville Outrun', '2026-12-24');
+    VARSA_SUPPORT_DEFAULTS.STORES.forEach(function (store) {
+      VARSA_SUPPORT_DEFAULTS.allTasks(store, '2026-12-24', settings).forEach(function (task) {
+        draft.stores[store].tasks[task.id] = true;
+        draft.stores[store].photos[task.id] = draft.stores[store].photos[task.id] || { before: [], after: [] };
+        if (!draft.stores[store].photos[task.id].before.length) draft.stores[store].photos[task.id].before = [{ id: task.id + '-b', dataUrl: VARSA_SUPPORT_DEFAULTS.placeholderPhoto('BEFORE', '#8a5a2b') }];
+        if (!draft.stores[store].photos[task.id].after.length) draft.stores[store].photos[task.id].after = [{ id: task.id + '-a', dataUrl: VARSA_SUPPORT_DEFAULTS.placeholderPhoto('AFTER', '#1f6b35') }];
+        if (task.confirm) draft.stores[store].confirms[task.confirm] = true;
+      });
     });
+    draft.shiftNotes = 'Pump 3 display is dim at Chevron. Cooler door closer sticks at OutRun.';
     VARSA_SUPPORT_STORE.saveDraft(draft);
   });
   await page.reload();
@@ -171,25 +194,35 @@ async function main() {
 
   await page.goto(origin + '/?demo=1');
   await page.click('#logout');
-  await signIn(page, 'danellj22@gmail.com');
+  await signIn(page, 'varun.shah@gmail.com');
   await page.waitForSelector('[data-tool="manager-view"]');
   await page.click('[data-tool="manager-view"]');
   await page.waitForSelector('[data-manager-tool="Store Support Logs"]');
   await page.click('[data-manager-tool="Store Support Logs"]');
+  await page.waitForSelector('#weekly-task-admin');
+  assert.ok((await page.locator('#weekly-task-admin').innerText()).indexOf('Weekly assigned task') >= 0);
+  await page.selectOption('#weekly-pick', 'Take apart and deep clean the coffee brewer');
+  await page.waitForSelector('#weekly-text');
+  await page.click('#save-weekly');
+  await page.waitForSelector('.flash');
+  assert.ok((await page.locator('.flash').textContent()).indexOf('Weekly assigned task saved') >= 0);
+  assert.ok((await page.locator('#weekly-current').innerText()).indexOf('coffee brewer') >= 0);
+  await page.screenshot({ path: path.join(shots, 'admin_weekly_task.png'), fullPage: true });
   await page.waitForSelector('[data-report]');
   var logText = await page.locator('body').innerText();
   assert.ok(logText.indexOf('Calvin Rich') >= 0);
   assert.ok(logText.indexOf('Store Support & Stocking') >= 0);
-  assert.ok(logText.indexOf('Thomasville Chevron') >= 0);
-  assert.ok(logText.indexOf('squeegee') >= 0);
+  assert.ok(logText.indexOf('Chevron') >= 0);
+  assert.ok(logText.indexOf('Pump 3') >= 0);
+  assert.ok(logText.indexOf('Needs repair / Notes') >= 0);
   assert.ok(logText.indexOf('%') >= 0);
   assert.ok(logText.indexOf('Needs repair') >= 0);
   assert.ok(await page.locator('[data-pair] img').count() >= 2);
-  await page.screenshot({ path: path.join(shots, 'manager_support_logs.png'), fullPage: true });
+  await page.screenshot({ path: path.join(shots, 'admin_support_audit.png'), fullPage: true });
 
   await page.click('[data-store="Thomasville Outrun"]');
-  await page.waitForSelector('.card');
-  assert.ok((await page.locator('body').innerText()).indexOf('No Store Support') >= 0);
+  await page.waitForSelector('[data-report]');
+  assert.ok((await page.locator('body').innerText()).indexOf('OutRun') >= 0);
 
   var desk = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   var dpage = await desk.newPage();

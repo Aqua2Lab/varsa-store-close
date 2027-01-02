@@ -1,4 +1,4 @@
-/* Store Support checklist drafts, submitted reports, pump counts, and Needs repair.
+/* Store Support checklist drafts, submitted reports, weekly assigned tasks, and Needs repair.
    Live photos go to Drive through PortalApi.gs. Demo photos stay on this device.
    Portal_Ops is never used for these reports, so sheet cells stay small. */
 (function (root) {
@@ -7,8 +7,21 @@
   var KEY = 'varsa.support.v1';
   var defaults = root.VARSA_SUPPORT_DEFAULTS || (typeof require === 'function' ? require('./defaults.js') : null);
 
+  function blankSettings() {
+    return {
+      pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS),
+      weeklyTasks: {}
+    };
+  }
   function blank() {
-    return { drafts: {}, reports: [], repairs: [], settings: { pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS) } };
+    return { drafts: {}, reports: [], repairs: [], settings: blankSettings() };
+  }
+  function normalizeSettings(settings) {
+    settings = settings || {};
+    return {
+      pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS, settings.pumpCounts || {}),
+      weeklyTasks: Object.assign({}, settings.weeklyTasks || {})
+    };
   }
   function load() {
     try {
@@ -18,8 +31,7 @@
         if (!data.drafts) data.drafts = {};
         if (!Array.isArray(data.reports)) data.reports = [];
         if (!Array.isArray(data.repairs)) data.repairs = [];
-        if (!data.settings) data.settings = { pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS) };
-        if (!data.settings.pumpCounts) data.settings.pumpCounts = Object.assign({}, defaults.DEFAULT_PUMP_COUNTS);
+        data.settings = normalizeSettings(data.settings);
         return data;
       }
     } catch (e) {}
@@ -56,29 +68,34 @@
     });
   }
   function draftKey(email, store, date) {
-    return [String(email || '').toLowerCase(), store || '', date || ''].join('|');
+    return [String(email || '').toLowerCase(), date || ''].join('|');
   }
   function settingsOf(data) {
     data = data || load();
-    return data.settings || { pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS) };
+    return normalizeSettings(data.settings);
   }
   function seedDemo(data) {
     data = data || load();
-    var report = defaults.demoReport(settingsOf(data));
-    var exists = (data.reports || []).some(function (r) {
-      return r.id === report.id || (r.email === report.email && r.date === report.date && r.store === report.store);
+    data.settings = normalizeSettings(Object.assign({}, defaults.demoSettings(), data.settings || {}));
+    if (!data.settings.weeklyTasks['2026-12-21']) {
+      data.settings.weeklyTasks['2026-12-21'] = defaults.demoSettings().weeklyTasks['2026-12-21'];
+    }
+    defaults.demoReports(settingsOf(data)).forEach(function (report) {
+      var exists = (data.reports || []).some(function (r) {
+        return r.id === report.id || (r.email === report.email && r.date === report.date && r.store === report.store);
+      });
+      if (!exists) data.reports = (data.reports || []).concat([report]);
     });
-    if (!exists) data.reports = (data.reports || []).concat([report]);
-    var key = draftKey(report.email, report.store, report.date);
-    if (!data.drafts[key]) data.drafts[key] = defaults.demoDraft(null, settingsOf(data));
+    var key = draftKey('rich.x0423@gmail.com', defaults.STORES[0], '2026-12-24');
+    if (!data.drafts[key] || !data.drafts[key].stores) data.drafts[key] = defaults.demoDraft(null, settingsOf(data));
     if (!(data.repairs || []).length) data.repairs = defaults.demoRepairs();
     return save(data);
   }
   function getDraft(user, store, date) {
     var data = demo() ? seedDemo(load()) : load();
     var key = draftKey(user && user.email, store, date);
-    if (data.drafts[key]) return data.drafts[key];
-    if (demo() && user && String(user.email).toLowerCase() === 'rich.x0423@gmail.com' && store === 'Thomasville Chevron' && date === '2026-12-24') {
+    if (data.drafts[key] && data.drafts[key].stores) return data.drafts[key];
+    if (demo() && user && String(user.email).toLowerCase() === 'rich.x0423@gmail.com' && date === '2026-12-24') {
       return defaults.demoDraft(user, settingsOf(data));
     }
     return defaults.blankDraft(user, store, date, settingsOf(data));
@@ -104,53 +121,76 @@
       return true;
     });
   }
-  function uploadPhoto(draft, taskId, side, dataUrl) {
+  function uploadPhoto(draft, taskId, side, dataUrl, store) {
+    store = store || (draft && draft.store) || defaults.STORES[0];
     if (demo() || !token()) {
       return Promise.resolve({ ok: true, id: 'local-' + Date.now(), dataUrl: dataUrl });
     }
     return post('supportPhoto', {
       token: token(),
-      store: draft.store,
+      store: store,
       date: draft.date,
       taskId: taskId,
       side: side,
       dataUrl: dataUrl
     });
   }
+  function localReportFromMeta(draft, meta, photos, confirms) {
+    return {
+      id: 'local-' + meta.store + '-' + Date.now(),
+      store: meta.store,
+      date: draft.date,
+      email: draft.email,
+      name: draft.name,
+      role: defaults.ROLE_LABEL,
+      done: meta.done,
+      total: meta.total,
+      pct: meta.pct,
+      notes: meta.notes,
+      weeklyTask: meta.weeklyTask,
+      tasks: meta.tasks,
+      photos: photos,
+      confirms: confirms,
+      submittedAt: new Date().toISOString().slice(0, 16)
+    };
+  }
   function submit(draft) {
     var settings = settingsOf();
+    draft.weeklyTask = defaults.weeklyTaskFor(settings, draft.date) || draft.weeklyTask || '';
     var check = defaults.validateDraft(draft, settings);
     if (!check.ok) {
       return Promise.resolve({ ok: false, error: check.missing[0] || 'Finish every task with Before and After photos.' });
     }
-    var meta = defaults.metadataReport(draft, settings);
+    var stores = draft.stores ? defaults.STORES : [draft.store];
     if (demo() || !token()) {
       var data = load();
-      var report = {
-        id: 'local-' + Date.now(),
-        store: draft.store,
-        date: draft.date,
-        email: draft.email,
-        name: draft.name,
-        role: defaults.ROLE_LABEL,
-        done: meta.done,
-        total: meta.total,
-        pct: meta.pct,
-        notes: meta.notes,
-        tasks: meta.tasks,
-        photos: draft.photos,
-        confirms: draft.confirms,
-        submittedAt: new Date().toISOString().slice(0, 16)
-      };
-      data.reports = (data.reports || []).filter(function (r) {
-        return !(r.email === report.email && r.date === report.date && r.store === report.store);
-      }).concat([report]);
+      var saved = [];
+      stores.forEach(function (store) {
+        var meta = defaults.metadataReport(draft, settings, store);
+        var state = defaults.storeState(draft, store);
+        var report = localReportFromMeta(draft, meta, state.photos, state.confirms);
+        data.reports = (data.reports || []).filter(function (r) {
+          return !(r.email === report.email && r.date === report.date && r.store === report.store);
+        }).concat([report]);
+        saved.push(report);
+      });
       draft.submitted = true;
       data.drafts[draftKey(draft.email, draft.store, draft.date)] = draft;
       save(data);
-      return Promise.resolve({ ok: true, report: report });
+      return Promise.resolve({ ok: true, reports: saved, report: saved[0] });
     }
-    return post('supportSubmit', { token: token(), report: meta }).then(function (res) {
+    var chain = Promise.resolve({ ok: true, reports: [] });
+    stores.forEach(function (store) {
+      chain = chain.then(function (prev) {
+        if (!prev || !prev.ok) return prev;
+        var meta = defaults.metadataReport(draft, settings, store);
+        return post('supportSubmit', { token: token(), report: meta }).then(function (res) {
+          if (res && res.ok) prev.reports.push(res.report);
+          return res && res.ok ? prev : res;
+        });
+      });
+    });
+    return chain.then(function (res) {
       if (res && res.ok) {
         draft.submitted = true;
         saveDraft(draft);
@@ -176,17 +216,19 @@
     return post('supportSettings', { token: token() }).then(function (res) {
       if (res && res.ok && res.settings) {
         var data = load();
-        data.settings = res.settings;
+        data.settings = normalizeSettings(res.settings);
         save(data);
-        return res;
+        return { ok: true, settings: data.settings };
       }
       return { ok: true, settings: settingsOf() };
     });
   }
   function saveSettings(settings) {
     var data = load();
+    var current = settingsOf(data);
     data.settings = {
-      pumpCounts: Object.assign({}, defaults.DEFAULT_PUMP_COUNTS, (settings && settings.pumpCounts) || {})
+      pumpCounts: Object.assign({}, current.pumpCounts, (settings && settings.pumpCounts) || {}),
+      weeklyTasks: Object.assign({}, current.weeklyTasks, (settings && settings.weeklyTasks) || {})
     };
     save(data);
     if (demo() || !token()) return Promise.resolve({ ok: true, settings: data.settings });

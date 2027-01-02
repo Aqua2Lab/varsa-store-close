@@ -1,5 +1,5 @@
 /**
- * Varsa Group Employee & Manager Portal API. Version 11.
+ * Varsa Group Employee & Manager Portal API. Version 12.
  * Deploy this file as its OWN Apps Script web app:
  *   New project at script.google.com, paste this file, then
  *   Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
@@ -31,8 +31,8 @@ var ADMIN_EMAILS = ['varun.shah@gmail.com', 'sancharighosh1980@gmail.com'];
 var LEADER_KEYS = ['manager', 'mgr', 'leader', 'owner', 'ceo', 'director'];
 var SUPPORT_KEYS = ['store support', 'stocking', 'maintenance', 'utility'];
 var SUPPORT_ROLE_LABEL = 'Store Support & Stocking';
-var PORTAL_API_VERSION = 11;
-var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At'];
+var PORTAL_API_VERSION = 12;
+var SUPPORT_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Role', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Photos JSON', 'Submitted At', 'Weekly Task'];
 var SUPPORT_REPAIR_HEADERS = ['Id', 'Store', 'Email', 'Name', 'Text', 'Photo JSON', 'Status', 'Created At', 'Updated At'];
 var SUPPORT_SETTINGS_HEADERS = ['Key', 'Value'];
 var CASHIER_CHECKLIST_HEADERS = ['Id', 'Store', 'Shift Date', 'Email', 'Name', 'Done', 'Total', 'Notes', 'Tasks JSON', 'Updated At'];
@@ -2052,7 +2052,16 @@ function supportPhotoGet_(user, fileId) {
     base64: Utilities.base64Encode(blob.getBytes())
   };
 }
+function ensureSupportChecklistHeaders_() {
+  var sh = ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
+  var lastCol = Math.max(sh.getLastColumn(), 1);
+  if (lastCol < SUPPORT_CHECKLIST_HEADERS.length) {
+    sh.getRange(1, 1, 1, SUPPORT_CHECKLIST_HEADERS.length).setValues([SUPPORT_CHECKLIST_HEADERS]).setFontWeight('bold');
+  }
+  return sh;
+}
 function supportReports_() {
+  ensureSupportChecklistHeaders_();
   return readObjects_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS).map(function (r) {
     var tasks = [];
     var photos = {};
@@ -2069,6 +2078,7 @@ function supportReports_() {
       total: Number(r.Total) || 0,
       pct: (Number(r.Total) || 0) ? Math.round((Number(r.Done) || 0) * 100 / (Number(r.Total) || 0)) : 0,
       notes: untext_(r.Notes),
+      weeklyTask: untext_(r['Weekly Task']),
       tasks: tasks,
       photos: photos,
       submittedAt: untext_(r['Submitted At'])
@@ -2076,13 +2086,15 @@ function supportReports_() {
   });
 }
 function writeSupportReports_(rows) {
+  ensureSupportChecklistHeaders_();
   writeObjects_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS, rows.map(function (r) {
     return [
       text_(r.id), text_(r.store), text_(r.date), text_(r.email), text_(r.name), text_(r.role),
       r.done || 0, r.total || 0, cellSafe_(r.notes || '', 'Shift notes'),
       cellSafe_(JSON.stringify(r.tasks || []), 'Checklist tasks'),
       cellSafe_(JSON.stringify(r.photos || {}), 'Checklist photos'),
-      text_(r.submittedAt)
+      text_(r.submittedAt),
+      cellSafe_(r.weeklyTask || '', 'Weekly assigned task')
     ];
   }));
 }
@@ -2129,6 +2141,7 @@ function supportSubmit_(user, report) {
     total: tasks.length,
     pct: tasks.length ? Math.round(done * 100 / tasks.length) : 0,
     notes: String(report.notes || '').slice(0, 2000),
+    weeklyTask: String(report.weeklyTask || '').slice(0, 500),
     tasks: tasks,
     photos: photos,
     submittedAt: nowLocal_()
@@ -2521,25 +2534,39 @@ function supportRepairSave_(user, repair) {
 }
 function supportSettingsRead_() {
   var pumpCounts = { 'Thomasville Chevron': 8, 'Thomasville Outrun': 4 };
+  var weeklyTasks = {};
   readObjects_('Support_Settings', SUPPORT_SETTINGS_HEADERS).forEach(function (r) {
     var key = untext_(r.Key);
     var value = untext_(r.Value);
     if (key === 'pumpCounts') {
       try { pumpCounts = JSON.parse(value || '{}'); } catch (e) {}
     }
+    if (key === 'weeklyTasks') {
+      try { weeklyTasks = JSON.parse(value || '{}'); } catch (e2) { weeklyTasks = {}; }
+    }
   });
-  return { pumpCounts: pumpCounts };
+  return { pumpCounts: pumpCounts, weeklyTasks: weeklyTasks };
 }
 function supportSettings_(user) {
   if (!(user.role === 'support' || canOpenManager_(user))) return { ok: false, error: 'Store Support settings are for Store Support and managers.' };
   return { ok: true, settings: supportSettingsRead_() };
 }
 function supportSettingsSave_(user, settings) {
-  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can change pump counts.' };
+  if (!canOpenManager_(user)) return { ok: false, error: 'Only a manager or owner can change Store Support settings.' };
   settings = settings || {};
-  var pumpCounts = settings.pumpCounts || {};
+  var current = supportSettingsRead_();
+  var pumpCounts = settings.pumpCounts || current.pumpCounts;
+  var weeklyTasks = current.weeklyTasks || {};
+  if (settings.weeklyTasks && typeof settings.weeklyTasks === 'object') {
+    Object.keys(settings.weeklyTasks).forEach(function (week) {
+      var text = String(settings.weeklyTasks[week] || '').trim().slice(0, 500);
+      if (text) weeklyTasks[week] = text;
+      else delete weeklyTasks[week];
+    });
+  }
   writeObjects_('Support_Settings', SUPPORT_SETTINGS_HEADERS, [
-    [text_('pumpCounts'), cellSafe_(JSON.stringify(pumpCounts), 'Pump counts')]
+    [text_('pumpCounts'), cellSafe_(JSON.stringify(pumpCounts), 'Pump counts')],
+    [text_('weeklyTasks'), cellSafe_(JSON.stringify(weeklyTasks), 'Weekly assigned tasks')]
   ]);
   return { ok: true, settings: supportSettingsRead_() };
 }
@@ -3233,7 +3260,7 @@ function setupPortal() {
   ensureTab_('Week_Slots', SLOT_HEADERS);
   ensureTab_('Shift_Requests', REQ_HEADERS);
   ensureTab_('Schedule_Shifts', SHIFT_HEADERS);
-  ensureTab_('Support_Checklists', SUPPORT_CHECKLIST_HEADERS);
+  ensureSupportChecklistHeaders_();
   ensureTab_('Support_Repairs', SUPPORT_REPAIR_HEADERS);
   ensureTab_('Support_Settings', SUPPORT_SETTINGS_HEADERS);
   ensureTab_('Cashier_Checklists', CASHIER_CHECKLIST_HEADERS);
