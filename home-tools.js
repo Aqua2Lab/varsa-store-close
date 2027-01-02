@@ -10,6 +10,7 @@
   var ITEM_PHOTO_URL = 'https://aqua2lab.github.io/barcode-scanner/item-photo.html';
   var COUNTING_TOOL = 'https://aqua2lab.github.io/barcode-scanner/';
   var COUNTING_TRAINING = 'https://aqua2lab.github.io/barcode-scanner/training.html';
+  var DAILY_AVERAGE_TICKET = 'https://docs.google.com/spreadsheets/d/1oelZwFodcIcruB8CwhpBhFm62bLlnLHuxX4KKUl-bLk/edit#gid=374092386';
 
   var CASHIER_TOOLS = [
     { id: 'cashier-checklist', name: 'Complete the Daily Checklist', description: 'Step-by-step shift guide — check off tasks one by one.', href: 'cashier-checklist/', group: 'cashier', enabled: false },
@@ -44,7 +45,8 @@
     { id: 'counting-tool', name: 'Counting Tool', description: 'Count inventory with the barcode scanner.', href: COUNTING_TOOL, group: 'cashier', external: true, enabled: true, helpHref: COUNTING_TRAINING, helpLabel: 'Help' },
     { id: 'counting-app-training', name: 'Counting App Training', description: 'How to count stock with the counting app.', href: COUNTING_TRAINING, group: 'cashier', external: true, enabled: true },
     { id: 'employee-portal-training', name: 'Employee Portal Training', description: 'Spoken step-by-step player for every cashier screen, then a scored quiz.', href: 'training/portal/', group: 'cashier', enabled: true },
-    { id: 'my-feedback', name: 'My Feedback', description: 'Notes managers left for you. Acknowledge each one after you read it.', href: 'feedback/', group: 'cashier', enabled: true }
+    { id: 'my-feedback', name: 'My Feedback', description: 'Notes managers left for you. Acknowledge each one after you read it.', href: 'feedback/', group: 'cashier', enabled: true },
+    { id: 'daily-average-ticket', name: '📊 Daily Average Ticket (updated 10 AM)', description: "Yesterday's average ticket for each cashier, ranked.", href: DAILY_AVERAGE_TICKET, group: 'cashier', external: true, rel: 'noopener', enabled: true }
   ];
 
   var MANAGER_TOOLS = [
@@ -120,6 +122,7 @@
     return MENU_DEFS.map(function (menu) {
       var ids = menu.toolIds.slice();
       if (role === 'support' && menu.id === 'shift') ids = ['support-checklist'].concat(ids);
+      if (role === 'cashier' && menu.id === 'performance') ids = ids.concat(['daily-average-ticket']);
       var tools = ids.map(toolById).filter(Boolean);
       return {
         id: menu.id,
@@ -229,7 +232,7 @@
       });
     }
     cashier = cashier.filter(function (tool) {
-      return tool.id !== 'hours' && tool.id !== 'documents' && tool.id !== 'cashier-tools' && tool.id !== 'cashier-checklist' && tool.id !== 'counting-tool' && tool.id !== 'cash-box-handover' && tool.id !== 'counting-app-training';
+      return tool.id !== 'hours' && tool.id !== 'documents' && tool.id !== 'cashier-tools' && tool.id !== 'cashier-checklist' && tool.id !== 'counting-tool' && tool.id !== 'cash-box-handover' && tool.id !== 'counting-app-training' && tool.id !== 'daily-average-ticket';
     });
     return manager.concat(cashier);
   }

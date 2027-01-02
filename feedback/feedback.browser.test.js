@@ -78,8 +78,12 @@ async function main() {
 
   await page.click('[data-tool="menu-performance"]');
   await page.waitForSelector('[data-tool="my-feedback"]');
-  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Monthly Scorecard', 'My Feedback']);
+  assert.deepStrictEqual(await page.locator('.tool b').allTextContents(), ['Monthly Scorecard', 'My Feedback', '📊 Daily Average Ticket (updated 10 AM)']);
   assert.ok((await page.locator('[data-tool="scorecard"] small').textContent()).indexOf('$30+ points') >= 0);
+  assert.strictEqual(await page.locator('[data-tool="daily-average-ticket"]').getAttribute('href'), 'https://docs.google.com/spreadsheets/d/1oelZwFodcIcruB8CwhpBhFm62bLlnLHuxX4KKUl-bLk/edit#gid=374092386');
+  assert.strictEqual(await page.locator('[data-tool="daily-average-ticket"]').getAttribute('target'), '_blank');
+  assert.strictEqual(await page.locator('[data-tool="daily-average-ticket"]').getAttribute('rel'), 'noopener');
+  assert.strictEqual(await page.locator('[data-tool="daily-average-ticket"] small').textContent(), "Yesterday's average ticket for each cashier, ranked.");
   await page.screenshot({ path: path.join(shots, 'cashier-menu-performance.png'), fullPage: true });
 
   await page.goto(origin + '/feedback/give.html?demo=1');

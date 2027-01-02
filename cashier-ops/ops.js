@@ -69,7 +69,7 @@
     return tool;
   }
   function toolCard(tool) {
-    var extra = tool.external ? ' target="_blank" rel="noopener noreferrer"' : '';
+    var extra = tool.external ? ' target="_blank" rel="' + h(tool.rel || 'noopener noreferrer') + '"' : '';
     var main = '<a class="tool-main" href="' + h(toolHref(tool)) + '"' + extra + '><b>' + h(tool.name) + '</b><small>' + h(tool.description) + '</small></a>';
     if (tool.helpHref) {
       return '<div class="tool tool-with-help" data-tool="' + h(tool.id) + '">' + main +
